@@ -25,14 +25,15 @@ from fastapi import (
 from fastapi.responses import JSONResponse, StreamingResponse
 from rq import Queue
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, selectinload
 
 from app.audio.analysis import probe_audio_duration_sec
 from app.core.config import Settings, get_settings
 from app.core.storage import LocalDiskStorage
-from app.db.models import Job, JobStage, Track
+from app.db.models import Job, JobStage, Track, TrackStem
 from app.db.session import get_db
-from app.schemas.tracks import TrackRead, TrackUploadResponse
+from app.schemas.tracks import SeparateStemsResponse, TrackRead, TrackUploadResponse
 
 router = APIRouter(prefix="/api/tracks", tags=["tracks"])
 
@@ -59,6 +60,12 @@ def _enqueue_analyze_job(settings: Settings, job_id: UUID) -> None:
     conn = redis.Redis.from_url(settings.redis_url)
     queue = Queue("cpu", connection=conn)
     queue.enqueue("app.workers.tasks.analyze_track_job", str(job_id), job_timeout=600)
+
+
+def _enqueue_separate_stems_job(settings: Settings, job_id: UUID) -> None:
+    conn = redis.Redis.from_url(settings.redis_url)
+    queue = Queue("gpu", connection=conn)
+    queue.enqueue("app.workers.tasks.separate_stems_job", str(job_id), job_timeout=900)
 
 
 @router.post("/upload", status_code=status.HTTP_202_ACCEPTED)
@@ -171,15 +178,79 @@ async def upload_track(
 
 @router.get("", response_model=list[TrackRead])
 def list_tracks(db: Annotated[Session, Depends(get_db)]) -> list[Track]:
-    return list(db.scalars(select(Track).order_by(Track.created_at.desc())).all())
+    return list(
+        db.scalars(
+            select(Track).options(selectinload(Track.stems)).order_by(Track.created_at.desc())
+        ).all()
+    )
 
 
 @router.get("/{track_id}", response_model=TrackRead)
 def get_track(track_id: UUID, db: Annotated[Session, Depends(get_db)]) -> Track:
-    track = db.get(Track, track_id)
+    track = db.scalar(
+        select(Track).options(selectinload(Track.stems)).where(Track.id == track_id)
+    )
     if track is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Track not found")
     return track
+
+
+@router.post("/{track_id}/separate", status_code=status.HTTP_202_ACCEPTED)
+def separate_track(
+    track_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> JSONResponse:
+    track = db.get(Track, track_id)
+    if track is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Track not found")
+
+    cached_stems = list(
+        db.scalars(
+            select(TrackStem).where(
+                TrackStem.track_id == track_id,
+                TrackStem.model_name == "htdemucs",
+            )
+        ).all()
+    )
+    if track.stems_cached and len(cached_stems) >= 4:
+        resp = SeparateStemsResponse(track_id=track_id, job_id=None, already_cached=True)
+        return JSONResponse(status_code=status.HTTP_200_OK, content=resp.model_dump(mode="json"))
+
+    active_job = db.scalar(
+        select(Job).where(
+            Job.track_id == track_id,
+            Job.job_type == "separate_stems",
+            Job.status.in_(("pending", "running")),
+        )
+    )
+    if active_job is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Stem separation job {active_job.id} is already {active_job.status}",
+        )
+
+    job = Job(
+        id=uuid.uuid4(),
+        job_type="separate_stems",
+        track_id=track_id,
+        status="pending",
+        stage=JobStage.QUEUED,
+        progress_pct=0,
+    )
+    db.add(job)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A stem separation job is already active for this track",
+        ) from exc
+
+    _enqueue_separate_stems_job(settings, job.id)
+    resp = SeparateStemsResponse(track_id=track_id, job_id=job.id, already_cached=False)
+    return JSONResponse(status_code=status.HTTP_202_ACCEPTED, content=resp.model_dump(mode="json"))
 
 
 def _parse_range_header(range_header: str, total_size: int) -> tuple[int, int]:
@@ -310,9 +381,15 @@ def delete_track(
         )
 
     file_key = track.file_key
+    stem_keys = [
+        s.file_key
+        for s in db.scalars(select(TrackStem).where(TrackStem.track_id == track_id)).all()
+    ]
     db.delete(track)
     db.commit()
 
     storage = _get_storage(settings)
     storage.delete(file_key)
+    for stem_key in stem_keys:
+        storage.delete(stem_key)
     return {"deleted": True, "track_id": str(track_id)}

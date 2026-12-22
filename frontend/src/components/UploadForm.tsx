@@ -1,5 +1,5 @@
 import { Upload } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, uploadTrack } from "../api/client";
 import type { TrackUploadResponse } from "../types/wavecraft";
 
@@ -7,9 +7,10 @@ const ACCEPTED_EXT = ".mp3,.wav,.flac,.m4a,.opus,.ogg";
 
 interface UploadFormProps {
   onUploaded: (res: TrackUploadResponse) => void;
+  clearNoticeSignal: number;
 }
 
-export function UploadForm({ onUploaded }: UploadFormProps) {
+export function UploadForm({ onUploaded, clearNoticeSignal }: UploadFormProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
@@ -18,6 +19,12 @@ export function UploadForm({ onUploaded }: UploadFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (clearNoticeSignal > 0) {
+      setNotice(null);
+    }
+  }, [clearNoticeSignal]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

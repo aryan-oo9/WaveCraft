@@ -65,6 +65,11 @@ export function TrackList({
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
+                  {track.stems_cached && (
+                    <span className="rounded border border-sky-800 bg-sky-950/60 px-1.5 py-0.5 text-[11px] font-medium text-sky-300">
+                      stems
+                    </span>
+                  )}
                   <StatusBadge status={track.status} />
                   <button
                     type="button"

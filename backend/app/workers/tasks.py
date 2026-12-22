@@ -7,12 +7,15 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 import redis
+from sqlalchemy import select
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.audio.analysis import ANALYSIS_VERSION, analyze_audio_file
+from app.audio.separation import DEFAULT_STEM_MODEL, separate_track_stems
 from app.core.config import get_settings
 from app.core.storage import LocalDiskStorage
-from app.db.models import Job, JobStage, Track
+from app.db.models import Job, JobStage, Track, TrackStem
 from app.db.session import SessionLocal
 
 logger = logging.getLogger("wavecraft.worker.cpu")
@@ -114,6 +117,130 @@ def analyze_track_job(job_id_str: str) -> None:
         except Exception as exc:
             logger.exception("Analysis failed for job %s", job_id_str)
             track.status = "failed"
+            job.status = "failed"
+            job.stage = JobStage.FAILED
+            job.error_message = str(exc)
+            job.finished_at = datetime.now(UTC)
+            db.commit()
+            publish_job_event(redis_client, job)
+
+
+def separate_stems_job(job_id_str: str, model_name: str = DEFAULT_STEM_MODEL) -> None:
+    """RQ gpu task: separate track into 4 FLAC stems and update vocal_ratio."""
+    settings = get_settings()
+    storage = LocalDiskStorage(settings.storage_path)
+    redis_client = redis.Redis.from_url(settings.redis_url, decode_responses=True)
+    job_uuid = UUID(job_id_str)
+
+    with SessionLocal() as db:
+        job = db.get(Job, job_uuid)
+        if job is None:
+            logger.error("Stem job %s not found", job_id_str)
+            return
+
+        track = db.get(Track, job.track_id)
+        if track is None:
+            job.status = "failed"
+            job.stage = JobStage.FAILED
+            job.error_message = "Associated track not found"
+            job.finished_at = datetime.now(UTC)
+            db.commit()
+            publish_job_event(redis_client, job)
+            return
+
+        if job.cancel_requested:
+            _mark_cancelled(db, redis_client, job, track)
+            return
+
+        existing_stems = list(
+            db.scalars(
+                select(TrackStem).where(
+                    TrackStem.track_id == track.id,
+                    TrackStem.model_name == model_name,
+                )
+            ).all()
+        )
+        if track.stems_cached and len(existing_stems) >= 4:
+            timings = dict(job.stage_timings or {})
+            timings.update({"separating": 0.0, "cache_hit": True})
+            job.stage_timings = timings
+            job.status = "completed"
+            job.stage = JobStage.COMPLETED
+            job.progress_pct = 100
+            job.started_at = job.started_at or datetime.now(UTC)
+            job.finished_at = datetime.now(UTC)
+            db.commit()
+            publish_job_event(redis_client, job)
+            logger.info("Stem cache hit for track %s (%s)", track.id, model_name)
+            return
+
+        job.status = "running"
+        job.stage = JobStage.SEPARATING
+        job.progress_pct = 20
+        job.started_at = datetime.now(UTC)
+        db.commit()
+        publish_job_event(redis_client, job)
+
+        try:
+            audio_path = storage.resolve_key(track.file_key)
+            result = separate_track_stems(
+                audio_path=audio_path,
+                track_id=track.id,
+                storage=storage,
+                model_name=model_name,
+            )
+
+            db.refresh(job)
+            if job.cancel_requested:
+                _mark_cancelled(db, redis_client, job, track)
+                return
+
+            for old in existing_stems:
+                db.delete(old)
+            db.flush()
+
+            for stem_out in result.stems:
+                db.add(
+                    TrackStem(
+                        track_id=track.id,
+                        model_name=result.model_name,
+                        stem_name=stem_out.stem_name,
+                        file_key=stem_out.file_key,
+                        rms_db=stem_out.rms_db,
+                    )
+                )
+
+            track.stems_cached = True
+            if track.song_dna is not None:
+                dna = dict(track.song_dna)
+                dna["vocal_ratio"] = result.vocal_ratio
+                track.song_dna = dna
+                flag_modified(track, "song_dna")
+
+            timings = dict(job.stage_timings or {})
+            timings.update(
+                {
+                    "separating": result.elapsed_sec,
+                    "peak_vram_gb": result.peak_vram_gb,
+                    "device": result.device_used,
+                }
+            )
+            job.stage_timings = timings
+            job.status = "completed"
+            job.stage = JobStage.COMPLETED
+            job.progress_pct = 100
+            job.finished_at = datetime.now(UTC)
+            db.commit()
+            publish_job_event(redis_client, job)
+            logger.info(
+                "Separated stems for track %s in %.2fs (vram=%.2f GB, vocal_ratio=%.3f)",
+                track.id,
+                result.elapsed_sec,
+                result.peak_vram_gb,
+                result.vocal_ratio,
+            )
+        except Exception as exc:
+            logger.exception("Stem separation failed for job %s", job_id_str)
             job.status = "failed"
             job.stage = JobStage.FAILED
             job.error_message = str(exc)

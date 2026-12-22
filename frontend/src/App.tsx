@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, deleteTrack, listTracks } from "./api/client";
+import { ApiError, deleteTrack, listTracks, separateTrack } from "./api/client";
 import { JobStatusBar } from "./components/JobStatusBar";
 import { SongDnaPanel } from "./components/SongDnaPanel";
 import { TrackList } from "./components/TrackList";
@@ -12,6 +12,8 @@ export function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [separating, setSeparating] = useState(false);
+  const [clearNoticeSignal, setClearNoticeSignal] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const refreshTracks = useCallback(async (selectTrackId?: string) => {
@@ -49,10 +51,30 @@ export function App() {
       void refreshTracks(event.track_id);
       if (event.status === "completed") {
         setActiveJobId(null);
+        if (event.job_type === "analyze") {
+          setClearNoticeSignal((n) => n + 1);
+        }
       }
     },
     [refreshTracks],
   );
+
+  async function handleSeparate(track: Track) {
+    setSeparating(true);
+    setError(null);
+    try {
+      const res = await separateTrack(track.id);
+      if (res.job_id) {
+        setActiveJobId(res.job_id);
+      } else {
+        await refreshTracks(track.id);
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Failed to start stem separation.");
+    } finally {
+      setSeparating(false);
+    }
+  }
 
   async function handleDelete(track: Track) {
     setDeletingId(track.id);
@@ -81,7 +103,7 @@ export function App() {
 
       <main className="mx-auto grid max-w-6xl grid-cols-1 gap-6 p-6 lg:grid-cols-12">
         <section className="space-y-4 lg:col-span-5">
-          <UploadForm onUploaded={handleUploaded} />
+          <UploadForm onUploaded={handleUploaded} clearNoticeSignal={clearNoticeSignal} />
           {activeJobId && (
             <JobStatusBar jobId={activeJobId} onFinished={handleJobFinished} />
           )}
@@ -103,7 +125,14 @@ export function App() {
           {selectedTrack ? (
             <>
               <WaveformPlayer track={selectedTrack} />
-              <SongDnaPanel dna={selectedTrack.song_dna} status={selectedTrack.status} />
+              <SongDnaPanel
+                dna={selectedTrack.song_dna}
+                status={selectedTrack.status}
+                stemsCached={selectedTrack.stems_cached}
+                stems={selectedTrack.stems}
+                separating={separating}
+                onSeparate={() => void handleSeparate(selectedTrack)}
+              />
             </>
           ) : (
             <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-10 text-center text-sm text-zinc-500">

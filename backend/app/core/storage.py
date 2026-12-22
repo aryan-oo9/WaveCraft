@@ -49,6 +49,10 @@ class LocalDiskStorage(StorageBackend):
             raise ValueError(f"Invalid file extension: {ext!r}")
         return f"tracks/{track_id}/original.{clean_ext}"
 
+    @staticmethod
+    def stem_key(track_id: UUID, model_name: str, stem_name: str) -> str:
+        return f"stems/{track_id}/{model_name}/{stem_name}.flac"
+
     def save_bytes(self, key: str, data: bytes) -> str:
         target = self.resolve_key(key)
         target.parent.mkdir(parents=True, exist_ok=True)

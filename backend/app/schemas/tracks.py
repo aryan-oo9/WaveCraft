@@ -4,7 +4,15 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class TrackStemRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    stem_name: str
+    model_name: str
+    rms_db: float
 
 
 class TrackRead(BaseModel):
@@ -23,6 +31,7 @@ class TrackRead(BaseModel):
     song_dna: dict[str, Any] | None
     waveform_peaks: dict[str, Any] | None
     stems_cached: bool
+    stems: list[TrackStemRead] = Field(default_factory=list)
     created_at: datetime
 
 
@@ -31,3 +40,9 @@ class TrackUploadResponse(BaseModel):
     job_id: UUID | None = None
     duplicate: bool = False
     track: TrackRead
+
+
+class SeparateStemsResponse(BaseModel):
+    track_id: UUID
+    job_id: UUID | None = None
+    already_cached: bool = False

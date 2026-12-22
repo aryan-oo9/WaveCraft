@@ -1,11 +1,22 @@
-import type { SongDNA } from "../types/wavecraft";
+import type { SongDNA, TrackStem } from "../types/wavecraft";
 
 interface SongDnaPanelProps {
   dna: SongDNA | null;
   status: string;
+  stemsCached: boolean;
+  stems: TrackStem[];
+  separating: boolean;
+  onSeparate: () => void;
 }
 
-export function SongDnaPanel({ dna, status }: SongDnaPanelProps) {
+export function SongDnaPanel({
+  dna,
+  status,
+  stemsCached,
+  stems,
+  separating,
+  onSeparate,
+}: SongDnaPanelProps) {
   if (!dna) {
     return (
       <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
@@ -46,9 +57,26 @@ export function SongDnaPanel({ dna, status }: SongDnaPanelProps) {
 
   return (
     <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4 space-y-3">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-zinc-200">Song DNA</h3>
-        <span className="font-mono text-[11px] text-zinc-500">v{dna.analysis_version}</span>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <h3 className="text-sm font-semibold text-zinc-200">Song DNA</h3>
+          <span className="font-mono text-[11px] text-zinc-500">v{dna.analysis_version}</span>
+          {stemsCached && (
+            <span className="rounded border border-sky-800 bg-sky-950/60 px-1.5 py-0.5 text-[11px] font-medium text-sky-300">
+              Stems Cached
+            </span>
+          )}
+        </div>
+        {!stemsCached && (
+          <button
+            type="button"
+            disabled={status !== "ready" || separating}
+            onClick={onSeparate}
+            className="rounded border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-100 hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {separating ? "Starting..." : "Separate Stems"}
+          </button>
+        )}
       </div>
       <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {rows.map((row) => (
@@ -61,6 +89,24 @@ export function SongDnaPanel({ dna, status }: SongDnaPanelProps) {
           </div>
         ))}
       </dl>
+      {stems.length > 0 && (
+        <div className="border-t border-zinc-800/80 pt-2.5">
+          <p className="mb-1.5 text-[11px] uppercase tracking-wider text-zinc-500">
+            Cached Stems ({stems[0].model_name})
+          </p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {stems.map((s) => (
+              <div
+                key={s.stem_name}
+                className="rounded border border-zinc-800/80 bg-zinc-950/50 px-2.5 py-1.5 font-mono text-xs"
+              >
+                <span className="text-zinc-400">{s.stem_name}: </span>
+                <span className="text-zinc-200">{s.rms_db} dB</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

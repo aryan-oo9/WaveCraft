@@ -1,4 +1,8 @@
-import type { Track, TrackUploadResponse } from "../types/wavecraft";
+import type {
+  SeparateStemsResponse,
+  Track,
+  TrackUploadResponse,
+} from "../types/wavecraft";
 
 export class ApiError extends Error {
   status: number;
@@ -59,6 +63,14 @@ export async function deleteTrack(trackId: string): Promise<void> {
     method: "DELETE",
   });
   if (!res.ok) throw await parseError(res);
+}
+
+export async function separateTrack(trackId: string): Promise<SeparateStemsResponse> {
+  const res = await fetch(`/api/tracks/${encodeURIComponent(trackId)}/separate`, {
+    method: "POST",
+  });
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()) as SeparateStemsResponse;
 }
 
 export function trackAudioUrl(trackId: string): string {

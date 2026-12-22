@@ -23,6 +23,12 @@ export interface WaveformPeaks {
   count: number;
 }
 
+export interface TrackStem {
+  stem_name: string;
+  model_name: string;
+  rms_db: number;
+}
+
 export interface Track {
   id: string;
   title: string;
@@ -37,7 +43,14 @@ export interface Track {
   song_dna: SongDNA | null;
   waveform_peaks: WaveformPeaks | null;
   stems_cached: boolean;
+  stems: TrackStem[];
   created_at: string;
+}
+
+export interface SeparateStemsResponse {
+  track_id: string;
+  job_id: string | null;
+  already_cached: boolean;
 }
 
 export interface TrackUploadResponse {

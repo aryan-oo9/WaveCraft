@@ -1,6 +1,6 @@
 # WaveCraft (Local-First Song-Adaptive AI Remix Studio)
 
-## Local Development (`v0.1c` Wireframe Stack)
+## Local Development (`v0.2a` Stack)
 
 1. **Infrastructure (`pgvector` + `redis`):**
    ```powershell
@@ -14,14 +14,21 @@
    ..\.venv\Scripts\python.exe -m app.workers.cpu_worker
    ```
 
-3. **FastAPI Server:**
+3. **RQ `gpu` Worker (Demucs 4.1.0, 1 job at a time):**
+   ```powershell
+   $env:PYTHONUTF8 = "1"
+   cd backend
+   ..\.venv\Scripts\python.exe -m app.workers.gpu_worker
+   ```
+
+4. **FastAPI Server:**
    ```powershell
    $env:PYTHONUTF8 = "1"
    cd backend
    ..\.venv\Scripts\uvicorn.exe app.main:app --reload --port 8000
    ```
 
-4. **Frontend (Vite + React 19 + WaveSurfer.js):**
+5. **Frontend (Vite + React 19 + WaveSurfer.js):**
    ```powershell
    cd frontend
    npm run dev
