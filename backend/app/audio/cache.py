@@ -1,0 +1,70 @@
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+
+from app.audio.render import DEFAULT_IR_DIR, ENGINE_VERSION, _find_impulse_response
+from app.schemas.remix import RemixPlan
+
+DEFAULT_STEM_MODEL = "htdemucs"
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        while True:
+            chunk = f.read(65536)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _find_ambience_file(name: str, ambience_dir: Path) -> Path | None:
+    if not ambience_dir.exists():
+        return None
+    for ext in (".flac", ".wav"):
+        candidate = ambience_dir / f"{name}{ext}"
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def compute_render_hash(
+    track_content_hash: str,
+    plan: RemixPlan,
+    engine_version: str = ENGINE_VERSION,
+    stem_model: str = DEFAULT_STEM_MODEL,
+    assets_root: Path | None = None,
+) -> str:
+    """Compute content-addressable SHA-256 render cache key matching docs/03."""
+    stem_model_tag = "none" if plan.stems.is_unity() else stem_model
+
+    asset_hashes: list[str] = []
+    ambience_dir = (
+        (assets_root / "ambience") if assets_root else (DEFAULT_IR_DIR.parent / "ambience")
+    )
+    ir_dir = (assets_root / "impulse_responses") if assets_root else DEFAULT_IR_DIR
+
+    for layer in sorted(plan.ambience, key=lambda item: item.name):
+        amb_path = _find_ambience_file(layer.name, ambience_dir)
+        if amb_path is not None:
+            asset_hashes.append(f"amb:{layer.name}:{_sha256_file(amb_path)}")
+        else:
+            asset_hashes.append(f"amb:{layer.name}:missing")
+
+    if plan.reverb.enabled and plan.reverb.profile in {"hall", "cathedral"}:
+        ir_path = _find_impulse_response(plan.reverb.profile, ir_dir)
+        if ir_path is not None:
+            asset_hashes.append(f"ir:{plan.reverb.profile}:{_sha256_file(ir_path)}")
+
+    payload = "|".join(
+        [
+            track_content_hash,
+            plan.canonical_json(),
+            engine_version,
+            stem_model_tag,
+            ",".join(asset_hashes),
+        ]
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()

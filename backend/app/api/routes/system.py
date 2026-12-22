@@ -8,11 +8,13 @@ from typing import Annotated, Any
 import redis
 from fastapi import APIRouter, Depends, status
 from fastapi.responses import JSONResponse
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
+from app.db.models import Preset
 from app.db.session import get_db
+from app.schemas.remix_api import PresetRead
 
 router = APIRouter(prefix="/api", tags=["system"])
 
@@ -108,3 +110,12 @@ def list_ambience(settings: Annotated[Settings, Depends(get_settings)]) -> dict[
         if path.is_file() and path.suffix.lower() in AMBIENCE_EXTENSIONS
     ]
     return {"items": items}
+
+
+@router.get("/presets", response_model=list[PresetRead])
+def list_presets(db: Annotated[Session, Depends(get_db)]) -> list[Preset]:
+    return list(
+        db.scalars(
+            select(Preset).order_by(Preset.is_system.desc(), Preset.name.asc())
+        ).all()
+    )

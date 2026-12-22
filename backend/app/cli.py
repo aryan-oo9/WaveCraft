@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
+import random
 import sys
 from pathlib import Path
 
@@ -11,7 +13,10 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
+from app.audio.adaptive import resolve_remix_plan
+from app.audio.analysis import analyze_audio_file
 from app.audio.render import ENGINE_VERSION, render_audio
+from app.schemas.intent import Intent
 from app.schemas.remix import (
     RemixPlan,
     ReverbPlan,
@@ -83,6 +88,11 @@ def main(argv: list[str] | None = None) -> int:
             "(required for instrumental)"
         ),
     )
+    render_cmd.add_argument(
+        "--compare-static",
+        action="store_true",
+        help="Generate unlabeled blind A.flac / B.flac (static vs song-adaptive) in output dir",
+    )
 
     args = parser.parse_args(argv)
     if args.command != "render":
@@ -92,6 +102,41 @@ def main(argv: list[str] | None = None) -> int:
     if not input_path.is_file():
         print(f"Input file not found: {input_path}", file=sys.stderr)
         return 1
+
+    if args.compare_static:
+        out_dir = (
+            args.output.resolve()
+            if args.output is not None
+            else input_path.with_name(f"{input_path.stem}_blind")
+        )
+        out_dir.mkdir(parents=True, exist_ok=True)
+        song_dna, _, _, _ = analyze_audio_file(input_path)
+        static_plan = build_starter_plan("slowed")
+        adaptive_plan, traces = resolve_remix_plan(
+            Intent(style="slowed_reverb", intensity=0.6, reverb_feel="headphone_light"),
+            song_dna,
+        )
+        pair = [
+            ("static", static_plan, []),
+            ("adaptive", adaptive_plan, traces),
+        ]
+        random.shuffle(pair)
+        key_data: dict[str, dict] = {}
+        for label, (kind, plan_obj, trace_list) in zip(("A", "B"), pair, strict=True):
+            out_file = out_dir / f"{label}.flac"
+            res = render_audio(source_path=input_path, plan=plan_obj, output_path=out_file)
+            key_data[label] = {
+                "variant": kind,
+                "lufs": res.integrated_lufs,
+                "true_peak_dbtp": res.true_peak_dbtp,
+                "rule_traces": trace_list,
+                "plan": plan_obj.model_dump(mode="json"),
+            }
+        key_path = out_dir / "answer_key.json"
+        key_path.write_text(json.dumps(key_data, indent=2), encoding="utf-8")
+        print(f"Blind A/B pair generated in {out_dir}")
+        print(f"Listen to A.flac and B.flac first, then inspect {key_path.name}.")
+        return 0
 
     output_path: Path = (
         args.output.resolve()

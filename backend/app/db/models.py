@@ -63,6 +63,12 @@ class Track(Base):
     stems: Mapped[list[TrackStem]] = relationship(
         back_populates="track", cascade="all, delete-orphan"
     )
+    renders: Mapped[list[Render]] = relationship(
+        back_populates="track", cascade="all, delete-orphan"
+    )
+    remixes: Mapped[list[Remix]] = relationship(
+        back_populates="track", cascade="all, delete-orphan"
+    )
 
 
 class Job(Base):
@@ -136,3 +142,65 @@ class TrackStem(Base):
     )
 
     track: Mapped[Track] = relationship(back_populates="stems")
+
+
+class Render(Base):
+    __tablename__ = "renders"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    track_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tracks.id", ondelete="CASCADE"), nullable=False
+    )
+    render_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    remix_plan: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    engine_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="queued")
+    output_file_key: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    track: Mapped[Track] = relationship(back_populates="renders")
+    remixes: Mapped[list[Remix]] = relationship(back_populates="render")
+
+
+class Remix(Base):
+    __tablename__ = "remixes"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    track_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tracks.id", ondelete="CASCADE"), nullable=False
+    )
+    render_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("renders.id", ondelete="CASCADE"), nullable=False
+    )
+    mode: Mapped[str] = mapped_column(String(32), nullable=False)
+    prompt_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    intent: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    rule_traces: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    track: Mapped[Track] = relationship(back_populates="remixes")
+    render: Mapped[Render] = relationship(back_populates="remixes")
+
+
+class Preset(Base):
+    __tablename__ = "presets"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    is_system: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
+    intent: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    remix_plan: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

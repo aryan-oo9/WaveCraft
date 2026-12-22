@@ -53,6 +53,10 @@ class LocalDiskStorage(StorageBackend):
     def stem_key(track_id: UUID, model_name: str, stem_name: str) -> str:
         return f"stems/{track_id}/{model_name}/{stem_name}.flac"
 
+    @staticmethod
+    def remix_key(track_id: UUID, render_hash: str) -> str:
+        return f"remixes/{track_id}/{render_hash}.flac"
+
     def save_bytes(self, key: str, data: bytes) -> str:
         target = self.resolve_key(key)
         target.parent.mkdir(parents=True, exist_ok=True)

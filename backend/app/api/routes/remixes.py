@@ -1,0 +1,357 @@
+from __future__ import annotations
+
+import subprocess
+import tempfile
+import uuid
+from pathlib import Path
+from typing import Annotated, Literal
+from uuid import UUID
+
+import redis
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi.responses import JSONResponse, StreamingResponse
+from rq import Queue
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
+from app.api.streaming import build_audio_range_response
+from app.audio.adaptive import resolve_remix_plan
+from app.audio.cache import compute_render_hash
+from app.audio.render import ENGINE_VERSION
+from app.core.config import Settings, get_settings
+from app.core.storage import LocalDiskStorage
+from app.db.models import Job, JobStage, Preset, Remix, Render, Track
+from app.db.session import get_db
+from app.schemas.intent import Intent
+from app.schemas.remix_api import (
+    PlanCreateRequest,
+    PlanCreateResponse,
+    RemixCreateRequest,
+    RemixCreateResponse,
+    RemixRead,
+)
+
+router = APIRouter(prefix="/api", tags=["remixes"])
+
+
+def _get_storage(settings: Settings) -> LocalDiskStorage:
+    return LocalDiskStorage(settings.storage_path)
+
+
+def _enqueue_render_job(settings: Settings, job_id: UUID) -> None:
+    conn = redis.Redis.from_url(settings.redis_url)
+    queue = Queue("cpu", connection=conn)
+    queue.enqueue("app.workers.tasks.render_remix_job", str(job_id), job_timeout=900)
+
+
+@router.post("/tracks/{track_id}/plans", response_model=PlanCreateResponse)
+def create_plan(
+    track_id: UUID,
+    body: PlanCreateRequest,
+    db: Annotated[Session, Depends(get_db)],
+) -> PlanCreateResponse:
+    track = db.get(Track, track_id)
+    if track is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Track not found")
+
+    if body.preset_id is not None:
+        preset = db.get(Preset, body.preset_id)
+        if preset is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Preset not found")
+        if preset.intent is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Preset has no intent payload for adaptive planning",
+            )
+        intent = Intent.model_validate(preset.intent)
+    else:
+        assert body.intent is not None
+        intent = body.intent
+
+    plan, traces = resolve_remix_plan(intent, track.song_dna)
+    return PlanCreateResponse(remix_plan=plan, intent=intent, rule_traces=traces)
+
+
+@router.post("/tracks/{track_id}/remixes", status_code=status.HTTP_202_ACCEPTED)
+def create_remix(
+    track_id: UUID,
+    body: RemixCreateRequest,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> JSONResponse:
+    track = db.get(Track, track_id)
+    if track is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Track not found")
+
+    storage = _get_storage(settings)
+    render_hash = compute_render_hash(
+        track_content_hash=track.content_hash,
+        plan=body.remix_plan,
+        engine_version=ENGINE_VERSION,
+        assets_root=settings.assets_path,
+    )
+
+    existing_render = db.scalar(select(Render).where(Render.render_hash == render_hash))
+
+    # Cache hit: completed render + output file present on disk
+    if (
+        existing_render is not None
+        and existing_render.status == "completed"
+        and existing_render.output_file_key
+        and storage.exists(existing_render.output_file_key)
+    ):
+        remix = Remix(
+            id=uuid.uuid4(),
+            track_id=track_id,
+            render_id=existing_render.id,
+            mode=body.mode,
+            prompt_text=body.prompt_text,
+            intent=body.intent,
+            rule_traces=body.rule_traces,
+        )
+        db.add(remix)
+        db.commit()
+        resp = RemixCreateResponse(
+            remix_id=remix.id,
+            render_id=existing_render.id,
+            job_id=None,
+            cache_hit=True,
+            status="completed",
+            render_hash=render_hash,
+        )
+        return JSONResponse(status_code=status.HTTP_200_OK, content=resp.model_dump(mode="json"))
+
+    # In-flight render: attach a Remix pointing to it and return existing active job
+    if existing_render is not None and existing_render.status in {"queued", "processing"}:
+        active_job = db.scalar(
+            select(Job)
+            .where(Job.render_id == existing_render.id, Job.status.in_(("pending", "running")))
+            .order_by(Job.created_at.desc())
+        )
+        remix = Remix(
+            id=uuid.uuid4(),
+            track_id=track_id,
+            render_id=existing_render.id,
+            mode=body.mode,
+            prompt_text=body.prompt_text,
+            intent=body.intent,
+            rule_traces=body.rule_traces,
+        )
+        db.add(remix)
+        db.commit()
+        resp = RemixCreateResponse(
+            remix_id=remix.id,
+            render_id=existing_render.id,
+            job_id=active_job.id if active_job else None,
+            cache_hit=False,
+            status=existing_render.status,
+            render_hash=render_hash,
+        )
+        return JSONResponse(
+            status_code=status.HTTP_202_ACCEPTED, content=resp.model_dump(mode="json")
+        )
+
+    plan_dict = body.remix_plan.model_dump(mode="json")
+    if existing_render is not None:
+        # Retry of previously failed (or missing-file) render: reset row cleanly
+        render = existing_render
+        render.track_id = track_id
+        render.remix_plan = plan_dict
+        render.engine_version = ENGINE_VERSION
+        render.status = "queued"
+        render.output_file_key = None
+        render.error_message = None
+    else:
+        render = Render(
+            id=uuid.uuid4(),
+            track_id=track_id,
+            render_hash=render_hash,
+            remix_plan=plan_dict,
+            engine_version=ENGINE_VERSION,
+            status="queued",
+        )
+        db.add(render)
+        db.flush()
+
+    remix = Remix(
+        id=uuid.uuid4(),
+        track_id=track_id,
+        render_id=render.id,
+        mode=body.mode,
+        prompt_text=body.prompt_text,
+        intent=body.intent,
+        rule_traces=body.rule_traces,
+    )
+    job = Job(
+        id=uuid.uuid4(),
+        job_type="render",
+        track_id=track_id,
+        render_id=render.id,
+        status="pending",
+        stage=JobStage.QUEUED,
+        progress_pct=0,
+    )
+    db.add(remix)
+    db.add(job)
+    db.commit()
+
+    _enqueue_render_job(settings, job.id)
+    resp = RemixCreateResponse(
+        remix_id=remix.id,
+        render_id=render.id,
+        job_id=job.id,
+        cache_hit=False,
+        status="queued",
+        render_hash=render_hash,
+    )
+    return JSONResponse(status_code=status.HTTP_202_ACCEPTED, content=resp.model_dump(mode="json"))
+
+
+@router.get("/tracks/{track_id}/remixes", response_model=list[RemixRead])
+def list_track_remixes(
+    track_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+) -> list[Remix]:
+    track = db.get(Track, track_id)
+    if track is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Track not found")
+    return list(
+        db.scalars(
+            select(Remix)
+            .options(selectinload(Remix.render))
+            .where(Remix.track_id == track_id)
+            .order_by(Remix.created_at.desc())
+        ).all()
+    )
+
+
+@router.get("/remixes/{remix_id}", response_model=RemixRead)
+def get_remix(remix_id: UUID, db: Annotated[Session, Depends(get_db)]) -> Remix:
+    remix = db.scalar(
+        select(Remix).options(selectinload(Remix.render)).where(Remix.id == remix_id)
+    )
+    if remix is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Remix not found")
+    return remix
+
+
+@router.delete("/remixes/{remix_id}")
+def delete_remix(
+    remix_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict:
+    remix = db.scalar(
+        select(Remix).options(selectinload(Remix.render)).where(Remix.id == remix_id)
+    )
+    if remix is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Remix not found")
+
+    render = remix.render
+    other_refs = db.scalars(
+        select(Remix).where(Remix.render_id == render.id, Remix.id != remix_id)
+    ).all()
+    if not other_refs:
+        active_job = db.scalar(
+            select(Job).where(
+                Job.render_id == render.id,
+                Job.status.in_(("pending", "running")),
+            )
+        )
+        if active_job is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Cannot delete remix while render job {active_job.id} is active",
+            )
+
+    db.delete(remix)
+    db.flush()
+
+    if not other_refs:
+        output_key = render.output_file_key
+        db.delete(render)
+        db.commit()
+        if output_key:
+            _get_storage(settings).delete(output_key)
+    else:
+        db.commit()
+
+    return {"deleted": True, "remix_id": str(remix_id)}
+
+
+@router.get("/remixes/{remix_id}/audio")
+def stream_remix_audio(
+    remix_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    range_header: Annotated[str | None, Header(alias="Range")] = None,
+    format: Annotated[Literal["flac", "mp3"], Query()] = "flac",
+    download: Annotated[bool, Query()] = False,
+) -> StreamingResponse:
+    remix = db.scalar(
+        select(Remix)
+        .options(selectinload(Remix.render), selectinload(Remix.track))
+        .where(Remix.id == remix_id)
+    )
+    if remix is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Remix not found")
+
+    render = remix.render
+    if render.status != "completed" or not render.output_file_key:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Remix audio is not ready (status={render.status})",
+        )
+
+    storage = _get_storage(settings)
+    flac_path = storage.resolve_key(render.output_file_key)
+    if not flac_path.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Rendered audio file missing"
+        )
+
+    base_title = remix.track.title if remix.track else f"remix_{remix_id}"
+    if format == "mp3":
+        with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp:
+            mp3_path = Path(tmp.name)
+        try:
+            subprocess.run(
+                [
+                    "ffmpeg",
+                    "-y",
+                    "-v",
+                    "error",
+                    "-i",
+                    str(flac_path),
+                    "-vn",
+                    "-c:a",
+                    "libmp3lame",
+                    "-q:a",
+                    "2",
+                    str(mp3_path),
+                ],
+                check=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+        except Exception as exc:
+            mp3_path.unlink(missing_ok=True)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to encode MP3: {exc}",
+            ) from exc
+
+        return build_audio_range_response(
+            file_path=mp3_path,
+            download_filename=f"{base_title}_remix.mp3",
+            range_header=range_header,
+            download=download,
+            cleanup_path=mp3_path,
+        )
+
+    return build_audio_range_response(
+        file_path=flac_path,
+        download_filename=f"{base_title}_remix.flac",
+        range_header=range_header,
+        download=download,
+    )

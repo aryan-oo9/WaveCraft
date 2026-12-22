@@ -12,11 +12,13 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.audio.analysis import ANALYSIS_VERSION, analyze_audio_file
+from app.audio.render import render_audio
 from app.audio.separation import DEFAULT_STEM_MODEL, separate_track_stems
 from app.core.config import get_settings
 from app.core.storage import LocalDiskStorage
-from app.db.models import Job, JobStage, Track, TrackStem
+from app.db.models import Job, JobStage, Render, Track, TrackStem
 from app.db.session import SessionLocal
+from app.schemas.remix import RemixPlan
 
 logger = logging.getLogger("wavecraft.worker.cpu")
 
@@ -241,6 +243,120 @@ def separate_stems_job(job_id_str: str, model_name: str = DEFAULT_STEM_MODEL) ->
             )
         except Exception as exc:
             logger.exception("Stem separation failed for job %s", job_id_str)
+            job.status = "failed"
+            job.stage = JobStage.FAILED
+            job.error_message = str(exc)
+            job.finished_at = datetime.now(UTC)
+            db.commit()
+            publish_job_event(redis_client, job)
+
+
+def render_remix_job(job_id_str: str) -> None:
+    """RQ cpu task: execute DSP render_audio for a Render row and store FLAC output."""
+    settings = get_settings()
+    storage = LocalDiskStorage(settings.storage_path)
+    redis_client = redis.Redis.from_url(settings.redis_url, decode_responses=True)
+    job_uuid = UUID(job_id_str)
+
+    with SessionLocal() as db:
+        job = db.get(Job, job_uuid)
+        if job is None:
+            logger.error("Render job %s not found", job_id_str)
+            return
+
+        track = db.get(Track, job.track_id)
+        render = db.get(Render, job.render_id) if job.render_id else None
+        if track is None or render is None:
+            job.status = "failed"
+            job.stage = JobStage.FAILED
+            job.error_message = "Associated track or render record not found"
+            job.finished_at = datetime.now(UTC)
+            if render is not None:
+                render.status = "failed"
+                render.error_message = job.error_message
+            db.commit()
+            publish_job_event(redis_client, job)
+            return
+
+        if job.cancel_requested:
+            render.status = "failed"
+            render.error_message = "Cancelled before processing"
+            _mark_cancelled(db, redis_client, job, track)
+            return
+
+        job.status = "running"
+        job.stage = JobStage.DSP
+        job.progress_pct = 20
+        job.started_at = datetime.now(UTC)
+        render.status = "processing"
+        render.error_message = None
+        db.commit()
+        publish_job_event(redis_client, job)
+
+        try:
+            plan = RemixPlan.model_validate(render.remix_plan)
+            source_path = storage.resolve_key(track.file_key)
+
+            stems_dir = None
+            if not plan.stems.is_unity():
+                stem_rows = list(
+                    db.scalars(
+                        select(TrackStem).where(
+                            TrackStem.track_id == track.id,
+                            TrackStem.model_name == DEFAULT_STEM_MODEL,
+                        )
+                    ).all()
+                )
+                if len(stem_rows) < 4:
+                    raise RuntimeError(
+                        "Stems are required for this remix; run Separate Stems first."
+                    )
+                stems_dir = storage.resolve_key(stem_rows[0].file_key).parent
+
+            output_key = storage.remix_key(track.id, render.render_hash)
+            output_path = storage.resolve_key(output_key)
+            ir_dir = settings.assets_path / "impulse_responses"
+
+            result = render_audio(
+                source_path=source_path,
+                plan=plan,
+                stems_dir=stems_dir,
+                output_path=output_path,
+                impulse_responses_dir=ir_dir,
+            )
+
+            db.refresh(job)
+            if job.cancel_requested:
+                render.status = "failed"
+                render.error_message = "Cancelled during render"
+                _mark_cancelled(db, redis_client, job, track)
+                return
+
+            render.status = "completed"
+            render.output_file_key = output_key
+            render.error_message = None
+
+            timings = dict(job.stage_timings or {})
+            timings.update(result.stage_timings)
+            timings["integrated_lufs"] = result.integrated_lufs
+            timings["true_peak_dbtp"] = result.true_peak_dbtp
+            job.stage_timings = timings
+            job.status = "completed"
+            job.stage = JobStage.COMPLETED
+            job.progress_pct = 100
+            job.finished_at = datetime.now(UTC)
+            db.commit()
+            publish_job_event(redis_client, job)
+            logger.info(
+                "Rendered remix %s (LUFS=%.2f, peak=%.2f dBTP)",
+                render.id,
+                result.integrated_lufs,
+                result.true_peak_dbtp,
+            )
+        except Exception as exc:
+            logger.exception("Render failed for job %s", job_id_str)
+            render.status = "failed"
+            render.error_message = str(exc)
             job.status = "failed"
             job.stage = JobStage.FAILED
             job.error_message = str(exc)
