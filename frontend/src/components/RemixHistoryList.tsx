@@ -100,6 +100,12 @@ export function RemixHistoryList({
                   </div>
                 </div>
 
+                {remix.mode === "prompt" && remix.prompt_text && (
+                  <p className="rounded border border-zinc-800/80 bg-zinc-900/70 px-2 py-1 text-[11px] italic text-zinc-300">
+                    "{remix.prompt_text}"
+                  </p>
+                )}
+
                 {remix.rule_traces.length > 0 && (
                   <div className="flex flex-wrap gap-1">
                     {remix.rule_traces.map((chip, idx) => (

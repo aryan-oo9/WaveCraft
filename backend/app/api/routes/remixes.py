@@ -14,6 +14,8 @@ from rq import Queue
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.ai.cache import parse_prompt_with_cache
+from app.api.routes.system import discover_ambience_items
 from app.api.streaming import build_audio_range_response
 from app.audio.adaptive import resolve_remix_plan
 from app.audio.cache import compute_render_hash
@@ -27,6 +29,7 @@ from app.schemas.remix import RemixPlan
 from app.schemas.remix_api import (
     PlanCreateRequest,
     PlanCreateResponse,
+    RagExampleOut,
     RemixCreateRequest,
     RemixCreateResponse,
     RemixRead,
@@ -50,10 +53,39 @@ def create_plan(
     track_id: UUID,
     body: PlanCreateRequest,
     db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> PlanCreateResponse:
     track = db.get(Track, track_id)
     if track is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Track not found")
+
+    if body.prompt is not None:
+        available_ambience = [item["name"] for item in discover_ambience_items(settings)]
+        parse_res, is_cached = parse_prompt_with_cache(
+            prompt=body.prompt,
+            db=db,
+            available_ambience=available_ambience,
+            settings=settings,
+        )
+        plan, traces = resolve_remix_plan(parse_res.intent, track.song_dna)
+        return PlanCreateResponse(
+            remix_plan=plan,
+            intent=parse_res.intent,
+            rule_traces=traces,
+            provider=parse_res.provider,
+            cached=is_cached,
+            fallback_reason=parse_res.fallback_reason,
+            rag_examples=[
+                RagExampleOut(
+                    prompt_text=ex["prompt_text"],
+                    language=ex["language"],
+                    similarity=ex["similarity"],
+                )
+                for ex in parse_res.rag_examples
+            ],
+            warnings=parse_res.warnings,
+            latency_ms=round(parse_res.latency_ms),
+        )
 
     if body.preset_id is not None:
         preset = db.get(Preset, body.preset_id)

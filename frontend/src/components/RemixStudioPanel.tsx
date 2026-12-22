@@ -1,6 +1,15 @@
-import { Sliders, Trash2, VolumeX } from "lucide-react";
+import { Loader2, Sliders, Sparkles, Trash2, VolumeX } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { AmbienceItem, PlanResponse, Preset, RemixPlan } from "../types/wavecraft";
+
+const PROMPT_STARTERS = [
+  "Late night baarish vibe, awaz soft kar aur dreamy echo",
+  "Gym hype speed up with punchy bass",
+  "Karaoke bana de bina vocal ke",
+  "Cozy lo-fi study mix with warm tone",
+  "Anime nightcore fast edit",
+  "Headphone 8D surround with gentle reverb",
+];
 
 const DEFAULT_KNOB_PLAN: RemixPlan = {
   schema_version: 2,
@@ -36,16 +45,24 @@ interface RemixStudioPanelProps {
   ambienceItems: AmbienceItem[];
   selectedPresetId: string | null;
   currentPlan: PlanResponse | null;
+  promptPlan: PlanResponse | null;
   planning: boolean;
+  promptPlanning: boolean;
   rendering: boolean;
   onSeparate: () => void;
   onSelectPreset: (
     preset: Preset,
     opts: { spatial8d: boolean; ambienceName: string; ambienceLevel: "subtle" | "medium" | "present" },
   ) => void;
+  onPlanPrompt: (prompt: string) => void;
   onDeletePreset: (preset: Preset) => void;
   onSavePreset: (name: string, plan: RemixPlan) => Promise<void>;
-  onRenderPlan: (plan: RemixPlan, mode: "preset" | "knobs", preview: boolean) => void;
+  onRenderPlan: (
+    plan: RemixPlan,
+    mode: "preset" | "knobs" | "prompt",
+    preview: boolean,
+    promptText?: string,
+  ) => void;
 }
 
 export function RemixStudioPanel({
@@ -56,19 +73,23 @@ export function RemixStudioPanel({
   ambienceItems,
   selectedPresetId,
   currentPlan,
+  promptPlan,
   planning,
+  promptPlanning,
   rendering,
   onSeparate,
   onSelectPreset,
+  onPlanPrompt,
   onDeletePreset,
   onSavePreset,
   onRenderPlan,
 }: RemixStudioPanelProps) {
-  const [tab, setTab] = useState<"presets" | "knobs">("presets");
+  const [tab, setTab] = useState<"presets" | "prompt" | "knobs">("presets");
   const [spatial8d, setSpatial8d] = useState(false);
   const [ambienceName, setAmbienceName] = useState("");
   const [ambienceLevel, setAmbienceLevel] = useState<"subtle" | "medium" | "present">("medium");
 
+  const [promptInput, setPromptInput] = useState("");
   const [knobPlan, setKnobPlan] = useState<RemixPlan>(DEFAULT_KNOB_PLAN);
   const [presetName, setPresetName] = useState("");
   const [savingPreset, setSavingPreset] = useState(false);
@@ -101,6 +122,20 @@ export function RemixStudioPanel({
     Math.abs(knobPlan.stems.other - 1.0) > 1e-4;
 
   const needsStemsWarning = stemsModified && !stemsCached;
+
+  const promptPlanNeedsStems =
+    promptPlan !== null &&
+    !stemsCached &&
+    (Math.abs(promptPlan.remix_plan.stems.vocals - 1.0) > 1e-4 ||
+      Math.abs(promptPlan.remix_plan.stems.drums - 1.0) > 1e-4 ||
+      Math.abs(promptPlan.remix_plan.stems.bass - 1.0) > 1e-4 ||
+      Math.abs(promptPlan.remix_plan.stems.other - 1.0) > 1e-4);
+
+  function submitPrompt(text = promptInput) {
+    const trimmed = text.trim();
+    if (!trimmed || !trackReady || promptPlanning) return;
+    onPlanPrompt(trimmed);
+  }
 
   async function handleSaveCustomPreset(e: React.FormEvent) {
     e.preventDefault();
@@ -144,6 +179,16 @@ export function RemixStudioPanel({
             }`}
           >
             Presets
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("prompt")}
+            className={`inline-flex items-center gap-1 rounded px-3 py-1 font-medium ${
+              tab === "prompt" ? "bg-zinc-100 text-zinc-950" : "text-zinc-400 hover:text-zinc-200"
+            }`}
+          >
+            <Sparkles className="h-3 w-3" />
+            AI Prompt
           </button>
           <button
             type="button"
@@ -304,6 +349,184 @@ export function RemixStudioPanel({
             </div>
           )}
         </>
+      ) : tab === "prompt" ? (
+        <div className="space-y-3 text-xs">
+          <div className="space-y-2">
+            <textarea
+              rows={2}
+              value={promptInput}
+              onChange={(e) => setPromptInput(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                  e.preventDefault();
+                  submitPrompt();
+                }
+              }}
+              placeholder='Describe your remix in English or Hinglish (e.g. "Late night baarish vibe, awaz soft kar aur dreamy echo")'
+              className="w-full rounded border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-zinc-600 focus:outline-none"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] text-zinc-500">Ctrl+Enter to plan</span>
+              <button
+                type="button"
+                disabled={!trackReady || !promptInput.trim() || promptPlanning}
+                onClick={() => submitPrompt()}
+                className="inline-flex items-center gap-1.5 rounded bg-zinc-100 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {promptPlanning && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {promptPlanning ? "Thinking..." : "Plan Remix"}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {PROMPT_STARTERS.map((starter) => (
+              <button
+                key={starter}
+                type="button"
+                disabled={!trackReady || promptPlanning}
+                onClick={() => {
+                  setPromptInput(starter);
+                  submitPrompt(starter);
+                }}
+                className="rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-[11px] text-zinc-300 hover:border-zinc-600 hover:text-zinc-100 disabled:opacity-40"
+              >
+                {starter}
+              </button>
+            ))}
+          </div>
+
+          {promptPlan && (
+            <div className="rounded border border-zinc-800 bg-zinc-950/70 p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span
+                    className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                      promptPlan.provider === "groq"
+                        ? "border-violet-700 bg-violet-950/60 text-violet-300"
+                        : "border-amber-700 bg-amber-950/60 text-amber-300"
+                    }`}
+                  >
+                    {promptPlan.provider === "groq" ? "Groq AI" : "Offline Fallback"}
+                  </span>
+                  {promptPlan.cached && (
+                    <span className="rounded border border-sky-700 bg-sky-950/60 px-1.5 py-0.5 text-[10px] font-medium text-sky-300">
+                      Cached
+                    </span>
+                  )}
+                  {promptPlan.latency_ms !== undefined && promptPlan.latency_ms !== null && (
+                    <span className="font-mono text-[10px] text-zinc-500">
+                      {promptPlan.latency_ms} ms
+                    </span>
+                  )}
+                  {promptPlan.fallback_reason && (
+                    <span className="font-mono text-[10px] text-zinc-500">
+                      ({promptPlan.fallback_reason})
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {promptPlanNeedsStems && (
+                    <button
+                      type="button"
+                      disabled={!trackReady || separating}
+                      onClick={onSeparate}
+                      className="rounded border border-amber-700 bg-amber-950/60 px-2 py-1 text-[11px] font-medium text-amber-300 hover:bg-amber-900/60 disabled:opacity-40"
+                    >
+                      {separating ? "Starting..." : "Separate Stems First"}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setKnobPlan(promptPlan.remix_plan);
+                      setTab("knobs");
+                    }}
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+                  >
+                    Tweak in Knobs
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!trackReady || rendering || promptPlanNeedsStems}
+                    onClick={() =>
+                      onRenderPlan(promptPlan.remix_plan, "prompt", true, promptInput.trim())
+                    }
+                    className="rounded border border-emerald-700 bg-emerald-950/60 px-2.5 py-1 text-xs font-medium text-emerald-300 hover:bg-emerald-900/60 disabled:opacity-40"
+                  >
+                    Preview 30s
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!trackReady || rendering || promptPlanNeedsStems}
+                    onClick={() =>
+                      onRenderPlan(promptPlan.remix_plan, "prompt", false, promptInput.trim())
+                    }
+                    className="rounded bg-emerald-400 px-3 py-1 text-xs font-semibold text-zinc-950 hover:bg-emerald-300 disabled:opacity-40"
+                  >
+                    {rendering ? "Queuing..." : "Render Full"}
+                  </button>
+                </div>
+              </div>
+
+              <div className="font-mono text-[11px] text-zinc-300">
+                Tempo {promptPlan.remix_plan.time_pitch.tempo_ratio}x · Reverb{" "}
+                {promptPlan.remix_plan.reverb.enabled
+                  ? `${promptPlan.remix_plan.reverb.profile} (wet ${promptPlan.remix_plan.reverb.wet_level})`
+                  : "off"}
+                {promptPlan.remix_plan.spatial_8d.enabled ? " · 8D on" : ""}
+                {promptPlan.remix_plan.ambience.length > 0
+                  ? ` · Ambience: ${promptPlan.remix_plan.ambience.map((a) => a.name).join(", ")}`
+                  : ""}
+              </div>
+
+              {promptPlan.rule_traces.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {promptPlan.rule_traces.map((chip, idx) => (
+                    <span
+                      key={`prompt-trace-${idx}`}
+                      className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-[11px] text-zinc-300"
+                    >
+                      {chip}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {promptPlan.warnings && promptPlan.warnings.length > 0 && (
+                <div className="space-y-0.5 text-[11px] text-amber-400">
+                  {promptPlan.warnings.map((w, idx) => (
+                    <p key={`warn-${idx}`}>Warning: {w}</p>
+                  ))}
+                </div>
+              )}
+
+              {promptPlan.rag_examples && promptPlan.rag_examples.length > 0 && (
+                <div className="border-t border-zinc-800/80 pt-2">
+                  <p className="mb-1 text-[10px] uppercase tracking-wider text-zinc-500">
+                    RAG Matches
+                  </p>
+                  <ul className="space-y-1">
+                    {promptPlan.rag_examples.map((ex, idx) => (
+                      <li
+                        key={`rag-${idx}`}
+                        className="flex items-center justify-between gap-2 text-[11px] text-zinc-400"
+                      >
+                        <span className="truncate">
+                          [{ex.language}] {ex.prompt_text}
+                        </span>
+                        <span className="shrink-0 font-mono text-zinc-500">
+                          {(ex.similarity * 100).toFixed(0)}%
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       ) : (
         <div className="space-y-4 text-xs">
           {/* Stems */}

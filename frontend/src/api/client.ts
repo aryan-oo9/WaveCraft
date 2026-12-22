@@ -128,7 +128,7 @@ export async function listAmbience(): Promise<AmbienceItem[]> {
 
 export async function createPlan(
   trackId: string,
-  payload: { preset_id: string } | { intent: IntentPayload },
+  payload: { preset_id: string } | { intent: IntentPayload } | { prompt: string },
 ): Promise<PlanResponse> {
   const res = await fetch(`/api/tracks/${encodeURIComponent(trackId)}/plans`, {
     method: "POST",
@@ -137,6 +137,10 @@ export async function createPlan(
   });
   if (!res.ok) throw await parseError(res);
   return (await res.json()) as PlanResponse;
+}
+
+export async function planFromPrompt(trackId: string, prompt: string): Promise<PlanResponse> {
+  return createPlan(trackId, { prompt });
 }
 
 export async function createRemix(

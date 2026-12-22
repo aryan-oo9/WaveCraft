@@ -125,10 +125,22 @@ export interface RemixPlan {
   mastering: { target_lufs: number; true_peak_limit_db: number };
 }
 
+export interface RagExample {
+  prompt_text: string;
+  language: string;
+  similarity: number;
+}
+
 export interface PlanResponse {
   remix_plan: RemixPlan;
   intent: IntentPayload | null;
   rule_traces: string[];
+  provider?: "groq" | "offline_fallback" | null;
+  cached?: boolean;
+  fallback_reason?: string | null;
+  rag_examples?: RagExample[];
+  warnings?: string[];
+  latency_ms?: number | null;
 }
 
 export interface RemixCreateResponse {

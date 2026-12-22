@@ -95,13 +95,11 @@ def health_check(
     return JSONResponse(status_code=http_code, content=payload)
 
 
-@router.get("/ambience")
-def list_ambience(settings: Annotated[Settings, Depends(get_settings)]) -> dict[str, Any]:
+def discover_ambience_items(settings: Settings) -> list[dict[str, Any]]:
     ambience_dir = settings.assets_path / "ambience"
     if not ambience_dir.exists():
-        return {"items": []}
-
-    items = [
+        return []
+    return [
         {
             "name": path.stem,
             "filename": path.name,
@@ -110,7 +108,11 @@ def list_ambience(settings: Annotated[Settings, Depends(get_settings)]) -> dict[
         for path in sorted(ambience_dir.iterdir(), key=lambda p: p.name.lower())
         if path.is_file() and path.suffix.lower() in AMBIENCE_EXTENSIONS
     ]
-    return {"items": items}
+
+
+@router.get("/ambience")
+def list_ambience(settings: Annotated[Settings, Depends(get_settings)]) -> dict[str, Any]:
+    return {"items": discover_ambience_items(settings)}
 
 
 @router.get("/presets", response_model=list[PresetRead])

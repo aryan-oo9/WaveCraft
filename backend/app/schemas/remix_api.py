@@ -52,18 +52,36 @@ class PlanCreateRequest(BaseModel):
 
     preset_id: UUID | None = None
     intent: Intent | None = None
+    prompt: str | None = None
 
     @model_validator(mode="after")
     def _validate_one_input(self) -> PlanCreateRequest:
-        if (self.preset_id is None) == (self.intent is None):
-            raise ValueError("Provide exactly one of preset_id or intent")
+        provided = sum(
+            1 for item in (self.preset_id, self.intent, self.prompt) if item is not None
+        )
+        if provided != 1:
+            raise ValueError("Provide exactly one of preset_id, intent, or prompt")
+        if self.prompt is not None and not self.prompt.strip():
+            raise ValueError("prompt cannot be blank")
         return self
+
+
+class RagExampleOut(BaseModel):
+    prompt_text: str
+    language: str
+    similarity: float
 
 
 class PlanCreateResponse(BaseModel):
     remix_plan: RemixPlan
     intent: Intent | None = None
     rule_traces: list[str]
+    provider: Literal["groq", "offline_fallback"] | None = None
+    cached: bool = False
+    fallback_reason: str | None = None
+    rag_examples: list[RagExampleOut] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    latency_ms: int | None = None
 
 
 class RemixCreateRequest(BaseModel):

@@ -11,6 +11,7 @@ import {
   listPresets,
   listTrackRemixes,
   listTracks,
+  planFromPrompt,
   separateTrack,
   updateTrackBpm,
 } from "./api/client";
@@ -45,7 +46,9 @@ export function App() {
   const [ambienceItems, setAmbienceItems] = useState<AmbienceItem[]>([]);
   const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
   const [currentPlan, setCurrentPlan] = useState<PlanResponse | null>(null);
+  const [promptPlan, setPromptPlan] = useState<PlanResponse | null>(null);
   const [planning, setPlanning] = useState(false);
+  const [promptPlanning, setPromptPlanning] = useState(false);
   const [rendering, setRendering] = useState(false);
 
   const [remixes, setRemixes] = useState<RemixItem[]>([]);
@@ -102,6 +105,7 @@ export function App() {
   useEffect(() => {
     setSelectedPresetId(null);
     setCurrentPlan(null);
+    setPromptPlan(null);
     if (selectedId) {
       void refreshRemixes(selectedId);
     } else {
@@ -241,20 +245,37 @@ export function App() {
     }
   }
 
+  async function handlePlanPrompt(promptText: string) {
+    if (!selectedTrack) return;
+    setPromptPlanning(true);
+    setError(null);
+    try {
+      const res = await planFromPrompt(selectedTrack.id, promptText);
+      setPromptPlan(res);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Failed to parse AI prompt.");
+    } finally {
+      setPromptPlanning(false);
+    }
+  }
+
   async function handleRenderPlan(
     plan: RemixPlan,
-    mode: "preset" | "knobs",
+    mode: "preset" | "knobs" | "prompt",
     preview: boolean,
+    promptText?: string,
   ) {
     if (!selectedTrack) return;
     setRendering(true);
     setError(null);
     try {
+      const activePlan = mode === "prompt" ? promptPlan : currentPlan;
       const res = await createRemix(selectedTrack.id, {
         remix_plan: plan,
         mode,
-        intent: mode === "preset" ? (currentPlan?.intent ?? null) : null,
-        rule_traces: mode === "preset" ? (currentPlan?.rule_traces ?? []) : [],
+        prompt_text: mode === "prompt" ? (promptText ?? null) : null,
+        intent: mode === "knobs" ? null : (activePlan?.intent ?? null),
+        rule_traces: mode === "knobs" ? [] : (activePlan?.rule_traces ?? []),
         preview,
       });
       await refreshRemixes(selectedTrack.id, res.remix_id);
@@ -326,13 +347,18 @@ export function App() {
                 ambienceItems={ambienceItems}
                 selectedPresetId={selectedPresetId}
                 currentPlan={currentPlan}
+                promptPlan={promptPlan}
                 planning={planning}
+                promptPlanning={promptPlanning}
                 rendering={rendering}
                 onSeparate={() => void handleSeparate(selectedTrack)}
                 onSelectPreset={(p, opts) => void handleSelectPreset(p, opts)}
+                onPlanPrompt={(p) => void handlePlanPrompt(p)}
                 onDeletePreset={(p) => void handleDeletePreset(p)}
                 onSavePreset={handleSavePreset}
-                onRenderPlan={(plan, mode, preview) => void handleRenderPlan(plan, mode, preview)}
+                onRenderPlan={(plan, mode, preview, promptText) =>
+                  void handleRenderPlan(plan, mode, preview, promptText)
+                }
               />
               <RemixHistoryList
                 remixes={remixes}
