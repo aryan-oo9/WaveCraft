@@ -14,20 +14,25 @@ import soundfile as sf
 import soxr
 from pedalboard import (
     Bitcrush,
+    Chorus,
     Convolution,
+    Delay,
+    Distortion,
     HighpassFilter,
     LowpassFilter,
     LowShelfFilter,
+    PeakFilter,
     Pedalboard,
     Reverb,
 )
+from scipy import signal
 
 from app.audio.analysis import load_audio_stereo_float32
 from app.schemas.remix import RemixPlan, StretchTimePitchPlan
 
 logger = logging.getLogger("wavecraft.audio.render")
 
-ENGINE_VERSION = "0.3.0"
+ENGINE_VERSION = "0.4.0"
 DEFAULT_IR_DIR = Path(__file__).resolve().parents[3] / "assets" / "impulse_responses"
 DEFAULT_AMBIENCE_DIR = Path(__file__).resolve().parents[3] / "assets" / "ambience"
 STEM_NAMES = ("vocals", "drums", "bass", "other")
@@ -183,12 +188,96 @@ def _apply_tone_lofi(audio: np.ndarray, sr: int, plan: RemixPlan) -> np.ndarray:
         plugins.append(
             LowShelfFilter(cutoff_frequency_hz=120.0, gain_db=plan.tone_lofi.bass_boost_db)
         )
+    if plan.tone_lofi.mid_bump_db > 1e-6:
+        plugins.append(
+            PeakFilter(
+                cutoff_frequency_hz=1500.0,
+                gain_db=plan.tone_lofi.mid_bump_db,
+                q=1.5,
+            )
+        )
     if plan.tone_lofi.bitcrush_bits is not None:
         plugins.append(Bitcrush(bit_depth=plan.tone_lofi.bitcrush_bits))
 
-    board = Pedalboard(plugins)
-    processed = board(audio.T, sr).T
+    processed = Pedalboard(plugins)(audio.T, sr).T if plugins else audio
+    if plan.tone_lofi.drive_db > 1e-6:
+        distorted = Pedalboard([Distortion(drive_db=plan.tone_lofi.drive_db)])(
+            processed.T, sr
+        ).T
+        processed = (0.70 * processed) + (0.30 * distorted)
+
     return np.ascontiguousarray(processed, dtype=np.float32)
+
+
+def _apply_delay(audio: np.ndarray, sr: int, plan: RemixPlan) -> np.ndarray:
+    if not plan.delay.enabled or plan.delay.mix <= 1e-6:
+        return audio
+    delay_sec = plan.delay.delay_ms / 1000.0
+    tail_sec = min(4.0, delay_sec * (1.0 + 3.0 * plan.delay.feedback) + 0.5)
+    tail_samples = int(round(tail_sec * sr))
+    dry_padded = np.pad(audio, ((0, tail_samples), (0, 0)), mode="constant")
+
+    wet_board = Pedalboard(
+        [
+            HighpassFilter(cutoff_frequency_hz=plan.delay.highpass_hz),
+            LowpassFilter(cutoff_frequency_hz=plan.delay.lowpass_hz),
+            Delay(
+                delay_seconds=delay_sec,
+                feedback=plan.delay.feedback,
+                mix=1.0,
+            ),
+        ]
+    )
+    wet_padded = wet_board(dry_padded.T, sr).T
+    mixed = dry_padded + (plan.delay.mix * wet_padded)
+    return np.ascontiguousarray(mixed, dtype=np.float32)
+
+
+def _apply_modulation(audio: np.ndarray, sr: int, plan: RemixPlan) -> np.ndarray:
+    if not plan.modulation.enabled or plan.modulation.mix <= 1e-6:
+        return audio
+    wet_board = Pedalboard(
+        [
+            HighpassFilter(cutoff_frequency_hz=150.0),
+            Chorus(
+                rate_hz=plan.modulation.rate_hz,
+                depth=plan.modulation.depth,
+                centre_delay_ms=7.0,
+                feedback=0.0,
+                mix=1.0,
+            ),
+        ]
+    )
+    wet = wet_board(audio.T, sr).T
+    mix = plan.modulation.mix
+    blended = audio * (1.0 - 0.30 * mix) + (mix * wet)
+    return np.ascontiguousarray(blended, dtype=np.float32)
+
+
+def _apply_stereo_width(audio: np.ndarray, sr: int, plan: RemixPlan) -> np.ndarray:
+    width = plan.stereo.width
+    mono_below_hz = plan.stereo.mono_below_hz
+    if plan.spatial_8d.effective_mode == "stereo_wide":
+        width = max(width, 1.25)
+        mono_below_hz = max(mono_below_hz, 120.0)
+
+    if math.isclose(width, 1.0, abs_tol=1e-6) and mono_below_hz <= 0.0:
+        return audio
+
+    mid = 0.5 * (audio[:, 0] + audio[:, 1])
+    side = 0.5 * (audio[:, 0] - audio[:, 1])
+
+    if mono_below_hz > 0.0:
+        nyquist = sr * 0.5
+        if mono_below_hz < nyquist:
+            sos = signal.butter(4, mono_below_hz / nyquist, btype="highpass", output="sos")
+            side = signal.sosfilt(sos, side).astype(np.float32)
+
+    side = side * width
+    out = np.empty_like(audio, dtype=np.float32)
+    out[:, 0] = (mid + side).astype(np.float32)
+    out[:, 1] = (mid - side).astype(np.float32)
+    return out
 
 
 def _apply_reverb(
@@ -263,12 +352,19 @@ def _apply_8d_panning(
 ) -> np.ndarray:
     """Beat-synced equal-power L/R panning with behind-the-head darkening and dip."""
     n_samples = len(audio)
-    if n_samples == 0:
+    mode = plan.spatial_8d.effective_mode
+    if n_samples == 0 or mode in {"off", "stereo_wide"}:
         return audio
 
     effective_bpm = float(bpm) if bpm and bpm > 0 else 100.0
-    freq_hz = effective_bpm / (240.0 * plan.spatial_8d.bars_per_cycle)
-    depth = plan.spatial_8d.depth
+    if mode == "4d":
+        depth = min(plan.spatial_8d.depth, 0.38)
+        bars_per_cycle = max(plan.spatial_8d.bars_per_cycle, 6.0)
+    else:
+        depth = plan.spatial_8d.depth
+        bars_per_cycle = plan.spatial_8d.bars_per_cycle
+
+    freq_hz = effective_bpm / (240.0 * bars_per_cycle)
 
     t = np.arange(n_samples, dtype=np.float64) / float(sr)
     theta = 2.0 * math.pi * freq_hz * t
@@ -459,6 +555,8 @@ def _process_bus_through_fx(
     tone_sec = time.perf_counter() - t0
 
     t0 = time.perf_counter()
+    audio = _apply_modulation(audio, sr, plan)
+    audio = _apply_delay(audio, sr, plan)
     audio = _apply_reverb(audio, sr, plan, ir_dir)
     rev_sec = time.perf_counter() - t0
     return audio, sr, tp_sec, tone_sec, rev_sec, cache_hit
@@ -491,13 +589,14 @@ def render_audio(
         f"{plan.stems.bass:.3f},{plan.stems.other:.3f}"
     )
 
-    # 1. Source Selection / Stem Bypass (load separated buses when needed or for 8D)
+    # 1. Source Selection / Stem Bypass (load separated buses when needed or for 4D/8D)
     t0 = time.perf_counter()
+    spatial_mode = plan.spatial_8d.effective_mode
     needs_stem_gains = not plan.stems.is_unity()
-    split_for_8d = plan.spatial_8d.enabled and _has_all_stems(stems_dir)
+    split_for_spatial = spatial_mode in {"4d", "8d"} and _has_all_stems(stems_dir)
     stretch_cache_hit = False
 
-    if needs_stem_gains or split_for_8d:
+    if needs_stem_gains or split_for_spatial:
         if stems_dir is None:
             raise ValueError("stems_dir is required when any stem gain != 1.0")
         pan_bus, center_bus, sr = _load_stem_buses(stems_dir, plan)
@@ -506,7 +605,7 @@ def render_audio(
         used_stems = True
         timings["load_mix"] = round(time.perf_counter() - t0, 4)
 
-        if split_for_8d:
+        if split_for_spatial:
             pan_bus, sr, tp1, tone1, rev1, hit1 = _process_bus_through_fx(
                 pan_bus,
                 sr,
@@ -566,10 +665,16 @@ def render_audio(
         timings["tone_lofi"] = round(tone_sec, 4)
         timings["reverb"] = round(rev_sec, 4)
 
-        if plan.spatial_8d.enabled:
+        if spatial_mode in {"4d", "8d"}:
             t8d = time.perf_counter()
             audio = _apply_8d_panning(audio, sr, plan, bpm=bpm)
             timings["spatial_8d"] = round(time.perf_counter() - t8d, 4)
+
+    # Mid/Side Stereo Width + Mono Sub-Bass
+    tst = time.perf_counter()
+    audio = _apply_stereo_width(audio, sr, plan)
+    if not plan.stereo.is_noop() or spatial_mode == "stereo_wide":
+        timings["stereo"] = round(time.perf_counter() - tst, 4)
 
     # 5. Ambience Layering (after tempo, reverb, and 8D)
     if plan.ambience:

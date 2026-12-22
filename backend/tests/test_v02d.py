@@ -118,7 +118,7 @@ def test_ambience_seamless_loop_seed_and_relative_db(tmp_path: Path) -> None:
 
 
 def test_engine_version_bump_invalidates_render_hash() -> None:
-    assert ENGINE_VERSION == "0.3.0"
+    assert ENGINE_VERSION == "0.4.0"
     plan = RemixPlan()
     h_old = compute_render_hash("abc123", plan, engine_version="0.2.0")
     h_new = compute_render_hash("abc123", plan)

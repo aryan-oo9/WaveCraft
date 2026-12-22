@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.schemas.remix import ReverbProfile
+from app.schemas.remix import ReverbProfile, SpatialMode
 
 IntentStyle = Literal[
     "slowed_reverb",
@@ -15,6 +15,13 @@ IntentStyle = Literal[
     "spatial_8d",
     "ambient_chill",
     "custom",
+    "another_room",
+    "underwater",
+    "old_radio",
+    "late_night_drive",
+    "sad_heartbreak",
+    "gym_bass",
+    "vocal_focus",
 ]
 VocalPreference = Literal["keep", "softer", "clearer", "remove"]
 BassPreference = Literal["keep", "more", "less"]
@@ -38,4 +45,5 @@ class Intent(BaseModel):
     reverb_feel: ReverbProfile = "headphone_light"
     ambience: list[IntentAmbienceItem] = Field(default_factory=list, max_length=2)
     spatial_8d: bool = False
+    spatial_mode: SpatialMode | None = None
     explicit_tempo_ratio: float | None = Field(default=None, ge=0.75, le=1.35)

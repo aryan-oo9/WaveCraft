@@ -121,10 +121,12 @@ class ReverbPlan(BaseModel):
 class ToneLofiPlan(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    lowpass_hz: float | None = Field(default=None, ge=500.0, le=20000.0)
+    lowpass_hz: float | None = Field(default=None, ge=400.0, le=20000.0)
     highpass_hz: float | None = Field(default=None, ge=20.0, le=1000.0)
     bass_boost_db: float = Field(default=0.0, ge=-12.0, le=12.0)
     bitcrush_bits: float | None = Field(default=None, ge=4.0, le=24.0)
+    drive_db: float = Field(default=0.0, ge=0.0, le=18.0)
+    mid_bump_db: float = Field(default=0.0, ge=0.0, le=8.0)
 
     @model_validator(mode="after")
     def _validate_crossover(self) -> ToneLofiPlan:
@@ -142,15 +144,68 @@ class ToneLofiPlan(BaseModel):
             and self.highpass_hz is None
             and math.isclose(self.bass_boost_db, 0.0, abs_tol=1e-6)
             and self.bitcrush_bits is None
+            and math.isclose(self.drive_db, 0.0, abs_tol=1e-6)
+            and math.isclose(self.mid_bump_db, 0.0, abs_tol=1e-6)
         )
+
+
+SpatialMode = Literal["off", "stereo_wide", "4d", "8d"]
 
 
 class Spatial8DPlan(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     enabled: bool = False
+    mode: SpatialMode = "off"
     bars_per_cycle: float = Field(default=4.0, ge=0.5, le=16.0)
     depth: float = Field(default=0.75, ge=0.0, le=1.0)
+
+    @property
+    def effective_mode(self) -> SpatialMode:
+        if not self.enabled and self.mode == "off":
+            return "off"
+        if self.enabled and self.mode == "off":
+            return "8d"
+        return self.mode
+
+    def is_active(self) -> bool:
+        return self.effective_mode != "off"
+
+
+class StereoPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    width: float = Field(default=1.0, ge=0.0, le=1.6)
+    mono_below_hz: float = Field(default=0.0, ge=0.0, le=250.0)
+
+    @model_validator(mode="after")
+    def _validate_mono_cutoff(self) -> StereoPlan:
+        if 0.0 < self.mono_below_hz < 40.0:
+            raise ValueError("mono_below_hz must be 0.0 (off) or between 40.0 and 250.0 Hz")
+        return self
+
+    def is_noop(self) -> bool:
+        return math.isclose(self.width, 1.0, abs_tol=1e-6) and self.mono_below_hz <= 0.0
+
+
+class DelayPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    delay_ms: float = Field(default=375.0, ge=50.0, le=1200.0)
+    feedback: float = Field(default=0.25, ge=0.0, le=0.65)
+    mix: float = Field(default=0.18, ge=0.0, le=0.55)
+    highpass_hz: float = Field(default=250.0, ge=80.0, le=1000.0)
+    lowpass_hz: float = Field(default=4500.0, ge=1500.0, le=12000.0)
+
+
+class ModulationPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    rate_hz: float = Field(default=0.6, ge=0.1, le=5.0)
+    depth: float = Field(default=0.25, ge=0.0, le=1.0)
+    mix: float = Field(default=0.22, ge=0.0, le=0.65)
 
 
 class AmbienceLayerPlan(BaseModel):
@@ -189,6 +244,9 @@ class RemixPlan(BaseModel):
     reverb: ReverbPlan = Field(default_factory=ReverbPlan)
     tone_lofi: ToneLofiPlan = Field(default_factory=ToneLofiPlan)
     spatial_8d: Spatial8DPlan = Field(default_factory=Spatial8DPlan)
+    stereo: StereoPlan = Field(default_factory=StereoPlan)
+    delay: DelayPlan = Field(default_factory=DelayPlan)
+    modulation: ModulationPlan = Field(default_factory=ModulationPlan)
     ambience: list[AmbienceLayerPlan] = Field(default_factory=list, max_length=2)
     ambience_seed: int = Field(default=1234, ge=0)
     mastering: MasteringPlan = Field(default_factory=MasteringPlan)
@@ -217,8 +275,17 @@ class RemixPlan(BaseModel):
         if self.tone_lofi.is_noop():
             data.pop("tone_lofi", None)
 
-        if not self.spatial_8d.enabled:
+        if not self.spatial_8d.is_active():
             data.pop("spatial_8d", None)
+
+        if self.stereo.is_noop():
+            data.pop("stereo", None)
+
+        if not self.delay.enabled:
+            data.pop("delay", None)
+
+        if not self.modulation.enabled:
+            data.pop("modulation", None)
 
         if not self.ambience:
             data.pop("ambience", None)

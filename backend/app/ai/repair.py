@@ -15,11 +15,20 @@ VALID_STYLES = {
     "spatial_8d",
     "ambient_chill",
     "custom",
+    "another_room",
+    "underwater",
+    "old_radio",
+    "late_night_drive",
+    "sad_heartbreak",
+    "gym_bass",
+    "vocal_focus",
 }
 VALID_VOCALS = {"keep", "softer", "clearer", "remove"}
 VALID_BASS = {"keep", "more", "less"}
 VALID_REVERB_FEELS = {"none", "headphone_light", "room", "hall", "cathedral"}
 VALID_AMBIENCE_LEVELS = {"subtle", "medium", "present"}
+VALID_SPATIAL_MODES = {"off", "stereo_wide", "4d", "8d"}
+SILENT_AMBIENCE_PLACEHOLDERS = {"", "none", "null", "off", "no_ambience"}
 
 
 def validate_and_repair_intent(
@@ -67,6 +76,15 @@ def validate_and_repair_intent(
         raw_spatial if isinstance(raw_spatial, bool) else str(raw_spatial).lower() == "true"
     )
 
+    raw_spatial_mode = raw_dict.get("spatial_mode")
+    spatial_mode = None
+    if raw_spatial_mode is not None:
+        sm = str(raw_spatial_mode).strip().lower()
+        if sm in VALID_SPATIAL_MODES:
+            spatial_mode = sm
+        else:
+            warnings.append(f"Unknown spatial_mode {sm!r}; ignored")
+
     raw_tempo = raw_dict.get("explicit_tempo_ratio")
     explicit_tempo_ratio: float | None = None
     if raw_tempo is not None:
@@ -90,7 +108,9 @@ def validate_and_repair_intent(
             if not isinstance(entry, dict):
                 continue
             name = str(entry.get("name", "")).strip()
-            if not name or name not in allowed_ambience:
+            if name.lower() in SILENT_AMBIENCE_PLACEHOLDERS:
+                continue
+            if name not in allowed_ambience:
                 warnings.append(f"Dropped unavailable ambience {name!r}")
                 continue
             if any(a.name == name for a in repaired_ambience):
@@ -112,6 +132,7 @@ def validate_and_repair_intent(
         reverb_feel=raw_reverb,
         ambience=repaired_ambience,
         spatial_8d=spatial_8d,
+        spatial_mode=spatial_mode,
         explicit_tempo_ratio=explicit_tempo_ratio,
     )
     return intent, warnings
