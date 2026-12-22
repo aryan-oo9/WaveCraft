@@ -26,6 +26,11 @@ IntentStyle = Literal[
 VocalPreference = Literal["keep", "softer", "clearer", "remove"]
 BassPreference = Literal["keep", "more", "less"]
 AmbienceLevel = Literal["subtle", "medium", "present"]
+MuffleLevel = Literal["none", "light", "medium", "deep", "radio"]
+DelayFeel = Literal["none", "slapback", "eighth", "dotted_eighth", "quarter"]
+WobbleLevel = Literal["none", "subtle", "dreamy", "heavy"]
+WarmthDriveLevel = Literal["none", "warm", "gritty"]
+StereoFeel = Literal["mono", "narrow", "normal", "wide"]
 
 
 class IntentAmbienceItem(BaseModel):
@@ -47,3 +52,8 @@ class Intent(BaseModel):
     spatial_8d: bool = False
     spatial_mode: SpatialMode | None = None
     explicit_tempo_ratio: float | None = Field(default=None, ge=0.75, le=1.35)
+    muffle: MuffleLevel | None = None
+    delay_feel: DelayFeel | None = None
+    wobble: WobbleLevel | None = None
+    warmth_drive: WarmthDriveLevel | None = None
+    stereo_feel: StereoFeel | None = None

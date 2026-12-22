@@ -24,6 +24,7 @@ import { UploadForm } from "./components/UploadForm";
 import { WaveformPlayer } from "./components/WaveformPlayer";
 import type {
   AmbienceItem,
+  IntentPayload,
   JobEvent,
   PlanResponse,
   Preset,
@@ -234,6 +235,25 @@ export function App() {
     }
   }
 
+  async function handleSaveAdaptivePreset(
+    name: string,
+    intent: IntentPayload,
+    description: string,
+  ) {
+    setError(null);
+    try {
+      await createPreset({
+        name,
+        description: description || `AI preset (${intent.style})`,
+        kind: "adaptive",
+        intent,
+      });
+      await refreshPresets();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Failed to save AI preset.");
+    }
+  }
+
   async function handleDeletePreset(preset: Preset) {
     setError(null);
     try {
@@ -360,6 +380,7 @@ export function App() {
                 onPlanPrompt={(p) => void handlePlanPrompt(p)}
                 onDeletePreset={(p) => void handleDeletePreset(p)}
                 onSavePreset={handleSavePreset}
+                onSaveAdaptivePreset={handleSaveAdaptivePreset}
                 onRenderPlan={(plan, mode, preview, promptText) =>
                   void handleRenderPlan(plan, mode, preview, promptText)
                 }

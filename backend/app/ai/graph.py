@@ -66,6 +66,8 @@ def _build_groq_messages(
     ambience_str = ", ".join(available_ambience) if available_ambience else "none"
     system_msg = (
         "You translate English or Hinglish music remix requests into a strict JSON Intent.\n"
+        "Pick a built-in style when it fits cleanly, OR use style='custom' with the optional "
+        "composable dials whenever the user asks for a novel hybrid vibe.\n"
         "Allowed JSON fields ONLY:\n"
         "- style: one of slowed_reverb | lofi | instrumental | speed_up | nightcore | "
         "spatial_8d | ambient_chill | another_room | underwater | old_radio | "
@@ -79,6 +81,11 @@ def _build_groq_messages(
         "- spatial_8d: boolean\n"
         "- spatial_mode: null or one of off | stereo_wide | 4d | 8d\n"
         "- explicit_tempo_ratio: null or float in [0.75, 1.35]\n"
+        "- muffle: null or one of none | light | medium | deep | radio\n"
+        "- delay_feel: null or one of none | slapback | eighth | dotted_eighth | quarter\n"
+        "- wobble: null or one of none | subtle | dreamy | heavy\n"
+        "- warmth_drive: null or one of none | warm | gritty\n"
+        "- stereo_feel: null or one of mono | narrow | normal | wide\n"
         "Return ONLY valid JSON."
     )
     examples_block = ""

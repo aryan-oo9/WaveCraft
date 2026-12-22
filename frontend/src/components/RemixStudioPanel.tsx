@@ -1,6 +1,14 @@
 import { Loader2, RotateCcw, Sliders, Sparkles, Trash2, VolumeX } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { AmbienceItem, PlanResponse, Preset, RemixPlan, SpatialMode } from "../types/wavecraft";
+import type {
+  AmbienceItem,
+  IntentPayload,
+  PlanResponse,
+  Preset,
+  RemixPlan,
+  SpatialMode,
+} from "../types/wavecraft";
+import { InfoTip } from "./InfoTip";
 
 const PROMPT_STARTERS = [
   "Late night baarish vibe, awaz soft kar aur dreamy echo",
@@ -112,6 +120,7 @@ interface RemixStudioPanelProps {
   onPlanPrompt: (prompt: string) => void;
   onDeletePreset: (preset: Preset) => void;
   onSavePreset: (name: string, plan: RemixPlan) => Promise<void>;
+  onSaveAdaptivePreset: (name: string, intent: IntentPayload, description: string) => Promise<void>;
   onRenderPlan: (
     plan: RemixPlan,
     mode: "preset" | "knobs" | "prompt",
@@ -138,6 +147,7 @@ export function RemixStudioPanel({
   onPlanPrompt,
   onDeletePreset,
   onSavePreset,
+  onSaveAdaptivePreset,
   onRenderPlan,
 }: RemixStudioPanelProps) {
   const [tab, setTab] = useState<"presets" | "prompt" | "knobs">("presets");
@@ -146,6 +156,9 @@ export function RemixStudioPanel({
   const [ambienceLevel, setAmbienceLevel] = useState<"subtle" | "medium" | "present">("medium");
 
   const [promptInput, setPromptInput] = useState("");
+  const [promptPresetName, setPromptPresetName] = useState("");
+  const [savingPromptPreset, setSavingPromptPreset] = useState(false);
+  const [promptPresetSaved, setPromptPresetSaved] = useState(false);
   const [knobPlan, setKnobPlan] = useState<RemixPlan>(() => createDefaultKnobPlan());
   const [presetName, setPresetName] = useState("");
   const [savingPreset, setSavingPreset] = useState(false);
@@ -157,6 +170,17 @@ export function RemixStudioPanel({
       setKnobPlan(hydrateKnobPlan(currentPlan.remix_plan));
     }
   }, [currentPlan]);
+
+  useEffect(() => {
+    if (promptPlan) {
+      const raw = promptInput.trim();
+      const suggested = raw
+        ? raw.slice(0, 32).trim()
+        : (promptPlan.intent?.style ?? "custom").replace(/_/g, " ");
+      setPromptPresetName(suggested);
+      setPromptPresetSaved(false);
+    }
+  }, [promptPlan, promptInput]);
 
   function triggerPreset(
     preset: Preset,
@@ -202,6 +226,23 @@ export function RemixStudioPanel({
       setPresetName("");
     } finally {
       setSavingPreset(false);
+    }
+  }
+
+  async function handleSavePromptAdaptivePreset(e: React.FormEvent) {
+    e.preventDefault();
+    if (!promptPlan?.intent || !promptPresetName.trim() || savingPromptPreset) return;
+    setSavingPromptPreset(true);
+    setPromptPresetSaved(false);
+    try {
+      await onSaveAdaptivePreset(
+        promptPresetName.trim(),
+        promptPlan.intent,
+        promptInput.trim() || `AI preset (${promptPlan.intent.style})`,
+      );
+      setPromptPresetSaved(true);
+    } finally {
+      setSavingPromptPreset(false);
     }
   }
 
@@ -566,6 +607,34 @@ export function RemixStudioPanel({
                 </div>
               )}
 
+              {promptPlan.intent && (
+                <form
+                  onSubmit={handleSavePromptAdaptivePreset}
+                  className="flex flex-wrap items-center gap-1.5 border-t border-zinc-800/80 pt-2"
+                >
+                  <input
+                    type="text"
+                    value={promptPresetName}
+                    onChange={(e) => {
+                      setPromptPresetName(e.target.value);
+                      setPromptPresetSaved(false);
+                    }}
+                    placeholder="Preset name..."
+                    className="w-48 rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-100"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!promptPresetName.trim() || savingPromptPreset}
+                    className="rounded border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-700 disabled:opacity-40"
+                  >
+                    {savingPromptPreset ? "Saving..." : "Save as Preset"}
+                  </button>
+                  {promptPresetSaved && (
+                    <span className="text-[11px] font-medium text-emerald-400">Saved!</span>
+                  )}
+                </form>
+              )}
+
               {promptPlan.rag_examples && promptPlan.rag_examples.length > 0 && (
                 <div className="border-t border-zinc-800/80 pt-2">
                   <p className="mb-1 text-[10px] uppercase tracking-wider text-zinc-500">
@@ -596,7 +665,13 @@ export function RemixStudioPanel({
           {/* Stems */}
           <div className="rounded border border-zinc-800 bg-zinc-950/60 p-3 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="font-semibold text-zinc-300">Stems</span>
+              <span className="inline-flex items-center gap-1 font-semibold text-zinc-300">
+                Stems
+                <InfoTip
+                  text="Adjust Vocals, Drums, Bass, and Other levels independently using cached Demucs stems."
+                  label="Stems info"
+                />
+              </span>
               {needsStemsWarning && (
                 <button
                   type="button"
@@ -644,7 +719,13 @@ export function RemixStudioPanel({
           {/* Time & Pitch */}
           <div className="rounded border border-zinc-800 bg-zinc-950/60 p-3 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="font-semibold text-zinc-300">Tempo & Pitch</span>
+              <span className="inline-flex items-center gap-1 font-semibold text-zinc-300">
+                Tempo & Pitch
+                <InfoTip
+                  text="Varispeed links speed and pitch like vinyl; Stretch changes tempo without shifting pitch."
+                  label="Tempo & Pitch info"
+                />
+              </span>
               <div className="inline-flex rounded border border-zinc-700 bg-zinc-900 p-0.5">
                 {(["varispeed", "stretch"] as const).map((mode) => (
                   <button
@@ -726,7 +807,13 @@ export function RemixStudioPanel({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="rounded border border-zinc-800 bg-zinc-950/60 p-3 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="font-semibold text-zinc-300">Abbey Road Reverb</span>
+                <span className="inline-flex items-center gap-1 font-semibold text-zinc-300">
+                  Abbey Road Reverb
+                  <InfoTip
+                    text="Band-passes and pre-delays only the reverb tail so vocals stay upfront and bass stays clean."
+                    label="Abbey Road Reverb info"
+                  />
+                </span>
                 <select
                   value={knobPlan.reverb.enabled ? knobPlan.reverb.profile : "none"}
                   onChange={(e) => {
@@ -752,7 +839,10 @@ export function RemixStudioPanel({
               {knobPlan.reverb.enabled && knobPlan.reverb.profile !== "none" && (
                 <div className="space-y-1.5">
                   <label className="flex items-center gap-2">
-                    <span className="w-20 text-zinc-400">Wet</span>
+                    <span className="inline-flex w-20 items-center gap-1 text-zinc-400">
+                      Wet
+                      <InfoTip text="Amount of reverb tail blended into the mix." label="Wet info" />
+                    </span>
                     <input
                       type="range"
                       min={0}
@@ -772,7 +862,10 @@ export function RemixStudioPanel({
                     </span>
                   </label>
                   <label className="flex items-center gap-2">
-                    <span className="w-20 text-zinc-400">HPF (Hz)</span>
+                    <span className="inline-flex w-20 items-center gap-1 text-zinc-400">
+                      HPF (Hz)
+                      <InfoTip text="Cuts low frequencies from the reverb tail to avoid muddy sub-bass." label="Reverb HPF info" />
+                    </span>
                     <input
                       type="range"
                       min={100}
@@ -792,7 +885,10 @@ export function RemixStudioPanel({
                     </span>
                   </label>
                   <label className="flex items-center gap-2">
-                    <span className="w-20 text-zinc-400">LPF (Hz)</span>
+                    <span className="inline-flex w-20 items-center gap-1 text-zinc-400">
+                      LPF (Hz)
+                      <InfoTip text="Rolls off harsh high frequencies on the reverb tail for warmer space." label="Reverb LPF info" />
+                    </span>
                     <input
                       type="range"
                       min={3000}
@@ -812,7 +908,10 @@ export function RemixStudioPanel({
                     </span>
                   </label>
                   <label className="flex items-center gap-2">
-                    <span className="w-20 text-zinc-400">Pre-Delay</span>
+                    <span className="inline-flex w-20 items-center gap-1 text-zinc-400">
+                      Pre-Delay
+                      <InfoTip text="Short gap (ms) before reverb starts, keeping vocals clear and distinct." label="Pre-Delay info" />
+                    </span>
                     <input
                       type="range"
                       min={0}
@@ -836,9 +935,18 @@ export function RemixStudioPanel({
             </div>
 
             <div className="rounded border border-zinc-800 bg-zinc-950/60 p-3 space-y-2">
-              <span className="block font-semibold text-zinc-300">Tone / Lo-Fi & Drive</span>
+              <span className="inline-flex items-center gap-1 font-semibold text-zinc-300">
+                Tone / Lo-Fi & Drive
+                <InfoTip
+                  text="Shape brightness, low-end punch, analog warmth, and vintage speaker color."
+                  label="Tone / Lo-Fi & Drive info"
+                />
+              </span>
               <label className="flex items-center gap-2">
-                <span className="w-20 text-zinc-400">Lowpass</span>
+                <span className="inline-flex w-20 items-center gap-1 text-zinc-400">
+                  Lowpass
+                  <InfoTip text="Cuts high frequencies above this cutoff (lower = more muffled/underwater)." label="Lowpass info" />
+                </span>
                 <input
                   type="range"
                   min={400}
@@ -859,7 +967,10 @@ export function RemixStudioPanel({
                 </span>
               </label>
               <label className="flex items-center gap-2">
-                <span className="w-20 text-zinc-400">Highpass</span>
+                <span className="inline-flex w-20 items-center gap-1 text-zinc-400">
+                  Highpass
+                  <InfoTip text="Cuts sub-bass below this frequency (300 Hz gives a vintage radio feel)." label="Highpass info" />
+                </span>
                 <input
                   type="range"
                   min={20}
@@ -879,7 +990,10 @@ export function RemixStudioPanel({
                 </span>
               </label>
               <label className="flex items-center gap-2">
-                <span className="w-20 text-zinc-400">Bass (dB)</span>
+                <span className="inline-flex w-20 items-center gap-1 text-zinc-400">
+                  Bass (dB)
+                  <InfoTip text="Low-shelf boost or cut for sub-bass and kick punch." label="Bass info" />
+                </span>
                 <input
                   type="range"
                   min={-6}
@@ -899,7 +1013,10 @@ export function RemixStudioPanel({
                 </span>
               </label>
               <label className="flex items-center gap-2">
-                <span className="w-20 text-zinc-400">Warm Drive</span>
+                <span className="inline-flex w-20 items-center gap-1 text-zinc-400">
+                  Warm Drive
+                  <InfoTip text="Blends subtle parallel tape saturation for warmth and harmonic richness." label="Warm Drive info" />
+                </span>
                 <input
                   type="range"
                   min={0}
@@ -919,7 +1036,10 @@ export function RemixStudioPanel({
                 </span>
               </label>
               <label className="flex items-center gap-2">
-                <span className="w-20 text-zinc-400">Mid Bump</span>
+                <span className="inline-flex w-20 items-center gap-1 text-zinc-400">
+                  Mid Bump
+                  <InfoTip text="Boosts 1.5 kHz midrange for retro radio or telephone character." label="Mid Bump info" />
+                </span>
                 <input
                   type="range"
                   min={0}
@@ -939,7 +1059,10 @@ export function RemixStudioPanel({
                 </span>
               </label>
               <label className="flex items-center gap-2">
-                <span className="w-20 text-zinc-400">Bitcrush</span>
+                <span className="inline-flex w-20 items-center gap-1 text-zinc-400">
+                  Bitcrush
+                  <InfoTip text="Reduces bit depth for gritty retro digital lo-fi texture." label="Bitcrush info" />
+                </span>
                 <input
                   type="range"
                   min={6}
@@ -966,7 +1089,13 @@ export function RemixStudioPanel({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="rounded border border-zinc-800 bg-zinc-950/60 p-3 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="font-semibold text-zinc-300">Stereo & Spatial</span>
+                <span className="inline-flex items-center gap-1 font-semibold text-zinc-300">
+                  Stereo & Spatial
+                  <InfoTip
+                    text="Off = normal stereo; Wide = expanded stage; 4D = calm sway; 8D = full head orbit."
+                    label="Stereo & Spatial info"
+                  />
+                </span>
                 <div className="inline-flex rounded border border-zinc-700 bg-zinc-900 p-0.5">
                   {SPATIAL_OPTIONS.map((opt) => {
                     const activeMode =
@@ -998,7 +1127,10 @@ export function RemixStudioPanel({
                 </div>
               </div>
               <label className="flex items-center gap-2">
-                <span className="w-20 text-zinc-400">Width</span>
+                <span className="inline-flex w-20 items-center gap-1 text-zinc-400">
+                  Width
+                  <InfoTip text="Mid/Side stereo width: 0% is mono, 100% is original, >100% widens the stage." label="Stereo Width info" />
+                </span>
                 <input
                   type="range"
                   min={0}
@@ -1021,7 +1153,10 @@ export function RemixStudioPanel({
                 </span>
               </label>
               <label className="flex items-center gap-2">
-                <span className="w-20 text-zinc-400">Mono Bass</span>
+                <span className="inline-flex w-20 items-center gap-1 text-zinc-400">
+                  Mono Bass
+                  <InfoTip text="Keeps low frequencies centered in mono below this cutoff for tight punch." label="Mono Bass info" />
+                </span>
                 <input
                   type="range"
                   min={0}
@@ -1048,7 +1183,10 @@ export function RemixStudioPanel({
               </label>
               {(knobPlan.spatial_8d.mode === "4d" || knobPlan.spatial_8d.mode === "8d") && (
                 <label className="flex items-center gap-2">
-                  <span className="w-20 text-zinc-400">Orbit Bars</span>
+                  <span className="inline-flex w-20 items-center gap-1 text-zinc-400">
+                    Orbit Bars
+                    <InfoTip text="Musical bars per full left-right spatial orbit (higher = slower, calmer sweep)." label="Orbit Bars info" />
+                  </span>
                   <input
                     type="number"
                     min={1}
@@ -1085,6 +1223,10 @@ export function RemixStudioPanel({
                     className="accent-zinc-200"
                   />
                   BPM Delay
+                  <InfoTip
+                    text="Adds rhythmic filtered echoes synced to the track's BPM (1/4, 1/8, dotted 1/8, or slapback)."
+                    label="BPM Delay info"
+                  />
                 </label>
                 <div className="flex items-center gap-1">
                   {([
@@ -1211,6 +1353,10 @@ export function RemixStudioPanel({
                     className="accent-zinc-200"
                   />
                   Chorus / Wobble
+                  <InfoTip
+                    text="Adds gentle pitch-shimmer and stereo tape movement above 150 Hz."
+                    label="Chorus / Wobble info"
+                  />
                 </label>
                 {(knobPlan.modulation?.enabled ?? false) && (
                   <div className="space-y-1">
@@ -1369,14 +1515,20 @@ export function RemixStudioPanel({
                 <RotateCcw className="h-3 w-3" />
                 Reset
               </button>
-              <button
-                type="button"
-                disabled={!trackReady || rendering || needsStemsWarning}
-                onClick={() => onRenderPlan(knobPlan, "knobs", true)}
-                className="rounded border border-emerald-700 bg-emerald-950/60 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-900/60 disabled:opacity-40"
-              >
-                Preview 30s
-              </button>
+              <span className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={!trackReady || rendering || needsStemsWarning}
+                  onClick={() => onRenderPlan(knobPlan, "knobs", true)}
+                  className="rounded border border-emerald-700 bg-emerald-950/60 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-900/60 disabled:opacity-40"
+                >
+                  Preview 30s
+                </button>
+                <InfoTip
+                  text="Renders only the loudest 30-second section so you can audition changes fast."
+                  label="Preview 30s info"
+                />
+              </span>
               <button
                 type="button"
                 disabled={!trackReady || rendering || needsStemsWarning}

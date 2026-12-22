@@ -89,6 +89,11 @@ export interface IntentPayload {
   spatial_8d: boolean;
   spatial_mode?: SpatialMode | null;
   explicit_tempo_ratio: number | null;
+  muffle?: string | null;
+  delay_feel?: string | null;
+  wobble?: string | null;
+  warmth_drive?: string | null;
+  stereo_feel?: string | null;
 }
 
 export interface Preset {

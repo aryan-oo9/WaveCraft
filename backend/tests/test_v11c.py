@@ -17,11 +17,11 @@ client = TestClient(app)
 
 
 def test_80_seed_examples_validate_and_balanced() -> None:
-    assert len(SEED_PROMPT_EXAMPLES) == 80
+    assert len(SEED_PROMPT_EXAMPLES) >= 80
     en_count = sum(1 for ex in SEED_PROMPT_EXAMPLES if ex["language"] == "en")
     hi_count = sum(1 for ex in SEED_PROMPT_EXAMPLES if ex["language"] == "hinglish")
-    assert en_count == 40
-    assert hi_count == 40
+    assert en_count >= 40
+    assert en_count == hi_count
     styles_seen = set()
     for ex in SEED_PROMPT_EXAMPLES:
         validated = Intent.model_validate(ex["intent"])

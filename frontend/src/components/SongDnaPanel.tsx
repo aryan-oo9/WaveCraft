@@ -1,5 +1,17 @@
 import { useState } from "react";
 import type { SongDNA, TrackStem } from "../types/wavecraft";
+import { InfoTip } from "./InfoTip";
+
+const DNA_TOOLTIPS: Record<string, string> = {
+  BPM: "Detected tempo in beats per minute; sets BPM-synced delays and 8D/4D orbit speed.",
+  "Integrated LUFS": "Perceived overall loudness; WaveCraft loudness-matches A/B playback using this value.",
+  "True Peak": "Highest inter-sample peak level in dBTP; remixes are capped at -1.5 dBTP to prevent clipping.",
+  "Dynamic Range": "Difference between loud and quiet moments; helps scale compression and reverb density.",
+  "Spectral Centroid": "Center of brightness in Hz; guides how aggressively warm low-pass filters roll off highs.",
+  "Bass Energy Ratio": "Share of energy in 20-250 Hz sub-bass; prevents muddy reverb tails on bass-heavy songs.",
+  "Onset Density": "Transients per second; busy drum tracks automatically get tighter reverb to stay clean.",
+  "Vocal Ratio": "Vocal energy vs. full mix from Demucs stems; keeps vocal clarity balanced.",
+};
 
 interface SongDnaPanelProps {
   dna: SongDNA | null;
@@ -136,7 +148,10 @@ export function SongDnaPanel({
             key={row.label}
             className="rounded border border-zinc-800/80 bg-zinc-950/50 px-3 py-2"
           >
-            <dt className="text-[11px] uppercase tracking-wider text-zinc-500">{row.label}</dt>
+            <dt className="flex items-center gap-1 text-[11px] uppercase tracking-wider text-zinc-500">
+              <span>{row.label}</span>
+              {DNA_TOOLTIPS[row.label] && <InfoTip text={DNA_TOOLTIPS[row.label]} label={row.label} />}
+            </dt>
             <dd className="mt-0.5 font-mono text-xs text-zinc-200">{row.value}</dd>
           </div>
         ))}

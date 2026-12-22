@@ -341,6 +341,47 @@ def parse_prompt_offline(
             )
             ambience_items.append(IntentAmbienceItem(name=name, level=lvl))
 
+    # 9. Composable custom dials (only set when explicitly requested)
+    muffle: str | None = None
+    if _has_any(text, ("radio", "telephone", "phone speaker", "am radio")):
+        muffle = "radio"
+    elif _has_any(text, ("deep muffle", "underwater muffle")):
+        muffle = "deep"
+    elif _has_any(text, ("muffled", "muffle")):
+        muffle = "medium"
+
+    delay_feel: str | None = None
+    if _has_any(text, ("slapback", "slap back")):
+        delay_feel = "slapback"
+    elif _has_any(text, ("dotted 1/8", "dotted eighth", "dot 1/8")):
+        delay_feel = "dotted_eighth"
+    elif _has_any(text, ("1/8 echo", "1/8 delay", "eighth echo", "eighth delay")):
+        delay_feel = "eighth"
+    elif _has_any(text, ("1/4 echo", "1/4 delay", "quarter echo", "quarter delay")):
+        delay_feel = "quarter"
+
+    wobble: str | None = None
+    if _has_any(text, ("heavy wobble", "heavy chorus")):
+        wobble = "heavy"
+    elif _has_any(text, ("dreamy chorus", "chorus shimmer", "chorus wobble", "chorus")):
+        wobble = "dreamy"
+    elif _has_any(text, ("tape wobble", "subtle wobble", "wobble")):
+        wobble = "subtle"
+
+    warmth_drive: str | None = None
+    if _has_any(text, ("gritty", "crunchy drive", "heavy drive")):
+        warmth_drive = "gritty"
+    elif _has_any(text, ("warm drive", "tape saturation", "analog drive", "warm saturation")):
+        warmth_drive = "warm"
+
+    stereo_feel: str | None = None
+    if _has_any(text, ("pure mono", "mono tone", "in mono")):
+        stereo_feel = "mono"
+    elif _has_any(text, ("narrow stereo", "narrow room")):
+        stereo_feel = "narrow"
+    elif _has_any(text, ("wide stereo", "wide stage", "wide headphone")):
+        stereo_feel = "wide"
+
     return Intent(
         style=style,
         intensity=intensity,
@@ -351,4 +392,9 @@ def parse_prompt_offline(
         spatial_8d=spatial_8d,
         spatial_mode=spatial_mode,
         explicit_tempo_ratio=explicit_tempo_ratio,
+        muffle=muffle,
+        delay_feel=delay_feel,
+        wobble=wobble,
+        warmth_drive=warmth_drive,
+        stereo_feel=stereo_feel,
     )

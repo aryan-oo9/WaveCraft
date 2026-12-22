@@ -26,11 +26,11 @@ from app.schemas.intent import Intent  # noqa: E402
 
 
 def test_all_seed_examples_validate_against_intent() -> None:
-    assert len(SEED_PROMPT_EXAMPLES) == 80
+    assert len(SEED_PROMPT_EXAMPLES) == 88
     en_count = sum(1 for ex in SEED_PROMPT_EXAMPLES if ex["language"] == "en")
     hi_count = sum(1 for ex in SEED_PROMPT_EXAMPLES if ex["language"] == "hinglish")
-    assert en_count == 40
-    assert hi_count == 40
+    assert en_count == 44
+    assert hi_count == 44
     for ex in SEED_PROMPT_EXAMPLES:
         validated = Intent.model_validate(ex["intent"])
         assert validated.style == ex["intent"]["style"]
@@ -54,13 +54,13 @@ def test_seed_prompt_examples_idempotent_and_rag_retrieval() -> None:
         db.commit()
         try:
             first = seed_prompt_examples(db, embedder=embedder)
-            assert first == {"inserted": 80, "updated": 0, "skipped": 0}
+            assert first == {"inserted": 88, "updated": 0, "skipped": 0}
 
             second = seed_prompt_examples(db, embedder=embedder)
-            assert second == {"inserted": 0, "updated": 0, "skipped": 80}
+            assert second == {"inserted": 0, "updated": 0, "skipped": 88}
 
             total_rows = db.scalar(select(func.count()).select_from(PromptExample))
-            assert total_rows == 80
+            assert total_rows == 88
 
             q_vec = embedder.embed_query("padhai ke liye lofi chill vinyl crackle")
             matches = retrieve_similar_examples(db, q_vec, top_k=4)

@@ -273,6 +273,20 @@ def resolve_remix_plan(
             mono_below_hz=max(stereo.mono_below_hz, 120.0),
         )
 
+    if intent.stereo_feel is not None:
+        if intent.stereo_feel == "mono":
+            stereo = StereoPlan(width=0.0, mono_below_hz=0.0)
+            traces.append("stereo feel: mono (width 0.0)")
+        elif intent.stereo_feel == "narrow":
+            stereo = StereoPlan(width=0.50, mono_below_hz=120.0)
+            traces.append("stereo feel: narrow (width 0.50)")
+        elif intent.stereo_feel == "normal":
+            stereo = StereoPlan(width=1.0, mono_below_hz=0.0)
+            traces.append("stereo feel: normal (width 1.0)")
+        elif intent.stereo_feel == "wide":
+            stereo = StereoPlan(width=1.30, mono_below_hz=120.0)
+            traces.append("stereo feel: wide (1.30, mono <120 Hz)")
+
     # 5. Abbey Road Reverb
     reverb_profile = intent.reverb_feel
     if spatial_mode in {"4d", "8d"} and reverb_profile == "none":
@@ -423,6 +437,25 @@ def resolve_remix_plan(
     else:
         delay = DelayPlan(enabled=False)
 
+    if intent.delay_feel is not None:
+        if intent.delay_feel == "none":
+            delay = DelayPlan(enabled=False)
+        elif intent.delay_feel == "slapback":
+            delay = DelayPlan(enabled=True, delay_ms=95.0, feedback=0.14, mix=0.12)
+            traces.append("delay: slapback (95 ms)")
+        elif intent.delay_feel == "eighth":
+            d_ms = bpm_to_delay_ms(bpm, "1/8")
+            delay = DelayPlan(enabled=True, delay_ms=d_ms, feedback=0.24, mix=0.15)
+            traces.append(f"delay: 1/8 ({d_ms:.0f} ms)")
+        elif intent.delay_feel == "dotted_eighth":
+            d_ms = bpm_to_delay_ms(bpm, "dotted_1/8")
+            delay = DelayPlan(enabled=True, delay_ms=d_ms, feedback=0.28, mix=0.16)
+            traces.append(f"delay: dotted 1/8 ({d_ms:.0f} ms)")
+        elif intent.delay_feel == "quarter":
+            d_ms = bpm_to_delay_ms(bpm, "1/4")
+            delay = DelayPlan(enabled=True, delay_ms=d_ms, feedback=0.26, mix=0.15)
+            traces.append(f"delay: 1/4 ({d_ms:.0f} ms)")
+
     # 7. Chorus / Tape Wobble Modulation
     if style == "lofi":
         modulation = ModulationPlan(enabled=True, rate_hz=0.5, depth=0.22, mix=0.18)
@@ -435,6 +468,19 @@ def resolve_remix_plan(
         traces.append("underwater modulation swirl")
     else:
         modulation = ModulationPlan(enabled=False)
+
+    if intent.wobble is not None:
+        if intent.wobble == "none":
+            modulation = ModulationPlan(enabled=False)
+        elif intent.wobble == "subtle":
+            modulation = ModulationPlan(enabled=True, rate_hz=0.45, depth=0.20, mix=0.16)
+            traces.append("wobble: subtle chorus (16%)")
+        elif intent.wobble == "dreamy":
+            modulation = ModulationPlan(enabled=True, rate_hz=0.45, depth=0.30, mix=0.28)
+            traces.append("wobble: dreamy chorus (28%)")
+        elif intent.wobble == "heavy":
+            modulation = ModulationPlan(enabled=True, rate_hz=0.65, depth=0.42, mix=0.42)
+            traces.append("wobble: heavy tape/chorus (42%)")
 
     # 8. Tone / Lo-Fi / Saturation / Radio Bandpass
     drive_db = 0.0
@@ -508,6 +554,34 @@ def resolve_remix_plan(
         lowpass_hz = None
         highpass_hz = 35.0 if intent.bass != "more" else 25.0
         bass_boost_db = 2.0 * (1.0 - 0.5 * b) if intent.bass == "more" else 0.0
+
+    if intent.muffle is not None:
+        if intent.muffle == "none":
+            lowpass_hz = None
+        elif intent.muffle == "light":
+            lowpass_hz = 4500.0
+            traces.append("muffle: light lowpass 4500 Hz")
+        elif intent.muffle == "medium":
+            lowpass_hz = 1000.0
+            traces.append("muffle: medium lowpass 1000 Hz")
+        elif intent.muffle == "deep":
+            lowpass_hz = 520.0
+            traces.append("muffle: deep underwater lowpass 520 Hz")
+        elif intent.muffle == "radio":
+            highpass_hz = 300.0
+            lowpass_hz = 3400.0
+            mid_bump_db = 4.5
+            traces.append("muffle: radio bandpass 300-3400 Hz (+4.5 dB mid)")
+
+    if intent.warmth_drive is not None:
+        if intent.warmth_drive == "none":
+            drive_db = 0.0
+        elif intent.warmth_drive == "warm":
+            drive_db = 3.5
+            traces.append("warmth: warm drive +3.5 dB")
+        elif intent.warmth_drive == "gritty":
+            drive_db = 7.0
+            traces.append("warmth: gritty drive +7.0 dB")
 
     tone_lofi = ToneLofiPlan(
         lowpass_hz=lowpass_hz,

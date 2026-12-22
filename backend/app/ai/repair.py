@@ -28,7 +28,31 @@ VALID_BASS = {"keep", "more", "less"}
 VALID_REVERB_FEELS = {"none", "headphone_light", "room", "hall", "cathedral"}
 VALID_AMBIENCE_LEVELS = {"subtle", "medium", "present"}
 VALID_SPATIAL_MODES = {"off", "stereo_wide", "4d", "8d"}
+VALID_MUFFLE = {"none", "light", "medium", "deep", "radio"}
+VALID_DELAY_FEEL = {"none", "slapback", "eighth", "dotted_eighth", "quarter"}
+VALID_WOBBLE = {"none", "subtle", "dreamy", "heavy"}
+VALID_WARMTH_DRIVE = {"none", "warm", "gritty"}
+VALID_STEREO_FEEL = {"mono", "narrow", "normal", "wide"}
 SILENT_AMBIENCE_PLACEHOLDERS = {"", "none", "null", "off", "no_ambience"}
+SILENT_OPTIONAL_PLACEHOLDERS = {"", "off", "null"}
+
+
+def _repair_optional_enum(
+    raw_dict: dict[str, Any],
+    field: str,
+    valid_values: set[str],
+    warnings: list[str],
+) -> str | None:
+    raw_val = raw_dict.get(field)
+    if raw_val is None:
+        return None
+    val = str(raw_val).strip().lower()
+    if val in SILENT_OPTIONAL_PLACEHOLDERS:
+        return None
+    if val in valid_values:
+        return val
+    warnings.append(f"Unknown {field} {val!r}; ignored")
+    return None
 
 
 def validate_and_repair_intent(
@@ -124,6 +148,12 @@ def validate_and_repair_intent(
                 break
             repaired_ambience.append(IntentAmbienceItem(name=name, level=level))
 
+    muffle = _repair_optional_enum(raw_dict, "muffle", VALID_MUFFLE, warnings)
+    delay_feel = _repair_optional_enum(raw_dict, "delay_feel", VALID_DELAY_FEEL, warnings)
+    wobble = _repair_optional_enum(raw_dict, "wobble", VALID_WOBBLE, warnings)
+    warmth_drive = _repair_optional_enum(raw_dict, "warmth_drive", VALID_WARMTH_DRIVE, warnings)
+    stereo_feel = _repair_optional_enum(raw_dict, "stereo_feel", VALID_STEREO_FEEL, warnings)
+
     intent = Intent(
         style=raw_style,
         intensity=round(clamped_intensity, 3),
@@ -134,5 +164,10 @@ def validate_and_repair_intent(
         spatial_8d=spatial_8d,
         spatial_mode=spatial_mode,
         explicit_tempo_ratio=explicit_tempo_ratio,
+        muffle=muffle,
+        delay_feel=delay_feel,
+        wobble=wobble,
+        warmth_drive=warmth_drive,
+        stereo_feel=stereo_feel,
     )
     return intent, warnings
