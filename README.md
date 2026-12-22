@@ -1,6 +1,17 @@
 # WaveCraft (Local-First Song-Adaptive AI Remix Studio)
 
-## Local Development (`v0.2a` Stack)
+## One-Click Launchers (Windows)
+
+- **Start full stack** (Docker Compose + Alembic migrations + API + CPU Worker + GPU Worker + Frontend, then opens `http://localhost:5173`):
+  ```powershell
+  .\start.bat
+  ```
+- **Stop full stack** (closes only the 4 `"WaveCraft - *"` terminal windows and runs `docker compose down`, keeping DB/Redis volumes intact):
+  ```powershell
+  .\stop.bat
+  ```
+
+## Manual Local Development (`v0.2d` Stack)
 
 1. **Infrastructure (`pgvector` + `redis`):**
    ```powershell
