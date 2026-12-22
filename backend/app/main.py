@@ -7,7 +7,9 @@ from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.api.routes.jobs import router as jobs_router
 from app.api.routes.system import router as system_router
+from app.api.routes.tracks import router as tracks_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 
@@ -56,6 +58,8 @@ def create_app() -> FastAPI:
         )
 
     app.include_router(system_router)
+    app.include_router(tracks_router)
+    app.include_router(jobs_router)
     return app
 
 
