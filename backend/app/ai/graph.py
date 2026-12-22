@@ -68,7 +68,8 @@ def _build_groq_messages(
         "You translate English or Hinglish music remix requests into a strict JSON Intent.\n"
         "Allowed JSON fields ONLY:\n"
         "- style: one of slowed_reverb | lofi | instrumental | speed_up | nightcore | "
-        "spatial_8d | ambient_chill | custom\n"
+        "spatial_8d | ambient_chill | another_room | underwater | old_radio | "
+        "late_night_drive | sad_heartbreak | gym_bass | vocal_focus | custom\n"
         "- intensity: float in [0.0, 1.0]\n"
         "- vocals: keep | softer | clearer | remove\n"
         "- bass: keep | more | less\n"
@@ -76,6 +77,7 @@ def _build_groq_messages(
         f"- ambience: array (max 2) of {{name, level}} where name MUST be in [{ambience_str}] "
         "and level is subtle | medium | present\n"
         "- spatial_8d: boolean\n"
+        "- spatial_mode: null or one of off | stereo_wide | 4d | 8d\n"
         "- explicit_tempo_ratio: null or float in [0.75, 1.35]\n"
         "Return ONLY valid JSON."
     )

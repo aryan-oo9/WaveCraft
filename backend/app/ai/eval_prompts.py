@@ -263,7 +263,60 @@ EVAL_PROMPTS_40: list[EvalCase] = [
             "ambience_names": ["light_rain", "rain_thunder"],
         },
     ),
+    # --- 10 v1.1c Studio Styles & Spatial Mode Eval Prompts ---
+    EvalCase(
+        "party next door, doosre kamre wala muffled feel",
+        "hinglish",
+        {"style": "another_room"},
+    ),
+    EvalCase(
+        "paani ke andar underwater submerged dreamy vibe",
+        "hinglish",
+        {"style": "underwater"},
+    ),
+    EvalCase(
+        "purana vintage radio effect telephone tone",
+        "hinglish",
+        {"style": "old_radio"},
+    ),
+    EvalCase(
+        "raat ko car drive highway pe light rain ke saath",
+        "hinglish",
+        {"style": "late_night_drive", "ambience_names": ["light_rain"]},
+    ),
+    EvalCase(
+        "dil toot gaya sad heartbreak daycore echo",
+        "hinglish",
+        {"style": "sad_heartbreak"},
+    ),
+    EvalCase(
+        "gym workout heavy bass for car speakers",
+        "en",
+        {"style": "gym_bass", "bass": "more"},
+    ),
+    EvalCase(
+        "sirf awaz clear rakho vocal focus acoustic mix",
+        "hinglish",
+        {"style": "vocal_focus"},
+    ),
+    EvalCase(
+        "gentle 4d calm sway surround in headphones",
+        "en",
+        {"spatial_mode": "4d"},
+    ),
+    EvalCase(
+        "wide stereo headphone stage with ambient chill",
+        "en",
+        {"style": "ambient_chill", "spatial_mode": "stereo_wide"},
+    ),
+    EvalCase(
+        "submerged underwater muffled slow vibe",
+        "en",
+        {"style": "underwater"},
+    ),
 ]
+
+EVAL_PROMPTS_50 = EVAL_PROMPTS_40
 
 
 def check_eval_case(intent: Intent, expected: dict[str, Any]) -> tuple[bool, list[str]]:
@@ -278,6 +331,8 @@ def check_eval_case(intent: Intent, expected: dict[str, Any]) -> tuple[bool, lis
         failures.append(f"reverb_feel={intent.reverb_feel!r} != {expected['reverb_feel']!r}")
     if "spatial_8d" in expected and intent.spatial_8d != expected["spatial_8d"]:
         failures.append(f"spatial_8d={intent.spatial_8d!r} != {expected['spatial_8d']!r}")
+    if "spatial_mode" in expected and intent.spatial_mode != expected["spatial_mode"]:
+        failures.append(f"spatial_mode={intent.spatial_mode!r} != {expected['spatial_mode']!r}")
     if "explicit_tempo_ratio" in expected:
         exp_t = expected["explicit_tempo_ratio"]
         if intent.explicit_tempo_ratio is None or abs(intent.explicit_tempo_ratio - exp_t) > 0.02:

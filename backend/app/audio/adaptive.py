@@ -264,10 +264,14 @@ def resolve_remix_plan(
     elif style == "gym_bass":
         stereo = StereoPlan(width=1.0, mono_below_hz=120.0)
         traces.append("gym bass: mono sub-bass (<120 Hz)")
-    elif spatial_mode == "stereo_wide":
-        stereo = StereoPlan(width=1.30, mono_below_hz=120.0)
     else:
         stereo = StereoPlan(width=1.0, mono_below_hz=0.0)
+
+    if spatial_mode == "stereo_wide" and style not in {"old_radio", "another_room"}:
+        stereo = StereoPlan(
+            width=max(stereo.width, 1.30),
+            mono_below_hz=max(stereo.mono_below_hz, 120.0),
+        )
 
     # 5. Abbey Road Reverb
     reverb_profile = intent.reverb_feel

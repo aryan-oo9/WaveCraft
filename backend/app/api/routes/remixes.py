@@ -104,6 +104,20 @@ def create_plan(
                 detail="Preset has no intent payload for adaptive planning",
             )
         intent = Intent.model_validate(preset.intent)
+        if body.spatial_mode is not None:
+            intent = intent.model_copy(
+                update={
+                    "spatial_mode": body.spatial_mode,
+                    "spatial_8d": body.spatial_mode == "8d",
+                }
+            )
+        elif body.spatial_8d is not None:
+            intent = intent.model_copy(
+                update={
+                    "spatial_8d": body.spatial_8d,
+                    "spatial_mode": "8d" if body.spatial_8d else "off",
+                }
+            )
     else:
         assert body.intent is not None
         intent = body.intent

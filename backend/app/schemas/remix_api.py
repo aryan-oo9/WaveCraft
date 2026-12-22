@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.schemas.intent import Intent
+from app.schemas.intent import Intent, SpatialMode
 from app.schemas.remix import RemixPlan
 
 
@@ -53,6 +53,8 @@ class PlanCreateRequest(BaseModel):
     preset_id: UUID | None = None
     intent: Intent | None = None
     prompt: str | None = None
+    spatial_mode: SpatialMode | None = None
+    spatial_8d: bool | None = None
 
     @model_validator(mode="after")
     def _validate_one_input(self) -> PlanCreateRequest:

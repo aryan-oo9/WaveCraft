@@ -29,6 +29,7 @@ import type {
   Preset,
   RemixItem,
   RemixPlan,
+  SpatialMode,
   Track,
   TrackUploadResponse,
 } from "./types/wavecraft";
@@ -184,7 +185,7 @@ export function App() {
   async function handleSelectPreset(
     preset: Preset,
     opts: {
-      spatial8d: boolean;
+      spatialMode: SpatialMode;
       ambienceName: string;
       ambienceLevel: "subtle" | "medium" | "present";
     },
@@ -195,18 +196,20 @@ export function App() {
     setError(null);
     try {
       let planRes: PlanResponse;
-      if (preset.intent && (opts.spatial8d || opts.ambienceName)) {
+      if (preset.intent && opts.ambienceName) {
         planRes = await createPlan(selectedTrack.id, {
           intent: {
             ...preset.intent,
-            spatial_8d: opts.spatial8d || preset.intent.spatial_8d,
-            ambience: opts.ambienceName
-              ? [{ name: opts.ambienceName, level: opts.ambienceLevel }]
-              : preset.intent.ambience,
+            spatial_mode: opts.spatialMode !== "off" ? opts.spatialMode : preset.intent.spatial_mode,
+            spatial_8d: opts.spatialMode === "8d" || (opts.spatialMode === "off" && preset.intent.spatial_8d),
+            ambience: [{ name: opts.ambienceName, level: opts.ambienceLevel }],
           },
         });
       } else {
-        planRes = await createPlan(selectedTrack.id, { preset_id: preset.id });
+        planRes = await createPlan(selectedTrack.id, {
+          preset_id: preset.id,
+          ...(opts.spatialMode !== "off" ? { spatial_mode: opts.spatialMode } : {}),
+        });
       }
       setCurrentPlan(planRes);
     } catch (err) {
@@ -341,6 +344,7 @@ export function App() {
               <WaveformPlayer track={selectedTrack} activeRemix={activeRemix} />
               <RemixStudioPanel
                 trackReady={selectedTrack.status === "ready"}
+                trackBpm={selectedTrack.song_dna?.bpm ?? null}
                 stemsCached={selectedTrack.stems_cached}
                 separating={separating}
                 presets={presets}

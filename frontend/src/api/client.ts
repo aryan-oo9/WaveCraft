@@ -128,7 +128,10 @@ export async function listAmbience(): Promise<AmbienceItem[]> {
 
 export async function createPlan(
   trackId: string,
-  payload: { preset_id: string } | { intent: IntentPayload } | { prompt: string },
+  payload:
+    | { preset_id: string; spatial_mode?: import("../types/wavecraft").SpatialMode; spatial_8d?: boolean }
+    | { intent: IntentPayload }
+    | { prompt: string },
 ): Promise<PlanResponse> {
   const res = await fetch(`/api/tracks/${encodeURIComponent(trackId)}/plans`, {
     method: "POST",
@@ -137,6 +140,17 @@ export async function createPlan(
   });
   if (!res.ok) throw await parseError(res);
   return (await res.json()) as PlanResponse;
+}
+
+export async function planFromPreset(
+  trackId: string,
+  presetId: string,
+  spatialMode?: import("../types/wavecraft").SpatialMode,
+): Promise<PlanResponse> {
+  return createPlan(trackId, {
+    preset_id: presetId,
+    ...(spatialMode && spatialMode !== "off" ? { spatial_mode: spatialMode } : {}),
+  });
 }
 
 export async function planFromPrompt(trackId: string, prompt: string): Promise<PlanResponse> {

@@ -11,6 +11,7 @@ def _intent(
     reverb_feel: str = "headphone_light",
     ambience: list[dict[str, str]] | None = None,
     spatial_8d: bool = False,
+    spatial_mode: str | None = None,
     explicit_tempo_ratio: float | None = None,
 ) -> dict[str, Any]:
     return {
@@ -21,6 +22,7 @@ def _intent(
         "reverb_feel": reverb_feel,
         "ambience": ambience or [],
         "spatial_8d": spatial_8d,
+        "spatial_mode": spatial_mode,
         "explicit_tempo_ratio": explicit_tempo_ratio,
     }
 
@@ -475,5 +477,159 @@ SEED_PROMPT_EXAMPLES: list[dict[str, Any]] = [
                 {"name": "rain_thunder", "level": "subtle"},
             ],
         ),
+    },
+    # --- 14 additional English examples (v1.1c studio styles & spatial modes) ---
+    {
+        "prompt_text": "sounds like a party next door playing from another room",
+        "language": "en",
+        "intent": _intent("another_room", 0.7, reverb_feel="room"),
+    },
+    {
+        "prompt_text": "muffled behind the wall in the other room with heavy bass",
+        "language": "en",
+        "intent": _intent("another_room", 0.75, bass="more", reverb_feel="room"),
+    },
+    {
+        "prompt_text": "underwater submerged muffled vibe with dreamy chorus",
+        "language": "en",
+        "intent": _intent("underwater", 0.7, reverb_feel="hall"),
+    },
+    {
+        "prompt_text": "deep water submerged slow dreamy audio",
+        "language": "en",
+        "intent": _intent("underwater", 0.65, reverb_feel="hall"),
+    },
+    {
+        "prompt_text": "old radio vintage telephone speaker effect",
+        "language": "en",
+        "intent": _intent("old_radio", 0.7, reverb_feel="none"),
+    },
+    {
+        "prompt_text": "retro AM radio broadcast lo-fi mono sound",
+        "language": "en",
+        "intent": _intent("old_radio", 0.65, reverb_feel="none"),
+    },
+    {
+        "prompt_text": "late night car drive on the highway with light rain",
+        "language": "en",
+        "intent": _intent(
+            "late_night_drive",
+            0.7,
+            reverb_feel="hall",
+            ambience=[{"name": "light_rain", "level": "subtle"}],
+            spatial_mode="stereo_wide",
+        ),
+    },
+    {
+        "prompt_text": "midnight drive wide stereo slowed vibe",
+        "language": "en",
+        "intent": _intent("late_night_drive", 0.65, reverb_feel="hall", spatial_mode="stereo_wide"),
+    },
+    {
+        "prompt_text": "sad heartbreak daycore deep slow and emotional echo",
+        "language": "en",
+        "intent": _intent("sad_heartbreak", 0.75, reverb_feel="cathedral"),
+    },
+    {
+        "prompt_text": "breakup crying slow emotional cathedral reverb",
+        "language": "en",
+        "intent": _intent("sad_heartbreak", 0.8, reverb_feel="cathedral"),
+    },
+    {
+        "prompt_text": "gym workout heavy bass boost for car speakers",
+        "language": "en",
+        "intent": _intent("gym_bass", 0.8, bass="more", reverb_feel="none"),
+    },
+    {
+        "prompt_text": "subwoofer punchy workout bass energy boost",
+        "language": "en",
+        "intent": _intent("gym_bass", 0.75, bass="more", reverb_feel="none"),
+    },
+    {
+        "prompt_text": "acoustic vocal focus clear singing voice over soft instruments",
+        "language": "en",
+        "intent": _intent("vocal_focus", 0.65, vocals="clearer", reverb_feel="headphone_light"),
+    },
+    {
+        "prompt_text": "gentle 4d calm sway surround with wide headphone stage",
+        "language": "en",
+        "intent": _intent("spatial_8d", 0.6, reverb_feel="room", spatial_mode="4d"),
+    },
+    # --- 14 additional Hinglish examples (v1.1c studio styles & spatial modes) ---
+    {
+        "prompt_text": "aise lage gaana doosre kamre se aa raha ho party next door",
+        "language": "hinglish",
+        "intent": _intent("another_room", 0.7, reverb_feel="room"),
+    },
+    {
+        "prompt_text": "doosre kamre wala muffled bass heavy feel de do",
+        "language": "hinglish",
+        "intent": _intent("another_room", 0.75, bass="more", reverb_feel="room"),
+    },
+    {
+        "prompt_text": "paani ke andar wala underwater muffled feel chahiye",
+        "language": "hinglish",
+        "intent": _intent("underwater", 0.7, reverb_feel="hall"),
+    },
+    {
+        "prompt_text": "deep water paani ke andar dooba hua dreamy sound",
+        "language": "hinglish",
+        "intent": _intent("underwater", 0.65, reverb_feel="hall"),
+    },
+    {
+        "prompt_text": "purana vintage radio effect jaisa purane zamane ka",
+        "language": "hinglish",
+        "intent": _intent("old_radio", 0.7, reverb_feel="none"),
+    },
+    {
+        "prompt_text": "telephone speaker aur purana radio mono tone",
+        "language": "hinglish",
+        "intent": _intent("old_radio", 0.65, reverb_feel="none"),
+    },
+    {
+        "prompt_text": "raat ko car drive highway pe halka baarish ke saath",
+        "language": "hinglish",
+        "intent": _intent(
+            "late_night_drive",
+            0.7,
+            reverb_feel="hall",
+            ambience=[{"name": "light_rain", "level": "subtle"}],
+            spatial_mode="stereo_wide",
+        ),
+    },
+    {
+        "prompt_text": "long drive raat ke liye wide stereo slowed mix",
+        "language": "hinglish",
+        "intent": _intent("late_night_drive", 0.65, reverb_feel="hall", spatial_mode="stereo_wide"),
+    },
+    {
+        "prompt_text": "dil toot gaya sad heartbreak deep slow echo",
+        "language": "hinglish",
+        "intent": _intent("sad_heartbreak", 0.8, reverb_feel="cathedral"),
+    },
+    {
+        "prompt_text": "breakup wala emotional daycore slow cathedral reverb",
+        "language": "hinglish",
+        "intent": _intent("sad_heartbreak", 0.75, reverb_feel="cathedral"),
+    },
+    {
+        "prompt_text": "gym workout ke liye bhari car bass aur subwoofer punch",
+        "language": "hinglish",
+        "intent": _intent("gym_bass", 0.8, bass="more", reverb_feel="none"),
+    },
+    {
+        "prompt_text": "car speakers ke liye tez gym bass boost",
+        "language": "hinglish",
+        "intent": _intent("gym_bass", 0.75, bass="more", reverb_feel="none"),
+    },
+    {
+        "prompt_text": "sirf awaz clear rakho vocal focus acoustic feel",
+        "language": "hinglish",
+        "intent": _intent("vocal_focus", 0.65, vocals="clearer", reverb_feel="headphone_light"),
+    },
+    {
+        "prompt_text": "wide stereo headphone stage ya 4d gentle sway bina zyada ghoome",
+        "language": "hinglish",
+        "intent": _intent("spatial_8d", 0.6, reverb_feel="room", spatial_mode="4d"),
     },
 ]

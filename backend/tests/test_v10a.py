@@ -25,12 +25,12 @@ from app.db.session import SessionLocal  # noqa: E402
 from app.schemas.intent import Intent  # noqa: E402
 
 
-def test_all_52_seed_examples_validate_against_intent() -> None:
-    assert len(SEED_PROMPT_EXAMPLES) == 52
+def test_all_seed_examples_validate_against_intent() -> None:
+    assert len(SEED_PROMPT_EXAMPLES) == 80
     en_count = sum(1 for ex in SEED_PROMPT_EXAMPLES if ex["language"] == "en")
     hi_count = sum(1 for ex in SEED_PROMPT_EXAMPLES if ex["language"] == "hinglish")
-    assert en_count == 26
-    assert hi_count == 26
+    assert en_count == 40
+    assert hi_count == 40
     for ex in SEED_PROMPT_EXAMPLES:
         validated = Intent.model_validate(ex["intent"])
         assert validated.style == ex["intent"]["style"]
@@ -54,13 +54,13 @@ def test_seed_prompt_examples_idempotent_and_rag_retrieval() -> None:
         db.commit()
         try:
             first = seed_prompt_examples(db, embedder=embedder)
-            assert first == {"inserted": 52, "updated": 0, "skipped": 0}
+            assert first == {"inserted": 80, "updated": 0, "skipped": 0}
 
             second = seed_prompt_examples(db, embedder=embedder)
-            assert second == {"inserted": 0, "updated": 0, "skipped": 52}
+            assert second == {"inserted": 0, "updated": 0, "skipped": 80}
 
             total_rows = db.scalar(select(func.count()).select_from(PromptExample))
-            assert total_rows == 52
+            assert total_rows == 80
 
             q_vec = embedder.embed_query("padhai ke liye lofi chill vinyl crackle")
             matches = retrieve_similar_examples(db, q_vec, top_k=4)
@@ -219,10 +219,10 @@ def test_langgraph_fallbacks_on_missing_key_timeout_429_and_bad_json() -> None:
     assert res_bad_json.intent.style == "slowed_reverb"
 
 
-def test_40_prompt_offline_eval_set() -> None:
-    assert len(EVAL_PROMPTS_40) == 40
+def test_50_prompt_offline_eval_set() -> None:
+    assert len(EVAL_PROMPTS_40) == 50
     report = run_eval_suite(force_offline=True, use_db_rag=False)
-    assert report["schema_valid"] == 40
+    assert report["schema_valid"] == 50
     failures = [r for r in report["details"] if not r["ok"]]
     assert report["pass_rate"] >= 0.90, f"Eval failures: {failures}"
 

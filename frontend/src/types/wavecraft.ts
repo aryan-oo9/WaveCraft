@@ -77,6 +77,8 @@ export interface AmbienceItem {
   size_bytes: number;
 }
 
+export type SpatialMode = "off" | "stereo_wide" | "4d" | "8d";
+
 export interface IntentPayload {
   style: string;
   intensity: number;
@@ -85,6 +87,7 @@ export interface IntentPayload {
   reverb_feel: string;
   ambience: Array<{ name: string; level: "subtle" | "medium" | "present" }>;
   spatial_8d: boolean;
+  spatial_mode?: SpatialMode | null;
   explicit_tempo_ratio: number | null;
 }
 
@@ -97,6 +100,27 @@ export interface Preset {
   intent: IntentPayload | null;
   remix_plan: RemixPlan | null;
   created_at: string;
+}
+
+export interface StereoPlan {
+  width: number;
+  mono_below_hz: number;
+}
+
+export interface DelayPlan {
+  enabled: boolean;
+  delay_ms: number;
+  feedback: number;
+  mix: number;
+  highpass_hz: number;
+  lowpass_hz: number;
+}
+
+export interface ModulationPlan {
+  enabled: boolean;
+  rate_hz: number;
+  depth: number;
+  mix: number;
 }
 
 export interface RemixPlan {
@@ -118,8 +142,13 @@ export interface RemixPlan {
     highpass_hz: number | null;
     bass_boost_db: number;
     bitcrush_bits: number | null;
+    drive_db?: number;
+    mid_bump_db?: number;
   };
-  spatial_8d: { enabled: boolean; bars_per_cycle: number; depth: number };
+  stereo?: StereoPlan;
+  delay?: DelayPlan;
+  modulation?: ModulationPlan;
+  spatial_8d: { enabled: boolean; mode?: SpatialMode; bars_per_cycle: number; depth: number };
   ambience: Array<{ name: string; relative_db: number }>;
   ambience_seed: number;
   mastering: { target_lufs: number; true_peak_limit_db: number };

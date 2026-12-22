@@ -1,14 +1,23 @@
 import { Loader2, RotateCcw, Sliders, Sparkles, Trash2, VolumeX } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { AmbienceItem, PlanResponse, Preset, RemixPlan } from "../types/wavecraft";
+import type { AmbienceItem, PlanResponse, Preset, RemixPlan, SpatialMode } from "../types/wavecraft";
 
 const PROMPT_STARTERS = [
   "Late night baarish vibe, awaz soft kar aur dreamy echo",
+  "Party next door, doosre kamre wala muffled feel",
+  "Purana vintage radio effect",
   "Gym hype speed up with punchy bass",
   "Karaoke bana de bina vocal ke",
   "Cozy lo-fi study mix with warm tone",
   "Anime nightcore fast edit",
   "Headphone 8D surround with gentle reverb",
+];
+
+const SPATIAL_OPTIONS: Array<{ value: SpatialMode; label: string }> = [
+  { value: "off", label: "Off" },
+  { value: "stereo_wide", label: "Wide" },
+  { value: "4d", label: "4D" },
+  { value: "8d", label: "8D" },
 ];
 
 function createDefaultKnobPlan(): RemixPlan {
@@ -31,16 +40,60 @@ function createDefaultKnobPlan(): RemixPlan {
       highpass_hz: 35,
       bass_boost_db: 0.0,
       bitcrush_bits: null,
+      drive_db: 0.0,
+      mid_bump_db: 0.0,
     },
-    spatial_8d: { enabled: false, bars_per_cycle: 4.0, depth: 0.75 },
+    stereo: { width: 1.0, mono_below_hz: 0.0 },
+    delay: {
+      enabled: false,
+      delay_ms: 375.0,
+      feedback: 0.25,
+      mix: 0.18,
+      highpass_hz: 250.0,
+      lowpass_hz: 4500.0,
+    },
+    modulation: { enabled: false, rate_hz: 0.6, depth: 0.25, mix: 0.22 },
+    spatial_8d: { enabled: false, mode: "off", bars_per_cycle: 4.0, depth: 0.75 },
     ambience: [],
     ambience_seed: 1234,
     mastering: { target_lufs: -14.0, true_peak_limit_db: -1.5 },
   };
 }
 
+function hydrateKnobPlan(plan: RemixPlan): RemixPlan {
+  const defaults = createDefaultKnobPlan();
+  const spatialMode: SpatialMode =
+    plan.spatial_8d.mode ?? (plan.spatial_8d.enabled ? "8d" : "off");
+  return {
+    ...defaults,
+    ...plan,
+    tone_lofi: {
+      ...defaults.tone_lofi,
+      ...plan.tone_lofi,
+    },
+    stereo: {
+      ...defaults.stereo!,
+      ...plan.stereo,
+    },
+    delay: {
+      ...defaults.delay!,
+      ...plan.delay,
+    },
+    modulation: {
+      ...defaults.modulation!,
+      ...plan.modulation,
+    },
+    spatial_8d: {
+      ...defaults.spatial_8d,
+      ...plan.spatial_8d,
+      mode: spatialMode,
+    },
+  };
+}
+
 interface RemixStudioPanelProps {
   trackReady: boolean;
+  trackBpm: number | null;
   stemsCached: boolean;
   separating: boolean;
   presets: Preset[];
@@ -54,7 +107,7 @@ interface RemixStudioPanelProps {
   onSeparate: () => void;
   onSelectPreset: (
     preset: Preset,
-    opts: { spatial8d: boolean; ambienceName: string; ambienceLevel: "subtle" | "medium" | "present" },
+    opts: { spatialMode: SpatialMode; ambienceName: string; ambienceLevel: "subtle" | "medium" | "present" },
   ) => void;
   onPlanPrompt: (prompt: string) => void;
   onDeletePreset: (preset: Preset) => void;
@@ -69,6 +122,7 @@ interface RemixStudioPanelProps {
 
 export function RemixStudioPanel({
   trackReady,
+  trackBpm,
   stemsCached,
   separating,
   presets,
@@ -87,7 +141,7 @@ export function RemixStudioPanel({
   onRenderPlan,
 }: RemixStudioPanelProps) {
   const [tab, setTab] = useState<"presets" | "prompt" | "knobs">("presets");
-  const [spatial8d, setSpatial8d] = useState(false);
+  const [spatialMode, setSpatialMode] = useState<SpatialMode>("off");
   const [ambienceName, setAmbienceName] = useState("");
   const [ambienceLevel, setAmbienceLevel] = useState<"subtle" | "medium" | "present">("medium");
 
@@ -100,18 +154,18 @@ export function RemixStudioPanel({
 
   useEffect(() => {
     if (currentPlan) {
-      setKnobPlan(currentPlan.remix_plan);
+      setKnobPlan(hydrateKnobPlan(currentPlan.remix_plan));
     }
   }, [currentPlan]);
 
   function triggerPreset(
     preset: Preset,
-    next8d = spatial8d,
+    nextSpatial = spatialMode,
     nextAmb = ambienceName,
     nextLvl = ambienceLevel,
   ) {
     onSelectPreset(preset, {
-      spatial8d: next8d,
+      spatialMode: nextSpatial,
       ambienceName: nextAmb,
       ambienceLevel: nextLvl,
     });
@@ -206,19 +260,27 @@ export function RemixStudioPanel({
 
         {tab === "presets" && (
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <label className="inline-flex items-center gap-1.5 rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-zinc-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={spatial8d}
-                onChange={(e) => {
-                  const next = e.target.checked;
-                  setSpatial8d(next);
-                  if (activePreset) triggerPreset(activePreset, next, ambienceName, ambienceLevel);
-                }}
-                className="accent-zinc-200"
-              />
-              8D Surround
-            </label>
+            <div className="inline-flex items-center rounded border border-zinc-800 bg-zinc-950 p-0.5">
+              {SPATIAL_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => {
+                    setSpatialMode(opt.value);
+                    if (activePreset) {
+                      triggerPreset(activePreset, opt.value, ambienceName, ambienceLevel);
+                    }
+                  }}
+                  className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                    spatialMode === opt.value
+                      ? "bg-zinc-100 text-zinc-950"
+                      : "text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
 
             {ambienceItems.length > 0 && (
               <div className="flex items-center gap-1">
@@ -227,7 +289,7 @@ export function RemixStudioPanel({
                   onChange={(e) => {
                     const next = e.target.value;
                     setAmbienceName(next);
-                    if (activePreset) triggerPreset(activePreset, spatial8d, next, ambienceLevel);
+                    if (activePreset) triggerPreset(activePreset, spatialMode, next, ambienceLevel);
                   }}
                   className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-200"
                 >
@@ -244,7 +306,7 @@ export function RemixStudioPanel({
                     onChange={(e) => {
                       const next = e.target.value as "subtle" | "medium" | "present";
                       setAmbienceLevel(next);
-                      if (activePreset) triggerPreset(activePreset, spatial8d, ambienceName, next);
+                      if (activePreset) triggerPreset(activePreset, spatialMode, ambienceName, next);
                     }}
                     className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-200"
                   >
@@ -310,7 +372,7 @@ export function RemixStudioPanel({
                   <button
                     type="button"
                     onClick={() => {
-                      setKnobPlan(currentPlan.remix_plan);
+                      setKnobPlan(hydrateKnobPlan(currentPlan.remix_plan));
                       setTab("knobs");
                     }}
                     className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
@@ -442,7 +504,7 @@ export function RemixStudioPanel({
                   <button
                     type="button"
                     onClick={() => {
-                      setKnobPlan(promptPlan.remix_plan);
+                      setKnobPlan(hydrateKnobPlan(promptPlan.remix_plan));
                       setTab("knobs");
                     }}
                     className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
@@ -774,14 +836,14 @@ export function RemixStudioPanel({
             </div>
 
             <div className="rounded border border-zinc-800 bg-zinc-950/60 p-3 space-y-2">
-              <span className="block font-semibold text-zinc-300">Tone / Lo-Fi & 8D</span>
+              <span className="block font-semibold text-zinc-300">Tone / Lo-Fi & Drive</span>
               <label className="flex items-center gap-2">
                 <span className="w-20 text-zinc-400">Lowpass</span>
                 <input
                   type="range"
-                  min={2500}
+                  min={400}
                   max={20000}
-                  step={250}
+                  step={100}
                   value={knobPlan.tone_lofi.lowpass_hz ?? 20000}
                   onChange={(e) => {
                     const v = Number(e.target.value);
@@ -794,6 +856,26 @@ export function RemixStudioPanel({
                 />
                 <span className="w-12 text-right font-mono">
                   {knobPlan.tone_lofi.lowpass_hz ? `${Math.round(knobPlan.tone_lofi.lowpass_hz)}` : "off"}
+                </span>
+              </label>
+              <label className="flex items-center gap-2">
+                <span className="w-20 text-zinc-400">Highpass</span>
+                <input
+                  type="range"
+                  min={20}
+                  max={600}
+                  step={5}
+                  value={knobPlan.tone_lofi.highpass_hz ?? 35}
+                  onChange={(e) =>
+                    setKnobPlan((p) => ({
+                      ...p,
+                      tone_lofi: { ...p.tone_lofi, highpass_hz: Number(e.target.value) },
+                    }))
+                  }
+                  className="flex-1 accent-zinc-200"
+                />
+                <span className="w-12 text-right font-mono">
+                  {Math.round(knobPlan.tone_lofi.highpass_hz ?? 35)}Hz
                 </span>
               </label>
               <label className="flex items-center gap-2">
@@ -817,6 +899,46 @@ export function RemixStudioPanel({
                 </span>
               </label>
               <label className="flex items-center gap-2">
+                <span className="w-20 text-zinc-400">Warm Drive</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={18}
+                  step={0.5}
+                  value={knobPlan.tone_lofi.drive_db ?? 0}
+                  onChange={(e) =>
+                    setKnobPlan((p) => ({
+                      ...p,
+                      tone_lofi: { ...p.tone_lofi, drive_db: Number(e.target.value) },
+                    }))
+                  }
+                  className="flex-1 accent-zinc-200"
+                />
+                <span className="w-12 text-right font-mono">
+                  {(knobPlan.tone_lofi.drive_db ?? 0).toFixed(1)}dB
+                </span>
+              </label>
+              <label className="flex items-center gap-2">
+                <span className="w-20 text-zinc-400">Mid Bump</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={8}
+                  step={0.5}
+                  value={knobPlan.tone_lofi.mid_bump_db ?? 0}
+                  onChange={(e) =>
+                    setKnobPlan((p) => ({
+                      ...p,
+                      tone_lofi: { ...p.tone_lofi, mid_bump_db: Number(e.target.value) },
+                    }))
+                  }
+                  className="flex-1 accent-zinc-200"
+                />
+                <span className="w-12 text-right font-mono">
+                  {(knobPlan.tone_lofi.mid_bump_db ?? 0).toFixed(1)}dB
+                </span>
+              </label>
+              <label className="flex items-center gap-2">
                 <span className="w-20 text-zinc-400">Bitcrush</span>
                 <input
                   type="range"
@@ -837,39 +959,331 @@ export function RemixStudioPanel({
                   {knobPlan.tone_lofi.bitcrush_bits ? `${knobPlan.tone_lofi.bitcrush_bits}b` : "off"}
                 </span>
               </label>
-              <div className="flex items-center justify-between pt-1">
-                <label className="inline-flex items-center gap-1.5 text-zinc-300 cursor-pointer">
+            </div>
+          </div>
+
+          {/* Stereo & Spatial + BPM Delay & Chorus */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="rounded border border-zinc-800 bg-zinc-950/60 p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-zinc-300">Stereo & Spatial</span>
+                <div className="inline-flex rounded border border-zinc-700 bg-zinc-900 p-0.5">
+                  {SPATIAL_OPTIONS.map((opt) => {
+                    const activeMode =
+                      knobPlan.spatial_8d.mode ?? (knobPlan.spatial_8d.enabled ? "8d" : "off");
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() =>
+                          setKnobPlan((p) => ({
+                            ...p,
+                            spatial_8d: {
+                              ...p.spatial_8d,
+                              mode: opt.value,
+                              enabled: opt.value !== "off",
+                            },
+                          }))
+                        }
+                        className={`rounded px-2 py-0.5 text-[11px] ${
+                          activeMode === opt.value
+                            ? "bg-zinc-100 text-zinc-950 font-medium"
+                            : "text-zinc-400 hover:text-zinc-200"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <label className="flex items-center gap-2">
+                <span className="w-20 text-zinc-400">Width</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1.6}
+                  step={0.05}
+                  value={knobPlan.stereo?.width ?? 1.0}
+                  onChange={(e) =>
+                    setKnobPlan((p) => ({
+                      ...p,
+                      stereo: {
+                        width: Number(e.target.value),
+                        mono_below_hz: p.stereo?.mono_below_hz ?? 0,
+                      },
+                    }))
+                  }
+                  className="flex-1 accent-zinc-200"
+                />
+                <span className="w-12 text-right font-mono">
+                  {Math.round((knobPlan.stereo?.width ?? 1.0) * 100)}%
+                </span>
+              </label>
+              <label className="flex items-center gap-2">
+                <span className="w-20 text-zinc-400">Mono Bass</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={200}
+                  step={10}
+                  value={knobPlan.stereo?.mono_below_hz ?? 0}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    setKnobPlan((p) => ({
+                      ...p,
+                      stereo: {
+                        width: p.stereo?.width ?? 1.0,
+                        mono_below_hz: v < 40 ? 0 : v,
+                      },
+                    }));
+                  }}
+                  className="flex-1 accent-zinc-200"
+                />
+                <span className="w-12 text-right font-mono">
+                  {(knobPlan.stereo?.mono_below_hz ?? 0) >= 40
+                    ? `${Math.round(knobPlan.stereo?.mono_below_hz ?? 0)}Hz`
+                    : "off"}
+                </span>
+              </label>
+              {(knobPlan.spatial_8d.mode === "4d" || knobPlan.spatial_8d.mode === "8d") && (
+                <label className="flex items-center gap-2">
+                  <span className="w-20 text-zinc-400">Orbit Bars</span>
                   <input
-                    type="checkbox"
-                    checked={knobPlan.spatial_8d.enabled}
+                    type="number"
+                    min={1}
+                    max={16}
+                    step={0.5}
+                    value={knobPlan.spatial_8d.bars_per_cycle}
                     onChange={(e) =>
                       setKnobPlan((p) => ({
                         ...p,
-                        spatial_8d: { ...p.spatial_8d, enabled: e.target.checked },
+                        spatial_8d: { ...p.spatial_8d, bars_per_cycle: Number(e.target.value) },
+                      }))
+                    }
+                    className="w-16 rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 font-mono"
+                  />
+                </label>
+              )}
+            </div>
+
+            <div className="rounded border border-zinc-800 bg-zinc-950/60 p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="inline-flex items-center gap-1.5 font-semibold text-zinc-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={knobPlan.delay?.enabled ?? false}
+                    onChange={(e) =>
+                      setKnobPlan((p) => ({
+                        ...p,
+                        delay: {
+                          ...(p.delay ?? createDefaultKnobPlan().delay!),
+                          enabled: e.target.checked,
+                        },
                       }))
                     }
                     className="accent-zinc-200"
                   />
-                  8D Surround
+                  BPM Delay
                 </label>
-                {knobPlan.spatial_8d.enabled && (
-                  <label className="flex items-center gap-1">
-                    <span className="text-zinc-400">Bars:</span>
+                <div className="flex items-center gap-1">
+                  {([
+                    { label: "1/4", mult: 1.0 },
+                    { label: "1/8", mult: 0.5 },
+                    { label: "Dot 1/8", mult: 0.75 },
+                    { label: "Slap", fixedMs: 95 },
+                  ] as const).map((chip) => {
+                    const baseBpm = trackBpm && trackBpm > 0 ? trackBpm : 100;
+                    const ms =
+                      "fixedMs" in chip
+                        ? chip.fixedMs
+                        : Math.round(Math.min(1200, Math.max(50, (60000 / baseBpm) * chip.mult)));
+                    return (
+                      <button
+                        key={chip.label}
+                        type="button"
+                        onClick={() =>
+                          setKnobPlan((p) => ({
+                            ...p,
+                            delay: {
+                              ...(p.delay ?? createDefaultKnobPlan().delay!),
+                              enabled: true,
+                              delay_ms: ms,
+                            },
+                          }))
+                        }
+                        className="rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 text-[10px] text-zinc-300 hover:border-zinc-500"
+                      >
+                        {chip.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              {(knobPlan.delay?.enabled ?? false) && (
+                <div className="space-y-1">
+                  <label className="flex items-center gap-2">
+                    <span className="w-16 text-zinc-400">Time</span>
                     <input
-                      type="number"
-                      min={1}
-                      max={16}
-                      step={0.5}
-                      value={knobPlan.spatial_8d.bars_per_cycle}
+                      type="range"
+                      min={50}
+                      max={1200}
+                      step={5}
+                      value={knobPlan.delay?.delay_ms ?? 375}
                       onChange={(e) =>
                         setKnobPlan((p) => ({
                           ...p,
-                          spatial_8d: { ...p.spatial_8d, bars_per_cycle: Number(e.target.value) },
+                          delay: {
+                            ...(p.delay ?? createDefaultKnobPlan().delay!),
+                            delay_ms: Number(e.target.value),
+                          },
                         }))
                       }
-                      className="w-14 rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 font-mono"
+                      className="flex-1 accent-zinc-200"
                     />
+                    <span className="w-12 text-right font-mono">
+                      {Math.round(knobPlan.delay?.delay_ms ?? 375)}ms
+                    </span>
                   </label>
+                  <label className="flex items-center gap-2">
+                    <span className="w-16 text-zinc-400">Feedback</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={0.65}
+                      step={0.05}
+                      value={knobPlan.delay?.feedback ?? 0.25}
+                      onChange={(e) =>
+                        setKnobPlan((p) => ({
+                          ...p,
+                          delay: {
+                            ...(p.delay ?? createDefaultKnobPlan().delay!),
+                            feedback: Number(e.target.value),
+                          },
+                        }))
+                      }
+                      className="flex-1 accent-zinc-200"
+                    />
+                    <span className="w-12 text-right font-mono">
+                      {Math.round((knobPlan.delay?.feedback ?? 0.25) * 100)}%
+                    </span>
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <span className="w-16 text-zinc-400">Mix</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={0.55}
+                      step={0.02}
+                      value={knobPlan.delay?.mix ?? 0.18}
+                      onChange={(e) =>
+                        setKnobPlan((p) => ({
+                          ...p,
+                          delay: {
+                            ...(p.delay ?? createDefaultKnobPlan().delay!),
+                            mix: Number(e.target.value),
+                          },
+                        }))
+                      }
+                      className="flex-1 accent-zinc-200"
+                    />
+                    <span className="w-12 text-right font-mono">
+                      {Math.round((knobPlan.delay?.mix ?? 0.18) * 100)}%
+                    </span>
+                  </label>
+                </div>
+              )}
+
+              <div className="border-t border-zinc-800/80 pt-2 space-y-1">
+                <label className="inline-flex items-center gap-1.5 font-semibold text-zinc-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={knobPlan.modulation?.enabled ?? false}
+                    onChange={(e) =>
+                      setKnobPlan((p) => ({
+                        ...p,
+                        modulation: {
+                          ...(p.modulation ?? createDefaultKnobPlan().modulation!),
+                          enabled: e.target.checked,
+                        },
+                      }))
+                    }
+                    className="accent-zinc-200"
+                  />
+                  Chorus / Wobble
+                </label>
+                {(knobPlan.modulation?.enabled ?? false) && (
+                  <div className="space-y-1">
+                    <label className="flex items-center gap-2">
+                      <span className="w-16 text-zinc-400">Rate</span>
+                      <input
+                        type="range"
+                        min={0.1}
+                        max={5.0}
+                        step={0.1}
+                        value={knobPlan.modulation?.rate_hz ?? 0.6}
+                        onChange={(e) =>
+                          setKnobPlan((p) => ({
+                            ...p,
+                            modulation: {
+                              ...(p.modulation ?? createDefaultKnobPlan().modulation!),
+                              rate_hz: Number(e.target.value),
+                            },
+                          }))
+                        }
+                        className="flex-1 accent-zinc-200"
+                      />
+                      <span className="w-12 text-right font-mono">
+                        {(knobPlan.modulation?.rate_hz ?? 0.6).toFixed(1)}Hz
+                      </span>
+                    </label>
+                    <label className="flex items-center gap-2">
+                      <span className="w-16 text-zinc-400">Depth</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={1.0}
+                        step={0.05}
+                        value={knobPlan.modulation?.depth ?? 0.25}
+                        onChange={(e) =>
+                          setKnobPlan((p) => ({
+                            ...p,
+                            modulation: {
+                              ...(p.modulation ?? createDefaultKnobPlan().modulation!),
+                              depth: Number(e.target.value),
+                            },
+                          }))
+                        }
+                        className="flex-1 accent-zinc-200"
+                      />
+                      <span className="w-12 text-right font-mono">
+                        {Math.round((knobPlan.modulation?.depth ?? 0.25) * 100)}%
+                      </span>
+                    </label>
+                    <label className="flex items-center gap-2">
+                      <span className="w-16 text-zinc-400">Mix</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={0.65}
+                        step={0.02}
+                        value={knobPlan.modulation?.mix ?? 0.22}
+                        onChange={(e) =>
+                          setKnobPlan((p) => ({
+                            ...p,
+                            modulation: {
+                              ...(p.modulation ?? createDefaultKnobPlan().modulation!),
+                              mix: Number(e.target.value),
+                            },
+                          }))
+                        }
+                        className="flex-1 accent-zinc-200"
+                      />
+                      <span className="w-12 text-right font-mono">
+                        {Math.round((knobPlan.modulation?.mix ?? 0.22) * 100)}%
+                      </span>
+                    </label>
+                  </div>
                 )}
               </div>
             </div>

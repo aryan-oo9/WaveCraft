@@ -50,11 +50,25 @@ def parse_prompt_offline(
     ):
         explicit_tempo_ratio = 1.0
 
-    # 2. Spatial 8D
-    spatial_8d = _has_any(
+    # 2. Spatial mode / 8D
+    spatial_mode = None
+    if _has_any(text, ("4d", "gentle sway", "calm sway", "subtle surround")):
+        spatial_mode = "4d"
+        spatial_8d = False
+    elif _has_any(
         text,
         ("8d", "3d", "surround", "ghoomta", "headphone pan", "circling", "orbit"),
-    )
+    ):
+        spatial_mode = "8d"
+        spatial_8d = True
+    elif _has_any(
+        text,
+        ("stereo wide", "wide stereo", "wide headphone", "wide stage", "stereo_wide"),
+    ):
+        spatial_mode = "stereo_wide"
+        spatial_8d = False
+    else:
+        spatial_8d = False
 
     # 3. Vocals preference
     vocals = "keep"
@@ -182,7 +196,65 @@ def parse_prompt_offline(
         ("ambient", "peaceful", "meditation", "shaant", "sukoon", "relax", "calm"),
     )
 
-    if has_nightcore_cue or (explicit_tempo_ratio is not None and explicit_tempo_ratio >= 1.20):
+    has_another_room = _has_any(
+        text,
+        (
+            "another room",
+            "next door",
+            "other room",
+            "party next door",
+            "doosre kamre",
+            "dusre kamre",
+            "muffled room",
+        ),
+    )
+    has_underwater = _has_any(
+        text,
+        ("underwater", "submerged", "paani ke andar", "pani ke andar", "deep water"),
+    )
+    has_old_radio = _has_any(
+        text,
+        ("old radio", "vintage radio", "am radio", "telephone", "phone speaker", "purana radio"),
+    )
+    has_late_night_drive = _has_any(
+        text,
+        (
+            "late night drive",
+            "night drive",
+            "car drive",
+            "midnight drive",
+            "raat ko car",
+            "long drive",
+        ),
+    )
+    has_sad_heartbreak = _has_any(
+        text,
+        ("heartbreak", "breakup", "dil toot", "daycore", "broken heart"),
+    )
+    has_gym_bass = _has_any(
+        text,
+        ("gym bass", "gym workout", "car speakers", "subwoofer", "car bass", "workout bass"),
+    ) and not _has_any(text, ("speed up", "sped up", "speedup"))
+    has_vocal_focus = _has_any(
+        text,
+        ("vocal focus", "focus on vocals", "acoustic vocal", "awaz clear rakho", "sirf awaz clear"),
+    )
+
+    if has_another_room:
+        style = "another_room"
+    elif has_underwater:
+        style = "underwater"
+    elif has_old_radio:
+        style = "old_radio"
+    elif has_late_night_drive:
+        style = "late_night_drive"
+    elif has_sad_heartbreak:
+        style = "sad_heartbreak"
+    elif has_gym_bass:
+        style = "gym_bass"
+    elif has_vocal_focus:
+        style = "vocal_focus"
+    elif has_nightcore_cue or (explicit_tempo_ratio is not None and explicit_tempo_ratio >= 1.20):
         style = "nightcore"
     elif has_inst_cue and not has_lofi_cue and not has_slow_cue:
         style = "instrumental"
@@ -277,5 +349,6 @@ def parse_prompt_offline(
         reverb_feel=reverb_feel,
         ambience=ambience_items,
         spatial_8d=spatial_8d,
+        spatial_mode=spatial_mode,
         explicit_tempo_ratio=explicit_tempo_ratio,
     )

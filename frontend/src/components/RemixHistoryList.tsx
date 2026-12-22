@@ -1,6 +1,57 @@
 import { Download, Play, Trash2 } from "lucide-react";
 import { remixAudioUrl } from "../api/client";
-import type { RemixItem } from "../types/wavecraft";
+import type { RemixItem, RemixPlan } from "../types/wavecraft";
+
+function formatFxSummary(plan: RemixPlan): string {
+  const parts: string[] = [];
+  if (plan.reverb.enabled && plan.reverb.profile !== "none") {
+    const pct = Math.round((plan.reverb.wet_level ?? 0) * 100);
+    parts.push(`Reverb ${plan.reverb.profile} ${pct}%`);
+  }
+  const spatialMode = plan.spatial_8d.mode ?? (plan.spatial_8d.enabled ? "8d" : "off");
+  if (spatialMode === "4d") {
+    parts.push("4D");
+  } else if (spatialMode === "8d") {
+    parts.push("8D");
+  }
+  if (plan.stereo && Math.abs(plan.stereo.width - 1.0) > 0.02) {
+    if (plan.stereo.width === 0) {
+      parts.push("Mono");
+    } else if (plan.stereo.width > 1.0) {
+      parts.push(`Wide ${plan.stereo.width.toFixed(2)}x`);
+    } else {
+      parts.push(`Width ${plan.stereo.width.toFixed(2)}x`);
+    }
+  } else if (spatialMode === "stereo_wide") {
+    parts.push("Wide");
+  }
+  if (plan.delay?.enabled) {
+    parts.push(`Delay ${Math.round(plan.delay.delay_ms)}ms`);
+  }
+  if (plan.modulation?.enabled) {
+    parts.push(`Chorus ${Math.round(plan.modulation.mix * 100)}%`);
+  }
+  if ((plan.tone_lofi.drive_db ?? 0) > 0) {
+    parts.push(`Drive +${(plan.tone_lofi.drive_db ?? 0).toFixed(0)}dB`);
+  }
+  if ((plan.tone_lofi.mid_bump_db ?? 0) > 0) {
+    parts.push(`Mid +${(plan.tone_lofi.mid_bump_db ?? 0).toFixed(0)}dB`);
+  }
+  if (Math.abs(plan.tone_lofi.bass_boost_db) >= 0.5) {
+    const sign = plan.tone_lofi.bass_boost_db > 0 ? "+" : "";
+    parts.push(`Bass ${sign}${plan.tone_lofi.bass_boost_db.toFixed(1)}dB`);
+  }
+  if (plan.tone_lofi.lowpass_hz) {
+    parts.push(`LPF ${Math.round(plan.tone_lofi.lowpass_hz)}Hz`);
+  }
+  if (plan.tone_lofi.highpass_hz && plan.tone_lofi.highpass_hz > 50) {
+    parts.push(`HPF ${Math.round(plan.tone_lofi.highpass_hz)}Hz`);
+  }
+  if (plan.ambience.length > 0) {
+    parts.push(`Ambience: ${plan.ambience.map((a) => a.name).join(", ")}`);
+  }
+  return parts.join(" · ");
+}
 
 interface RemixHistoryListProps {
   remixes: RemixItem[];
@@ -34,6 +85,7 @@ export function RemixHistoryList({
             const isActive = remix.id === activeRemixId;
             const ready = remix.render.status === "completed";
             const styleLabel = remix.intent?.style ?? remix.mode;
+            const fxSummary = formatFxSummary(remix.render.remix_plan);
             return (
               <li
                 key={remix.id}
@@ -62,6 +114,11 @@ export function RemixHistoryList({
                         {remix.render.status}
                       </span>
                     </div>
+                    {fxSummary && (
+                      <p className="mt-1 truncate font-mono text-[10px] text-zinc-400">
+                        {fxSummary}
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">

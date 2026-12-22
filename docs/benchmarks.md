@@ -44,3 +44,12 @@ Verified across real multi-language tracks (`Jhol` bass `0.629`, `Jhotte Jaame` 
 - **40-Prompt Eval Suite (`20 EN + 20 Hinglish`):**
   - **Offline Deterministic Fallback (`parse_prompt_offline` + `validate_and_repair_intent`):** `40 / 40` (`100.0%` pass rate, `40 / 40` strict `Intent` schema validity).
   - **Groq Structured Output + RAG:** Ready when `GROQ_API_KEY` is configured in `.env` (automated CI verifies mocked Groq happy path + timeout / HTTP 429 / malformed JSON fallback transitions).
+
+---
+
+## `v1.1c` — Expanded 80-Example RAG Dataset & 50-Prompt Studio Eval
+
+- **Curated Multilingual Few-Shot Dataset:** Expanded to `80` labeled `Intent` examples (`40` English + `40` Hinglish) covering all 15 `Intent` styles (`another_room`, `underwater`, `old_radio`, `late_night_drive`, `sad_heartbreak`, `gym_bass`, `vocal_focus`, plus `4d` and `stereo_wide` spatial modes), embedded into `PostgreSQL + pgvector` (`vector(384)`) with `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`.
+- **50-Prompt Eval Suite (`25 EN + 25 Hinglish` approx.):**
+  - **Offline Deterministic Fallback (`parse_prompt_offline` + `validate_and_repair_intent`):** `49 / 50` (`98.0%` pass rate, `50 / 50` strict `Intent` schema validity).
+  - **Groq Structured Output + RAG (`openai/gpt-oss-20b`):** `49 / 50` (`98.0%` pass rate).
