@@ -1,0 +1,41 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Node / Frontend
+node_modules/
+dist/
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+
+# Local media storage & spike artifacts
+storage/*
+!storage/.gitkeep
+spike/input/*
+!spike/input/.gitkeep
+spike/output/*
+!spike/output/.gitkeep
+
+# Model & audio caches
+.cache/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+pretrained_models/
+
+# OS & IDEs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
