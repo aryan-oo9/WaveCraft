@@ -35,3 +35,12 @@ Verified across real multi-language tracks (`Jhol` bass `0.629`, `Jhotte Jaame` 
 - **Recalibrated Bass Curve:** Shifted normalization from `(bass - 0.25) / 0.30` (which saturated at `1.0` for all three tracks) to **`clamp((bass_energy_ratio - 0.45) / 0.40, 0, 1)`**, separating `0.63` (`b ≈ 0.45`), `0.65` (`b ≈ 0.50`), and `0.82` (`b ≈ 0.92`) cleanly.
 - **Abbey Road Reverb Trick:** Applied `pre_delay_ms` (`20–35 ms` by profile) + band-pass EQ (`highpass_hz` scaled `250 → 550 Hz` by bass ratio, `lowpass_hz` scaled `8000–10000 Hz` by brightness) strictly to the wet reverb send so vocals stay upfront and sub-bass mud never builds up in the tail.
 - **Speed-Up & Nightcore Bass Compensation:** Added `+1.0` to `+2.5 dB` low-shelf boost on fast varispeed presets (`speed_up` `1.10–1.18×`, `nightcore` `1.20–1.28×`) to offset perceived low-end thinning when fundamental kick/bass frequencies shift upward.
+
+---
+
+## `v1.0a` — LangGraph Prompt Parser, Hinglish `pgvector` RAG & 40-Prompt Eval
+
+- **Curated Multilingual Few-Shot Dataset:** 52 labeled `Intent` examples (`26` English + `26` Hinglish) embedded into `PostgreSQL + pgvector` (`vector(384)`) using `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` on CPU (`0 MB` GPU VRAM).
+- **40-Prompt Eval Suite (`20 EN + 20 Hinglish`):**
+  - **Offline Deterministic Fallback (`parse_prompt_offline` + `validate_and_repair_intent`):** `40 / 40` (`100.0%` pass rate, `40 / 40` strict `Intent` schema validity).
+  - **Groq Structured Output + RAG:** Ready when `GROQ_API_KEY` is configured in `.env` (automated CI verifies mocked Groq happy path + timeout / HTTP 429 / malformed JSON fallback transitions).

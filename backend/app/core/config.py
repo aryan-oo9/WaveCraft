@@ -26,6 +26,12 @@ class Settings(BaseSettings):
     assets_root: str = "assets"
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
+    groq_api_key: str = ""
+    groq_model: str = "openai/gpt-oss-20b"
+    groq_timeout_sec: float = 8.0
+    embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+    embedding_device: str = "cpu"
+
     @property
     def storage_path(self) -> Path:
         p = Path(self.storage_root)

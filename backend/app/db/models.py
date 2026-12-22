@@ -5,6 +5,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     Boolean,
@@ -201,6 +202,20 @@ class Preset(Base):
     )
     intent: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     remix_plan: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class PromptExample(Base):
+    __tablename__ = "prompt_examples"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    prompt_text: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
+    intent: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    language: Mapped[str] = mapped_column(String(16), nullable=False)
+    embedding: Mapped[list[float]] = mapped_column(Vector(384), nullable=False)
+    embedding_model: Mapped[str] = mapped_column(String(128), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
