@@ -1,4 +1,4 @@
-import { Loader2, Sliders, Sparkles, Trash2, VolumeX } from "lucide-react";
+import { Loader2, RotateCcw, Sliders, Sparkles, Trash2, VolumeX } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { AmbienceItem, PlanResponse, Preset, RemixPlan } from "../types/wavecraft";
 
@@ -11,31 +11,33 @@ const PROMPT_STARTERS = [
   "Headphone 8D surround with gentle reverb",
 ];
 
-const DEFAULT_KNOB_PLAN: RemixPlan = {
-  schema_version: 2,
-  stems: { vocals: 1.0, drums: 1.0, bass: 1.0, other: 1.0 },
-  time_pitch: { mode: "varispeed", tempo_ratio: 0.85 },
-  reverb: {
-    enabled: true,
-    profile: "headphone_light",
-    room_size: 0.35,
-    damping: 0.55,
-    wet_level: 0.24,
-    highpass_hz: 320,
-    lowpass_hz: 9000,
-    pre_delay_ms: 20,
-  },
-  tone_lofi: {
-    lowpass_hz: 9500,
-    highpass_hz: 35,
-    bass_boost_db: 0.0,
-    bitcrush_bits: null,
-  },
-  spatial_8d: { enabled: false, bars_per_cycle: 4.0, depth: 0.75 },
-  ambience: [],
-  ambience_seed: 1234,
-  mastering: { target_lufs: -14.0, true_peak_limit_db: -1.5 },
-};
+function createDefaultKnobPlan(): RemixPlan {
+  return {
+    schema_version: 2,
+    stems: { vocals: 1.0, drums: 1.0, bass: 1.0, other: 1.0 },
+    time_pitch: { mode: "varispeed", tempo_ratio: 1.0 },
+    reverb: {
+      enabled: true,
+      profile: "headphone_light",
+      room_size: 0.35,
+      damping: 0.55,
+      wet_level: 0.0,
+      highpass_hz: 320,
+      lowpass_hz: 9000,
+      pre_delay_ms: 20,
+    },
+    tone_lofi: {
+      lowpass_hz: null,
+      highpass_hz: 35,
+      bass_boost_db: 0.0,
+      bitcrush_bits: null,
+    },
+    spatial_8d: { enabled: false, bars_per_cycle: 4.0, depth: 0.75 },
+    ambience: [],
+    ambience_seed: 1234,
+    mastering: { target_lufs: -14.0, true_peak_limit_db: -1.5 },
+  };
+}
 
 interface RemixStudioPanelProps {
   trackReady: boolean;
@@ -90,7 +92,7 @@ export function RemixStudioPanel({
   const [ambienceLevel, setAmbienceLevel] = useState<"subtle" | "medium" | "present">("medium");
 
   const [promptInput, setPromptInput] = useState("");
-  const [knobPlan, setKnobPlan] = useState<RemixPlan>(DEFAULT_KNOB_PLAN);
+  const [knobPlan, setKnobPlan] = useState<RemixPlan>(() => createDefaultKnobPlan());
   const [presetName, setPresetName] = useState("");
   const [savingPreset, setSavingPreset] = useState(false);
 
@@ -942,6 +944,17 @@ export function RemixStudioPanel({
             </form>
 
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setKnobPlan(createDefaultKnobPlan());
+                  setPresetName("");
+                }}
+                className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Reset
+              </button>
               <button
                 type="button"
                 disabled={!trackReady || rendering || needsStemsWarning}
