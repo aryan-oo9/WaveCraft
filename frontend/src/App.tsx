@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ApiError,
   createPlan,
+  createPreset,
   createRemix,
+  deletePreset,
   deleteRemix,
   deleteTrack,
   listAmbience,
@@ -10,10 +12,11 @@ import {
   listTrackRemixes,
   listTracks,
   separateTrack,
+  updateTrackBpm,
 } from "./api/client";
-import { AdaptivePresetsPanel } from "./components/AdaptivePresetsPanel";
 import { JobStatusBar } from "./components/JobStatusBar";
 import { RemixHistoryList } from "./components/RemixHistoryList";
+import { RemixStudioPanel } from "./components/RemixStudioPanel";
 import { SongDnaPanel } from "./components/SongDnaPanel";
 import { TrackList } from "./components/TrackList";
 import { UploadForm } from "./components/UploadForm";
@@ -24,6 +27,7 @@ import type {
   PlanResponse,
   Preset,
   RemixItem,
+  RemixPlan,
   Track,
   TrackUploadResponse,
 } from "./types/wavecraft";
@@ -80,11 +84,20 @@ export function App() {
     }
   }, []);
 
+  const refreshPresets = useCallback(async () => {
+    try {
+      const items = await listPresets();
+      setPresets(items);
+    } catch {
+      // ignore initial load error
+    }
+  }, []);
+
   useEffect(() => {
     void refreshTracks();
-    void listPresets().then(setPresets).catch(() => undefined);
+    void refreshPresets();
     void listAmbience().then(setAmbienceItems).catch(() => undefined);
-  }, [refreshTracks]);
+  }, [refreshTracks, refreshPresets]);
 
   useEffect(() => {
     setSelectedPresetId(null);
@@ -141,6 +154,16 @@ export function App() {
     }
   }
 
+  async function handleUpdateBpm(trackId: string, bpm: number) {
+    setError(null);
+    try {
+      await updateTrackBpm(trackId, bpm);
+      await refreshTracks(trackId);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Failed to update BPM.");
+    }
+  }
+
   async function handleDelete(track: Track) {
     setDeletingId(track.id);
     setError(null);
@@ -189,16 +212,50 @@ export function App() {
     }
   }
 
-  async function handleRenderPlan() {
-    if (!selectedTrack || !currentPlan) return;
+  async function handleSavePreset(name: string, plan: RemixPlan) {
+    setError(null);
+    try {
+      await createPreset({
+        name,
+        description: `Custom knob preset (${plan.time_pitch.mode} ${plan.time_pitch.tempo_ratio}x)`,
+        kind: "fixed",
+        remix_plan: plan,
+      });
+      await refreshPresets();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Failed to save preset.");
+    }
+  }
+
+  async function handleDeletePreset(preset: Preset) {
+    setError(null);
+    try {
+      await deletePreset(preset.id);
+      if (selectedPresetId === preset.id) {
+        setSelectedPresetId(null);
+        setCurrentPlan(null);
+      }
+      await refreshPresets();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Failed to delete preset.");
+    }
+  }
+
+  async function handleRenderPlan(
+    plan: RemixPlan,
+    mode: "preset" | "knobs",
+    preview: boolean,
+  ) {
+    if (!selectedTrack) return;
     setRendering(true);
     setError(null);
     try {
       const res = await createRemix(selectedTrack.id, {
-        remix_plan: currentPlan.remix_plan,
-        mode: "preset",
-        intent: currentPlan.intent,
-        rule_traces: currentPlan.rule_traces,
+        remix_plan: plan,
+        mode,
+        intent: mode === "preset" ? (currentPlan?.intent ?? null) : null,
+        rule_traces: mode === "preset" ? (currentPlan?.rule_traces ?? []) : [],
+        preview,
       });
       await refreshRemixes(selectedTrack.id, res.remix_id);
       if (res.job_id) {
@@ -231,7 +288,7 @@ export function App() {
         <div className="mx-auto flex max-w-6xl items-center justify-between">
           <div className="flex items-baseline gap-2.5">
             <h1 className="text-base font-semibold tracking-tight">WaveCraft</h1>
-            <span className="font-mono text-xs text-zinc-500">v0.2d wireframe</span>
+            <span className="font-mono text-xs text-zinc-500">v0.3 wireframe</span>
           </div>
           <span className="text-xs text-zinc-500">Local-First Audio Engine</span>
         </div>
@@ -261,16 +318,21 @@ export function App() {
           {selectedTrack ? (
             <>
               <WaveformPlayer track={selectedTrack} activeRemix={activeRemix} />
-              <AdaptivePresetsPanel
+              <RemixStudioPanel
                 trackReady={selectedTrack.status === "ready"}
+                stemsCached={selectedTrack.stems_cached}
+                separating={separating}
                 presets={presets}
                 ambienceItems={ambienceItems}
                 selectedPresetId={selectedPresetId}
                 currentPlan={currentPlan}
                 planning={planning}
                 rendering={rendering}
+                onSeparate={() => void handleSeparate(selectedTrack)}
                 onSelectPreset={(p, opts) => void handleSelectPreset(p, opts)}
-                onRenderPlan={() => void handleRenderPlan()}
+                onDeletePreset={(p) => void handleDeletePreset(p)}
+                onSavePreset={handleSavePreset}
+                onRenderPlan={(plan, mode, preview) => void handleRenderPlan(plan, mode, preview)}
               />
               <RemixHistoryList
                 remixes={remixes}
@@ -286,6 +348,7 @@ export function App() {
                 stems={selectedTrack.stems}
                 separating={separating}
                 onSeparate={() => void handleSeparate(selectedTrack)}
+                onUpdateBpm={(bpm) => void handleUpdateBpm(selectedTrack.id, bpm)}
               />
             </>
           ) : (

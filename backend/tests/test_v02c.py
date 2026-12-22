@@ -35,7 +35,7 @@ def test_adaptive_engine_produces_dna_driven_differences() -> None:
     # 1. Heavy-bass Punjabi track with busy drums
     punjabi_dna = {
         "bpm": 102.0,
-        "bass_energy_ratio": 0.54,
+        "bass_energy_ratio": 0.68,
         "onset_density": 4.8,
         "spectral_centroid_hz": 1900.0,
         "vocal_ratio": 0.36,

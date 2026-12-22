@@ -36,6 +36,7 @@ def compute_render_hash(
     engine_version: str = ENGINE_VERSION,
     stem_model: str = DEFAULT_STEM_MODEL,
     assets_root: Path | None = None,
+    preview: bool = False,
 ) -> str:
     """Compute content-addressable SHA-256 render cache key matching docs/03."""
     stem_model_tag = "none" if plan.stems.is_unity() else stem_model
@@ -65,6 +66,7 @@ def compute_render_hash(
             engine_version,
             stem_model_tag,
             ",".join(asset_hashes),
+            "preview=1" if preview else "preview=0",
         ]
     )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()

@@ -3,10 +3,11 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import uuid
 from typing import Annotated, Any
 
 import redis
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
@@ -14,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.db.models import Preset
 from app.db.session import get_db
-from app.schemas.remix_api import PresetRead
+from app.schemas.remix_api import PresetCreateRequest, PresetRead
 
 router = APIRouter(prefix="/api", tags=["system"])
 
@@ -119,3 +120,47 @@ def list_presets(db: Annotated[Session, Depends(get_db)]) -> list[Preset]:
             select(Preset).order_by(Preset.is_system.desc(), Preset.name.asc())
         ).all()
     )
+
+
+@router.post("/presets", response_model=PresetRead, status_code=status.HTTP_201_CREATED)
+def create_preset(
+    body: PresetCreateRequest,
+    db: Annotated[Session, Depends(get_db)],
+) -> Preset:
+    existing = db.scalar(select(Preset).where(Preset.name == body.name.strip()))
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Preset named {body.name!r} already exists",
+        )
+    preset = Preset(
+        id=uuid.uuid4(),
+        name=body.name.strip(),
+        description=body.description.strip() or f"Custom {body.kind} preset",
+        kind=body.kind,
+        is_system=False,
+        intent=body.intent.model_dump(mode="json") if body.intent is not None else None,
+        remix_plan=body.remix_plan.model_dump(mode="json") if body.remix_plan is not None else None,
+    )
+    db.add(preset)
+    db.commit()
+    db.refresh(preset)
+    return preset
+
+
+@router.delete("/presets/{preset_id}")
+def delete_preset(
+    preset_id: uuid.UUID,
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, Any]:
+    preset = db.get(Preset, preset_id)
+    if preset is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Preset not found")
+    if preset.is_system:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="System presets cannot be deleted",
+        )
+    db.delete(preset)
+    db.commit()
+    return {"deleted": True, "preset_id": str(preset_id)}

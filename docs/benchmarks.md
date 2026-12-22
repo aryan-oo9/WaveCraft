@@ -25,3 +25,13 @@ Tested blindly via `python -m app.cli render ... --compare-static` on signature 
 | Track | Blind Winner | Adaptive LUFS / Peak | Static LUFS / Peak | Exact `rule_traces` Fired | Listener Notes |
 |---|---|---:|---:|---|---|
 | Jhol (128kbit_Opus).opus | **Adaptive** (`A.flac`) | -14.65 / -1.50 dBTP | -14.49 / -1.50 dBTP | `varispeed 0.87x (-2.45 st)`, `reverb -26%: busy drums`, `reverb high-passed at 300 Hz: heavy bass (0.63)`, `warm low-pass 10905 Hz: bright mix (2494 Hz)`, `bass boost skipped: track already bass-heavy` | Adaptive (`A.flac`) sounded controlled with vocal-tight reverb and cleaner bass; static (`B.flac`) sounded washed-out with hall-like echo. |
+
+---
+
+## `v0.3` — Studio DSP Calibration & Research Rationale
+
+Verified across real multi-language tracks (`Jhol` bass `0.629`, `Jhotte Jaame` bass `0.649`, `Apna Apna Aasmaan` bass `0.817`):
+
+- **Recalibrated Bass Curve:** Shifted normalization from `(bass - 0.25) / 0.30` (which saturated at `1.0` for all three tracks) to **`clamp((bass_energy_ratio - 0.45) / 0.40, 0, 1)`**, separating `0.63` (`b ≈ 0.45`), `0.65` (`b ≈ 0.50`), and `0.82` (`b ≈ 0.92`) cleanly.
+- **Abbey Road Reverb Trick:** Applied `pre_delay_ms` (`20–35 ms` by profile) + band-pass EQ (`highpass_hz` scaled `250 → 550 Hz` by bass ratio, `lowpass_hz` scaled `8000–10000 Hz` by brightness) strictly to the wet reverb send so vocals stay upfront and sub-bass mud never builds up in the tail.
+- **Speed-Up & Nightcore Bass Compensation:** Added `+1.0` to `+2.5 dB` low-shelf boost on fast varispeed presets (`speed_up` `1.10–1.18×`, `nightcore` `1.20–1.28×`) to offset perceived low-end thinning when fundamental kick/bass frequencies shift upward.

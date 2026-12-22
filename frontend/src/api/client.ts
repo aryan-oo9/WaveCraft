@@ -80,10 +80,43 @@ export async function separateTrack(trackId: string): Promise<SeparateStemsRespo
   return (await res.json()) as SeparateStemsResponse;
 }
 
+export async function updateTrackBpm(trackId: string, bpm: number): Promise<Track> {
+  const res = await fetch(`/api/tracks/${encodeURIComponent(trackId)}/bpm`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ bpm }),
+  });
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()) as Track;
+}
+
 export async function listPresets(): Promise<Preset[]> {
   const res = await fetch("/api/presets");
   if (!res.ok) throw await parseError(res);
   return (await res.json()) as Preset[];
+}
+
+export async function createPreset(payload: {
+  name: string;
+  description?: string;
+  kind: "adaptive" | "fixed";
+  intent?: IntentPayload;
+  remix_plan?: RemixPlan;
+}): Promise<Preset> {
+  const res = await fetch("/api/presets", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()) as Preset;
+}
+
+export async function deletePreset(presetId: string): Promise<void> {
+  const res = await fetch(`/api/presets/${encodeURIComponent(presetId)}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) throw await parseError(res);
 }
 
 export async function listAmbience(): Promise<AmbienceItem[]> {
@@ -114,6 +147,7 @@ export async function createRemix(
     prompt_text?: string | null;
     intent?: IntentPayload | null;
     rule_traces?: string[];
+    preview?: boolean;
   },
 ): Promise<RemixCreateResponse> {
   const res = await fetch(`/api/tracks/${encodeURIComponent(trackId)}/remixes`, {

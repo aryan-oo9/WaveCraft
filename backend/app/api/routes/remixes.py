@@ -23,6 +23,7 @@ from app.core.storage import LocalDiskStorage
 from app.db.models import Job, JobStage, Preset, Remix, Render, Track
 from app.db.session import get_db
 from app.schemas.intent import Intent
+from app.schemas.remix import RemixPlan
 from app.schemas.remix_api import (
     PlanCreateRequest,
     PlanCreateResponse,
@@ -58,6 +59,13 @@ def create_plan(
         preset = db.get(Preset, body.preset_id)
         if preset is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Preset not found")
+        if preset.kind == "fixed" and preset.remix_plan is not None:
+            fixed_plan = RemixPlan.model_validate(preset.remix_plan)
+            return PlanCreateResponse(
+                remix_plan=fixed_plan,
+                intent=None,
+                rule_traces=[f"fixed preset: {preset.name}"],
+            )
         if preset.intent is None:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -89,6 +97,7 @@ def create_remix(
         plan=body.remix_plan,
         engine_version=ENGINE_VERSION,
         assets_root=settings.assets_path,
+        preview=body.preview,
     )
 
     existing_render = db.scalar(select(Render).where(Render.render_hash == render_hash))
@@ -118,6 +127,7 @@ def create_remix(
             cache_hit=True,
             status="completed",
             render_hash=render_hash,
+            preview=body.preview,
         )
         return JSONResponse(status_code=status.HTTP_200_OK, content=resp.model_dump(mode="json"))
 
@@ -146,6 +156,7 @@ def create_remix(
             cache_hit=False,
             status=existing_render.status,
             render_hash=render_hash,
+            preview=body.preview,
         )
         return JSONResponse(
             status_code=status.HTTP_202_ACCEPTED, content=resp.model_dump(mode="json")
@@ -190,6 +201,7 @@ def create_remix(
         status="pending",
         stage=JobStage.QUEUED,
         progress_pct=0,
+        stage_timings={"preview": body.preview} if body.preview else None,
     )
     db.add(remix)
     db.add(job)
@@ -203,6 +215,7 @@ def create_remix(
         cache_hit=False,
         status="queued",
         render_hash=render_hash,
+        preview=body.preview,
     )
     return JSONResponse(status_code=status.HTTP_202_ACCEPTED, content=resp.model_dump(mode="json"))
 

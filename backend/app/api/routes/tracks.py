@@ -24,6 +24,7 @@ from rq import Queue
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.api.streaming import build_audio_range_response
 from app.audio.analysis import probe_audio_duration_sec
@@ -31,6 +32,7 @@ from app.core.config import Settings, get_settings
 from app.core.storage import LocalDiskStorage
 from app.db.models import Job, JobStage, Track, TrackStem
 from app.db.session import get_db
+from app.schemas.remix_api import TrackBpmUpdateRequest
 from app.schemas.tracks import SeparateStemsResponse, TrackRead, TrackUploadResponse
 
 router = APIRouter(prefix="/api/tracks", tags=["tracks"])
@@ -180,6 +182,27 @@ def get_track(track_id: UUID, db: Annotated[Session, Depends(get_db)]) -> Track:
     )
     if track is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Track not found")
+    return track
+
+
+@router.patch("/{track_id}/bpm", response_model=TrackRead)
+def update_track_bpm(
+    track_id: UUID,
+    body: TrackBpmUpdateRequest,
+    db: Annotated[Session, Depends(get_db)],
+) -> Track:
+    track = db.scalar(
+        select(Track).options(selectinload(Track.stems)).where(Track.id == track_id)
+    )
+    if track is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Track not found")
+
+    dna = dict(track.song_dna or {})
+    dna["bpm"] = round(body.bpm, 2)
+    track.song_dna = dna
+    flag_modified(track, "song_dna")
+    db.commit()
+    db.refresh(track)
     return track
 
 

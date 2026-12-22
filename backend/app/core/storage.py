@@ -54,6 +54,10 @@ class LocalDiskStorage(StorageBackend):
         return f"stems/{track_id}/{model_name}/{stem_name}.flac"
 
     @staticmethod
+    def layer_key(track_id: UUID, stretch_hash: str) -> str:
+        return f"layers/{track_id}/{stretch_hash}.flac"
+
+    @staticmethod
     def remix_key(track_id: UUID, render_hash: str) -> str:
         return f"remixes/{track_id}/{render_hash}.flac"
 

@@ -251,7 +251,7 @@ def separate_stems_job(job_id_str: str, model_name: str = DEFAULT_STEM_MODEL) ->
             publish_job_event(redis_client, job)
 
 
-def render_remix_job(job_id_str: str) -> None:
+def render_remix_job(job_id_str: str, preview: bool = False) -> None:
     """RQ cpu task: execute DSP render_audio for a Render row and store FLAC output."""
     settings = get_settings()
     storage = LocalDiskStorage(settings.storage_path)
@@ -318,20 +318,29 @@ def render_remix_job(job_id_str: str) -> None:
             output_path = storage.resolve_key(output_key)
             ir_dir = settings.assets_path / "impulse_responses"
             ambience_dir = settings.assets_path / "ambience"
+            stretch_cache_dir = storage.resolve_key(storage.layer_key(track.id, "init")).parent
+            stretch_cache_dir.mkdir(parents=True, exist_ok=True)
             track_bpm = (
                 float(track.song_dna["bpm"])
                 if track.song_dna and track.song_dna.get("bpm")
                 else None
             )
+            is_preview = preview or bool((job.stage_timings or {}).get("preview"))
+            window = None
+            if is_preview:
+                start_sec = float((track.song_dna or {}).get("preview_start_sec") or 0.0)
+                window = (start_sec, 30.0)
 
             result = render_audio(
                 source_path=source_path,
                 plan=plan,
                 stems_dir=stems_dir,
+                window=window,
                 output_path=output_path,
                 impulse_responses_dir=ir_dir,
                 ambience_dir=ambience_dir,
                 bpm=track_bpm,
+                stretch_cache_dir=stretch_cache_dir,
             )
 
             db.refresh(job)

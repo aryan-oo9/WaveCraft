@@ -110,6 +110,8 @@ export interface RemixPlan {
     damping: number | null;
     wet_level: number | null;
     highpass_hz: number | null;
+    lowpass_hz: number | null;
+    pre_delay_ms: number | null;
   };
   tone_lofi: {
     lowpass_hz: number | null;
@@ -125,7 +127,7 @@ export interface RemixPlan {
 
 export interface PlanResponse {
   remix_plan: RemixPlan;
-  intent: IntentPayload;
+  intent: IntentPayload | null;
   rule_traces: string[];
 }
 
@@ -136,6 +138,7 @@ export interface RemixCreateResponse {
   cache_hit: boolean;
   status: string;
   render_hash: string;
+  preview: boolean;
 }
 
 export interface RenderSummary {

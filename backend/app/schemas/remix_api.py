@@ -23,6 +23,30 @@ class PresetRead(BaseModel):
     created_at: datetime
 
 
+class PresetCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120)
+    description: str = Field(default="", max_length=500)
+    kind: Literal["adaptive", "fixed"]
+    intent: Intent | None = None
+    remix_plan: RemixPlan | None = None
+
+    @model_validator(mode="after")
+    def _validate_kind_payload(self) -> PresetCreateRequest:
+        if self.kind == "adaptive" and self.intent is None:
+            raise ValueError("intent is required for adaptive presets")
+        if self.kind == "fixed" and self.remix_plan is None:
+            raise ValueError("remix_plan is required for fixed presets")
+        return self
+
+
+class TrackBpmUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    bpm: float = Field(ge=30.0, le=300.0)
+
+
 class PlanCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -38,7 +62,7 @@ class PlanCreateRequest(BaseModel):
 
 class PlanCreateResponse(BaseModel):
     remix_plan: RemixPlan
-    intent: Intent
+    intent: Intent | None = None
     rule_traces: list[str]
 
 
@@ -50,6 +74,7 @@ class RemixCreateRequest(BaseModel):
     prompt_text: str | None = None
     intent: dict[str, Any] | None = None
     rule_traces: list[str] = Field(default_factory=list)
+    preview: bool = False
 
 
 class RemixCreateResponse(BaseModel):
@@ -59,6 +84,7 @@ class RemixCreateResponse(BaseModel):
     cache_hit: bool = False
     status: str
     render_hash: str
+    preview: bool = False
 
 
 class RenderSummary(BaseModel):

@@ -9,16 +9,46 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 ReverbProfile = Literal["none", "headphone_light", "room", "hall", "cathedral"]
 
 REVERB_PROFILE_DEFAULTS: dict[str, dict[str, float]] = {
-    "none": {"room_size": 0.0, "damping": 0.5, "wet_level": 0.0, "highpass_hz": 200.0},
+    "none": {
+        "room_size": 0.0,
+        "damping": 0.5,
+        "wet_level": 0.0,
+        "highpass_hz": 250.0,
+        "lowpass_hz": 9000.0,
+        "pre_delay_ms": 0.0,
+    },
     "headphone_light": {
         "room_size": 0.35,
         "damping": 0.55,
         "wet_level": 0.22,
-        "highpass_hz": 215.0,
+        "highpass_hz": 250.0,
+        "lowpass_hz": 9000.0,
+        "pre_delay_ms": 20.0,
     },
-    "room": {"room_size": 0.52, "damping": 0.50, "wet_level": 0.28, "highpass_hz": 200.0},
-    "hall": {"room_size": 0.72, "damping": 0.42, "wet_level": 0.34, "highpass_hz": 180.0},
-    "cathedral": {"room_size": 0.88, "damping": 0.35, "wet_level": 0.42, "highpass_hz": 160.0},
+    "room": {
+        "room_size": 0.52,
+        "damping": 0.50,
+        "wet_level": 0.28,
+        "highpass_hz": 250.0,
+        "lowpass_hz": 9000.0,
+        "pre_delay_ms": 25.0,
+    },
+    "hall": {
+        "room_size": 0.72,
+        "damping": 0.42,
+        "wet_level": 0.34,
+        "highpass_hz": 250.0,
+        "lowpass_hz": 8500.0,
+        "pre_delay_ms": 30.0,
+    },
+    "cathedral": {
+        "room_size": 0.88,
+        "damping": 0.35,
+        "wet_level": 0.42,
+        "highpass_hz": 250.0,
+        "lowpass_hz": 8200.0,
+        "pre_delay_ms": 35.0,
+    },
 }
 
 
@@ -73,14 +103,18 @@ class ReverbPlan(BaseModel):
     damping: float | None = Field(default=None, ge=0.0, le=1.0)
     wet_level: float | None = Field(default=None, ge=0.0, le=1.0)
     highpass_hz: float | None = Field(default=None, ge=20.0, le=2000.0)
+    lowpass_hz: float | None = Field(default=None, ge=1000.0, le=20000.0)
+    pre_delay_ms: float | None = Field(default=None, ge=0.0, le=80.0)
 
-    def resolve_params(self) -> tuple[float, float, float, float]:
+    def resolve_params(self) -> tuple[float, float, float, float, float, float]:
         defaults = REVERB_PROFILE_DEFAULTS[self.profile]
         return (
             self.room_size if self.room_size is not None else defaults["room_size"],
             self.damping if self.damping is not None else defaults["damping"],
             self.wet_level if self.wet_level is not None else defaults["wet_level"],
             self.highpass_hz if self.highpass_hz is not None else defaults["highpass_hz"],
+            self.lowpass_hz if self.lowpass_hz is not None else defaults["lowpass_hz"],
+            self.pre_delay_ms if self.pre_delay_ms is not None else defaults["pre_delay_ms"],
         )
 
 
@@ -166,7 +200,9 @@ class RemixPlan(BaseModel):
         if not self.reverb.enabled or self.reverb.profile == "none":
             data.pop("reverb", None)
         else:
-            room_size, damping, wet_level, highpass_hz = self.reverb.resolve_params()
+            room_size, damping, wet_level, highpass_hz, lowpass_hz, pre_delay_ms = (
+                self.reverb.resolve_params()
+            )
             data["reverb"] = {
                 "enabled": True,
                 "profile": self.reverb.profile,
@@ -174,6 +210,8 @@ class RemixPlan(BaseModel):
                 "damping": damping,
                 "wet_level": wet_level,
                 "highpass_hz": highpass_hz,
+                "lowpass_hz": lowpass_hz,
+                "pre_delay_ms": pre_delay_ms,
             }
 
         if self.tone_lofi.is_noop():

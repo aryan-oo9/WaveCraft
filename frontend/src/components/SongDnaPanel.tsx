@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { SongDNA, TrackStem } from "../types/wavecraft";
 
 interface SongDnaPanelProps {
@@ -7,6 +8,7 @@ interface SongDnaPanelProps {
   stems: TrackStem[];
   separating: boolean;
   onSeparate: () => void;
+  onUpdateBpm: (bpm: number) => void;
 }
 
 export function SongDnaPanel({
@@ -16,7 +18,10 @@ export function SongDnaPanel({
   stems,
   separating,
   onSeparate,
+  onUpdateBpm,
 }: SongDnaPanelProps) {
+  const [customBpm, setCustomBpm] = useState("");
+
   if (!dna) {
     return (
       <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
@@ -33,7 +38,7 @@ export function SongDnaPanel({
   const rows: Array<{ label: string; value: string }> = [
     {
       label: "BPM",
-      value: `${dna.bpm} (conf ${(dna.bpm_confidence * 100).toFixed(0)}%, candidates: ${dna.tempo_candidates.join(" / ")})`,
+      value: `${dna.bpm} (conf ${(dna.bpm_confidence * 100).toFixed(0)}%)`,
     },
     {
       label: "Musical Key",
@@ -78,6 +83,53 @@ export function SongDnaPanel({
           </button>
         )}
       </div>
+
+      <div className="flex flex-wrap items-center gap-2 rounded border border-zinc-800/80 bg-zinc-950/50 px-3 py-2 text-xs">
+        <span className="text-zinc-400">BPM Override:</span>
+        {dna.tempo_candidates.map((cand) => (
+          <button
+            key={cand}
+            type="button"
+            onClick={() => onUpdateBpm(cand)}
+            className={`rounded border px-2 py-0.5 font-mono text-[11px] transition-colors ${
+              Math.abs(cand - dna.bpm) < 0.05
+                ? "border-zinc-200 bg-zinc-100 text-zinc-950"
+                : "border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500"
+            }`}
+          >
+            Use {cand} BPM
+          </button>
+        ))}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const parsed = Number(customBpm);
+            if (Number.isFinite(parsed) && parsed >= 30 && parsed <= 300) {
+              onUpdateBpm(parsed);
+              setCustomBpm("");
+            }
+          }}
+          className="ml-auto flex items-center gap-1"
+        >
+          <input
+            type="number"
+            min={30}
+            max={300}
+            step="0.1"
+            value={customBpm}
+            onChange={(e) => setCustomBpm(e.target.value)}
+            placeholder="Custom BPM"
+            className="w-24 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono text-[11px] text-zinc-100"
+          />
+          <button
+            type="submit"
+            className="rounded border border-zinc-700 bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-200 hover:bg-zinc-700"
+          >
+            Set
+          </button>
+        </form>
+      </div>
+
       <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {rows.map((row) => (
           <div

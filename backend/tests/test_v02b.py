@@ -180,9 +180,9 @@ def test_render_reverb_tail_and_window_and_stem_bypass(tmp_path: Path) -> None:
     stem_res = render_audio(src, non_unity, stems_dir=stems_dir)
     assert stem_res.used_stems is True
 
-    # 4. Stretch mode raises NotImplementedError cleanly in v0.2b
-    with pytest.raises(NotImplementedError):
-        render_audio(src, RemixPlan(time_pitch=StretchTimePitchPlan(tempo_ratio=0.9)))
+    # 4. Stretch mode renders cleanly in v0.3+
+    stretch_res = render_audio(src, RemixPlan(time_pitch=StretchTimePitchPlan(tempo_ratio=0.9)))
+    assert abs(stretch_res.duration_sec - (3.0 / 0.9)) <= 0.15
 
 
 def test_cli_render_and_no_torch(tmp_path: Path) -> None:

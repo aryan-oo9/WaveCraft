@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import logging
 import math
 import time
@@ -7,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+import pedalboard as pb
 import pyloudnorm as pyln
 import soundfile as sf
 import soxr
@@ -21,11 +23,11 @@ from pedalboard import (
 )
 
 from app.audio.analysis import load_audio_stereo_float32
-from app.schemas.remix import RemixPlan
+from app.schemas.remix import RemixPlan, StretchTimePitchPlan
 
 logger = logging.getLogger("wavecraft.audio.render")
 
-ENGINE_VERSION = "0.2.1"
+ENGINE_VERSION = "0.3.0"
 DEFAULT_IR_DIR = Path(__file__).resolve().parents[3] / "assets" / "impulse_responses"
 DEFAULT_AMBIENCE_DIR = Path(__file__).resolve().parents[3] / "assets" / "ambience"
 STEM_NAMES = ("vocals", "drums", "bass", "other")
@@ -43,6 +45,7 @@ class RenderResult:
     used_stems: bool
     stage_timings: dict[str, float]
     output_path: Path | None = None
+    stretch_cache_hit: bool = False
 
 
 def measure_true_peak_dbtp(audio: np.ndarray, sr: int) -> float:
@@ -197,14 +200,24 @@ def _apply_reverb(
     if not plan.reverb.enabled or plan.reverb.profile == "none":
         return audio
 
-    room_size, damping, wet_level, highpass_hz = plan.reverb.resolve_params()
+    room_size, damping, wet_level, highpass_hz, lowpass_hz, pre_delay_ms = (
+        plan.reverb.resolve_params()
+    )
     if wet_level <= 1e-6:
         return audio
 
     dry_level = max(0.5, 1.0 - 0.6 * wet_level)
-    tail_sec = 2.0 + 2.5 * room_size
+    tail_sec = 2.0 + 2.5 * room_size + (pre_delay_ms / 1000.0)
     tail_samples = int(round(tail_sec * sr))
     dry_padded = np.pad(audio, ((0, tail_samples), (0, 0)), mode="constant")
+
+    delay_samples = int(round((pre_delay_ms / 1000.0) * sr))
+    if delay_samples > 0:
+        wet_input = np.vstack(
+            [np.zeros((delay_samples, 2), dtype=np.float32), dry_padded]
+        )[: len(dry_padded)]
+    else:
+        wet_input = dry_padded
 
     reverb_plugin: Reverb | Convolution
     if plan.reverb.profile in {"hall", "cathedral"}:
@@ -229,13 +242,15 @@ def _apply_reverb(
             width=1.0,
         )
 
+    # Abbey Road reverb send: pre-delay -> highpass -> lowpass -> reverb
     wet_board = Pedalboard(
         [
             HighpassFilter(cutoff_frequency_hz=highpass_hz),
+            LowpassFilter(cutoff_frequency_hz=lowpass_hz),
             reverb_plugin,
         ]
     )
-    wet_padded = wet_board(dry_padded.T, sr).T
+    wet_padded = wet_board(wet_input.T, sr).T
     mixed = (dry_level * dry_padded) + (wet_level * wet_padded)
     return np.ascontiguousarray(mixed, dtype=np.float32)
 
@@ -380,17 +395,63 @@ def _master_audio(audio: np.ndarray, sr: int, plan: RemixPlan) -> tuple[np.ndarr
     )
 
 
+def _apply_time_pitch(
+    audio: np.ndarray,
+    sr: int,
+    plan: RemixPlan,
+    stretch_cache_dir: Path | None,
+    cache_identity: str,
+) -> tuple[np.ndarray, int, float, bool]:
+    tp = plan.time_pitch
+    if isinstance(tp, StretchTimePitchPlan):
+        tempo_ratio = tp.tempo_ratio
+        pitch_st = float(tp.pitch_semitones or 0.0)
+        if math.isclose(tempo_ratio, 1.0, abs_tol=1e-6) and math.isclose(
+            pitch_st, 0.0, abs_tol=1e-6
+        ):
+            return audio, sr, 0.0, False
+
+        cache_path: Path | None = None
+        if stretch_cache_dir is not None:
+            stretch_hash = hashlib.sha256(
+                f"{cache_identity}|{tempo_ratio:.4f}|{pitch_st:.3f}|{ENGINE_VERSION}".encode()
+            ).hexdigest()[:24]
+            cache_path = stretch_cache_dir / f"{stretch_hash}.flac"
+            if cache_path.is_file():
+                cached_audio, cached_sr = load_audio_stereo_float32(cache_path)
+                return cached_audio, cached_sr, 0.0, True
+
+        stretched = pb.time_stretch(
+            audio.T,
+            float(sr),
+            stretch_factor=tempo_ratio,
+            pitch_shift_in_semitones=pitch_st,
+            high_quality=True,
+        ).T
+        stretched = np.ascontiguousarray(stretched, dtype=np.float32)
+        if cache_path is not None:
+            write_flac_24bit(cache_path, stretched, sr)
+        return stretched, sr, 0.0, False
+
+    tempo_ratio = tp.tempo_ratio
+    if not math.isclose(tempo_ratio, 1.0, abs_tol=1e-6):
+        audio = soxr.resample(audio, sr, sr / tempo_ratio, quality="VHQ")
+        audio = np.ascontiguousarray(audio, dtype=np.float32)
+    return audio, sr, 0.0, False
+
+
 def _process_bus_through_fx(
     audio: np.ndarray,
     sr: int,
     plan: RemixPlan,
     ir_dir: Path,
-) -> tuple[np.ndarray, float, float, float]:
+    stretch_cache_dir: Path | None,
+    cache_identity: str,
+) -> tuple[np.ndarray, int, float, float, float, bool]:
     t0 = time.perf_counter()
-    tempo_ratio = plan.time_pitch.tempo_ratio
-    if not math.isclose(tempo_ratio, 1.0, abs_tol=1e-6):
-        audio = soxr.resample(audio, sr, sr / tempo_ratio, quality="VHQ")
-        audio = np.ascontiguousarray(audio, dtype=np.float32)
+    audio, sr, _, cache_hit = _apply_time_pitch(
+        audio, sr, plan, stretch_cache_dir=stretch_cache_dir, cache_identity=cache_identity
+    )
     tp_sec = time.perf_counter() - t0
 
     t0 = time.perf_counter()
@@ -400,7 +461,7 @@ def _process_bus_through_fx(
     t0 = time.perf_counter()
     audio = _apply_reverb(audio, sr, plan, ir_dir)
     rev_sec = time.perf_counter() - t0
-    return audio, tp_sec, tone_sec, rev_sec
+    return audio, sr, tp_sec, tone_sec, rev_sec, cache_hit
 
 
 def render_audio(
@@ -412,22 +473,29 @@ def render_audio(
     impulse_responses_dir: Path | None = None,
     ambience_dir: Path | None = None,
     bpm: float | None = None,
+    stretch_cache_dir: Path | None = None,
 ) -> RenderResult:
     """Pure DSP render core (zero FastAPI/DB dependencies)."""
-    if plan.time_pitch.mode == "stretch":
-        raise NotImplementedError(
-            "time_pitch.mode='stretch' is scheduled for v0.3; use 'varispeed' in v0.2d."
-        )
-
     timings: dict[str, float] = {}
     ir_dir = impulse_responses_dir or DEFAULT_IR_DIR
     amb_dir = ambience_dir or DEFAULT_AMBIENCE_DIR
-    pitch_semitones = round(plan.time_pitch.derived_pitch_semitones, 3)
+
+    if isinstance(plan.time_pitch, StretchTimePitchPlan):
+        pitch_semitones = round(float(plan.time_pitch.pitch_semitones or 0.0), 3)
+    else:
+        pitch_semitones = round(plan.time_pitch.derived_pitch_semitones, 3)
+
+    win_tag = f"{window[0]:.2f}:{window[1]:.2f}" if window is not None else "full"
+    stems_tag = (
+        f"{plan.stems.vocals:.3f},{plan.stems.drums:.3f},"
+        f"{plan.stems.bass:.3f},{plan.stems.other:.3f}"
+    )
 
     # 1. Source Selection / Stem Bypass (load separated buses when needed or for 8D)
     t0 = time.perf_counter()
     needs_stem_gains = not plan.stems.is_unity()
     split_for_8d = plan.spatial_8d.enabled and _has_all_stems(stems_dir)
+    stretch_cache_hit = False
 
     if needs_stem_gains or split_for_8d:
         if stems_dir is None:
@@ -439,8 +507,23 @@ def render_audio(
         timings["load_mix"] = round(time.perf_counter() - t0, 4)
 
         if split_for_8d:
-            pan_bus, tp1, tone1, rev1 = _process_bus_through_fx(pan_bus, sr, plan, ir_dir)
-            center_bus, tp2, tone2, rev2 = _process_bus_through_fx(center_bus, sr, plan, ir_dir)
+            pan_bus, sr, tp1, tone1, rev1, hit1 = _process_bus_through_fx(
+                pan_bus,
+                sr,
+                plan,
+                ir_dir,
+                stretch_cache_dir,
+                f"{source_path.name}|pan|{stems_tag}|{win_tag}",
+            )
+            center_bus, sr, tp2, tone2, rev2, hit2 = _process_bus_through_fx(
+                center_bus,
+                sr,
+                plan,
+                ir_dir,
+                stretch_cache_dir,
+                f"{source_path.name}|center|{stems_tag}|{win_tag}",
+            )
+            stretch_cache_hit = hit1 and hit2
             timings["time_pitch"] = round(tp1 + tp2, 4)
             timings["tone_lofi"] = round(tone1 + tone2, 4)
             timings["reverb"] = round(rev1 + rev2, 4)
@@ -454,7 +537,14 @@ def render_audio(
             timings["spatial_8d"] = round(time.perf_counter() - t8d, 4)
         else:
             audio = np.ascontiguousarray(pan_bus + center_bus, dtype=np.float32)
-            audio, tp_sec, tone_sec, rev_sec = _process_bus_through_fx(audio, sr, plan, ir_dir)
+            audio, sr, tp_sec, tone_sec, rev_sec, stretch_cache_hit = _process_bus_through_fx(
+                audio,
+                sr,
+                plan,
+                ir_dir,
+                stretch_cache_dir,
+                f"{source_path.name}|mix|{stems_tag}|{win_tag}",
+            )
             timings["time_pitch"] = round(tp_sec, 4)
             timings["tone_lofi"] = round(tone_sec, 4)
             timings["reverb"] = round(rev_sec, 4)
@@ -464,7 +554,14 @@ def render_audio(
         used_stems = False
         timings["load_mix"] = round(time.perf_counter() - t0, 4)
 
-        audio, tp_sec, tone_sec, rev_sec = _process_bus_through_fx(audio, sr, plan, ir_dir)
+        audio, sr, tp_sec, tone_sec, rev_sec, stretch_cache_hit = _process_bus_through_fx(
+            audio,
+            sr,
+            plan,
+            ir_dir,
+            stretch_cache_dir,
+            f"{source_path.name}|full|{stems_tag}|{win_tag}",
+        )
         timings["time_pitch"] = round(tp_sec, 4)
         timings["tone_lofi"] = round(tone_sec, 4)
         timings["reverb"] = round(rev_sec, 4)
@@ -501,4 +598,5 @@ def render_audio(
         used_stems=used_stems,
         stage_timings=timings,
         output_path=output_path,
+        stretch_cache_hit=stretch_cache_hit,
     )

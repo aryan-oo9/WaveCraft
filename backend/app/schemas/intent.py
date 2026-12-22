@@ -11,6 +11,7 @@ IntentStyle = Literal[
     "lofi",
     "instrumental",
     "speed_up",
+    "nightcore",
     "spatial_8d",
     "ambient_chill",
     "custom",
