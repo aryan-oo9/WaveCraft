@@ -32,6 +32,12 @@ function formatFxSummary(plan: RemixPlan): string {
   if (plan.modulation?.enabled) {
     parts.push(`Chorus ${Math.round(plan.modulation.mix * 100)}%`);
   }
+  if (plan.filter_sweep?.enabled) {
+    parts.push("Sweep");
+  }
+  if (plan.sidechain_pump?.enabled) {
+    parts.push(`Pump ${Math.round(plan.sidechain_pump.depth * 100)}%`);
+  }
   if ((plan.tone_lofi.drive_db ?? 0) > 0) {
     parts.push(`Drive +${(plan.tone_lofi.drive_db ?? 0).toFixed(0)}dB`);
   }

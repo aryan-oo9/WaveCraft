@@ -22,6 +22,8 @@ IntentStyle = Literal[
     "sad_heartbreak",
     "gym_bass",
     "vocal_focus",
+    "phonk_drift",
+    "club_dj",
 ]
 VocalPreference = Literal["keep", "softer", "clearer", "remove"]
 BassPreference = Literal["keep", "more", "less"]

@@ -754,4 +754,35 @@ SEED_PROMPT_EXAMPLES: list[dict[str, Any]] = [
             stereo_feel="narrow",
         ),
     },
+    # --- 6 v1.2a YouTube-popular presets (phonk_drift & club_dj) ---
+    {
+        "prompt_text": "phonk drift heavy bass car edit",
+        "language": "en",
+        "intent": _intent("phonk_drift", 0.75, bass="more", reverb_feel="room"),
+    },
+    {
+        "prompt_text": "aggressive dark drift bass with gritty saturation",
+        "language": "en",
+        "intent": _intent("phonk_drift", 0.8, bass="more", reverb_feel="room"),
+    },
+    {
+        "prompt_text": "phonk drift style bhari bass aur dark car feel",
+        "language": "hinglish",
+        "intent": _intent("phonk_drift", 0.75, bass="more", reverb_feel="room"),
+    },
+    {
+        "prompt_text": "club dj edit with intro sweep and beat pump",
+        "language": "en",
+        "intent": _intent("club_dj", 0.7, reverb_feel="room"),
+    },
+    {
+        "prompt_text": "dancefloor dj intro filter sweep and sidechain bounce",
+        "language": "en",
+        "intent": _intent("club_dj", 0.75, reverb_feel="room"),
+    },
+    {
+        "prompt_text": "party dj intro sweep aur bounce wala club edit",
+        "language": "hinglish",
+        "intent": _intent("club_dj", 0.7, reverb_feel="room"),
+    },
 ]

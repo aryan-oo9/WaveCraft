@@ -61,6 +61,8 @@ function createDefaultKnobPlan(): RemixPlan {
       lowpass_hz: 4500.0,
     },
     modulation: { enabled: false, rate_hz: 0.6, depth: 0.25, mix: 0.22 },
+    filter_sweep: { enabled: false, intro_sec: 6.0, outro_sec: 0.0, start_hz: 420.0 },
+    sidechain_pump: { enabled: false, depth: 0.28, attack_ms: 25.0 },
     spatial_8d: { enabled: false, mode: "off", bars_per_cycle: 4.0, depth: 0.75 },
     ambience: [],
     ambience_seed: 1234,
@@ -90,6 +92,14 @@ function hydrateKnobPlan(plan: RemixPlan): RemixPlan {
     modulation: {
       ...defaults.modulation!,
       ...plan.modulation,
+    },
+    filter_sweep: {
+      ...defaults.filter_sweep!,
+      ...plan.filter_sweep,
+    },
+    sidechain_pump: {
+      ...defaults.sidechain_pump!,
+      ...plan.sidechain_pump,
     },
     spatial_8d: {
       ...defaults.spatial_8d,
@@ -1419,6 +1429,134 @@ export function RemixStudioPanel({
                       </span>
                     </label>
                   </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* DJ Motion (Sweep & Pump) */}
+          <div className="rounded border border-zinc-800 bg-zinc-950/60 p-3 space-y-2.5">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label className="inline-flex items-center gap-1.5 font-semibold text-zinc-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={knobPlan.filter_sweep?.enabled ?? false}
+                    onChange={(e) =>
+                      setKnobPlan((p) => ({
+                        ...p,
+                        filter_sweep: {
+                          ...(p.filter_sweep ?? createDefaultKnobPlan().filter_sweep!),
+                          enabled: e.target.checked,
+                        },
+                      }))
+                    }
+                    className="accent-zinc-200"
+                  />
+                  DJ Filter Sweep
+                  <InfoTip
+                    text="Smoothly opens a muffled low-pass filter into full clarity on the intro and/or fades back down on the outro."
+                    label="DJ Filter Sweep info"
+                  />
+                </label>
+                {(knobPlan.filter_sweep?.enabled ?? false) && (
+                  <div className="space-y-1">
+                    <label className="flex items-center gap-2">
+                      <span className="w-16 text-zinc-400">Intro (s)</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={15}
+                        step={0.5}
+                        value={knobPlan.filter_sweep?.intro_sec ?? 6.0}
+                        onChange={(e) =>
+                          setKnobPlan((p) => ({
+                            ...p,
+                            filter_sweep: {
+                              ...(p.filter_sweep ?? createDefaultKnobPlan().filter_sweep!),
+                              intro_sec: Number(e.target.value),
+                            },
+                          }))
+                        }
+                        className="flex-1 accent-zinc-200"
+                      />
+                      <span className="w-12 text-right font-mono">
+                        {(knobPlan.filter_sweep?.intro_sec ?? 6.0).toFixed(1)}s
+                      </span>
+                    </label>
+                    <label className="flex items-center gap-2">
+                      <span className="w-16 text-zinc-400">Outro (s)</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={15}
+                        step={0.5}
+                        value={knobPlan.filter_sweep?.outro_sec ?? 0.0}
+                        onChange={(e) =>
+                          setKnobPlan((p) => ({
+                            ...p,
+                            filter_sweep: {
+                              ...(p.filter_sweep ?? createDefaultKnobPlan().filter_sweep!),
+                              outro_sec: Number(e.target.value),
+                            },
+                          }))
+                        }
+                        className="flex-1 accent-zinc-200"
+                      />
+                      <span className="w-12 text-right font-mono">
+                        {(knobPlan.filter_sweep?.outro_sec ?? 0.0).toFixed(1)}s
+                      </span>
+                    </label>
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="inline-flex items-center gap-1.5 font-semibold text-zinc-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={knobPlan.sidechain_pump?.enabled ?? false}
+                    onChange={(e) =>
+                      setKnobPlan((p) => ({
+                        ...p,
+                        sidechain_pump: {
+                          ...(p.sidechain_pump ?? createDefaultKnobPlan().sidechain_pump!),
+                          enabled: e.target.checked,
+                        },
+                      }))
+                    }
+                    className="accent-zinc-200"
+                  />
+                  Sidechain Pump
+                  <InfoTip
+                    text="Ducks and swells volume rhythmically on every beat (synced to BPM) for classic club bounce."
+                    label="Sidechain Pump info"
+                  />
+                </label>
+                {(knobPlan.sidechain_pump?.enabled ?? false) && (
+                  <label className="flex items-center gap-2">
+                    <span className="w-16 text-zinc-400">Depth</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={0.65}
+                      step={0.02}
+                      value={knobPlan.sidechain_pump?.depth ?? 0.28}
+                      onChange={(e) =>
+                        setKnobPlan((p) => ({
+                          ...p,
+                          sidechain_pump: {
+                            ...(p.sidechain_pump ?? createDefaultKnobPlan().sidechain_pump!),
+                            depth: Number(e.target.value),
+                          },
+                        }))
+                      }
+                      className="flex-1 accent-zinc-200"
+                    />
+                    <span className="w-12 text-right font-mono">
+                      {Math.round((knobPlan.sidechain_pump?.depth ?? 0.28) * 100)}%
+                    </span>
+                  </label>
                 )}
               </div>
             </div>

@@ -33,7 +33,7 @@ from app.schemas.remix import RemixPlan, StretchTimePitchPlan
 
 logger = logging.getLogger("wavecraft.audio.render")
 
-ENGINE_VERSION = "0.4.0"
+ENGINE_VERSION = "0.5.0"
 DEFAULT_IR_DIR = Path(__file__).resolve().parents[3] / "assets" / "impulse_responses"
 DEFAULT_AMBIENCE_DIR = Path(__file__).resolve().parents[3] / "assets" / "ambience"
 STEM_NAMES = ("vocals", "drums", "bass", "other")
@@ -537,6 +537,64 @@ def _apply_time_pitch(
     return audio, sr, 0.0, False
 
 
+def _apply_filter_sweep(audio: np.ndarray, sr: int, plan: RemixPlan) -> np.ndarray:
+    fs = plan.filter_sweep
+    if not fs.enabled or audio.size == 0:
+        return audio
+    n = len(audio)
+    intro_n = min(int(round(fs.intro_sec * sr)), n)
+    outro_n = min(int(round(fs.outro_sec * sr)), n)
+    if intro_n + outro_n > n and (intro_n + outro_n) > 0:
+        scale = n / float(intro_n + outro_n)
+        intro_n = int(intro_n * scale)
+        outro_n = n - intro_n
+    if intro_n <= 0 and outro_n <= 0:
+        return audio
+
+    cutoff = min(max(fs.start_hz, 80.0), (sr * 0.45))
+    sos = signal.butter(4, cutoff / (sr / 2.0), btype="lowpass", output="sos")
+    muffled = signal.sosfilt(sos, audio, axis=0).astype(np.float32)
+
+    dry_mix = np.ones(n, dtype=np.float32)
+    if intro_n > 0:
+        t_in = np.linspace(0.0, 1.0, intro_n, dtype=np.float32)
+        # Smoothstep + slight exponential curve for DJ clarity sweep
+        dry_mix[:intro_n] = (t_in * t_in * (3.0 - 2.0 * t_in)) ** 1.25
+    if outro_n > 0:
+        t_out = np.linspace(1.0, 0.0, outro_n, dtype=np.float32)
+        dry_mix[n - outro_n :] = (t_out * t_out * (3.0 - 2.0 * t_out)) ** 1.25
+
+    env = dry_mix[:, None]
+    out = env * audio + (1.0 - env) * muffled
+    return np.ascontiguousarray(out, dtype=np.float32)
+
+
+def _apply_sidechain_pump(
+    audio: np.ndarray, sr: int, plan: RemixPlan, bpm: float | None = None
+) -> np.ndarray:
+    sc = plan.sidechain_pump
+    if not sc.enabled or sc.depth <= 0.0 or audio.size == 0:
+        return audio
+
+    eff_bpm = (bpm if bpm and bpm > 0 else 120.0) * plan.time_pitch.tempo_ratio
+    period_sec = 60.0 / max(eff_bpm, 30.0)
+    period_n = max(16, int(round(period_sec * sr)))
+    attack_n = max(1, min(period_n // 4, int(round((sc.attack_ms / 1000.0) * sr))))
+    release_n = max(1, period_n - attack_n)
+
+    beat_env = np.ones(period_n, dtype=np.float32)
+    t_att = np.linspace(0.0, 1.0, attack_n, dtype=np.float32)
+    beat_env[:attack_n] = 1.0 - sc.depth * (0.5 * (1.0 - np.cos(np.pi * t_att)))
+
+    t_rel = np.linspace(0.0, 1.0, release_n, dtype=np.float32)
+    # Smooth exponential recovery back toward 1.0 before the next beat
+    beat_env[attack_n:] = 1.0 - sc.depth * np.exp(-4.2 * t_rel) * (1.0 - t_rel)
+
+    reps = (len(audio) // period_n) + 1
+    full_env = np.tile(beat_env, reps)[: len(audio)]
+    return np.ascontiguousarray(audio * full_env[:, None], dtype=np.float32)
+
+
 def _emit(on_progress: Callable[[str, int], None] | None, stage: str, pct: int) -> None:
     if on_progress is not None:
         on_progress(stage, pct)
@@ -691,6 +749,16 @@ def render_audio(
     audio = _apply_stereo_width(audio, sr, plan)
     if not plan.stereo.is_noop() or spatial_mode == "stereo_wide":
         timings["stereo"] = round(time.perf_counter() - tst, 4)
+
+    # DJ Filter Sweep + Sidechain Pump
+    if plan.filter_sweep.enabled:
+        tfs = time.perf_counter()
+        audio = _apply_filter_sweep(audio, sr, plan)
+        timings["filter_sweep"] = round(time.perf_counter() - tfs, 4)
+    if plan.sidechain_pump.enabled:
+        tsc = time.perf_counter()
+        audio = _apply_sidechain_pump(audio, sr, plan, bpm=bpm)
+        timings["sidechain_pump"] = round(time.perf_counter() - tsc, 4)
 
     # 5. Ambience Layering (after tempo, reverb, and 8D)
     if plan.ambience:

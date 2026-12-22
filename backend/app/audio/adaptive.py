@@ -9,10 +9,12 @@ from app.schemas.intent import Intent
 from app.schemas.remix import (
     AmbienceLayerPlan,
     DelayPlan,
+    FilterSweepPlan,
     MasteringPlan,
     ModulationPlan,
     RemixPlan,
     ReverbPlan,
+    SidechainPumpPlan,
     Spatial8DPlan,
     SpatialMode,
     StemGainsPlan,
@@ -174,12 +176,20 @@ def resolve_remix_plan(
         else:
             traces.append(f"late night drive {tempo_ratio:.2f}x")
     elif style == "sad_heartbreak":
-        raw_ratio = 0.86 - 0.03 * intensity
-        tempo_ratio = _clamp(max(raw_ratio, floor_ratio), 0.80, 0.90)
-        if floor_ratio > raw_ratio:
-            traces.append(f"tempo floored at 65 BPM (source {bpm:.1f} BPM)")
+        raw_ratio = 0.81 - 0.03 * intensity
+        tempo_ratio = _clamp(max(raw_ratio, floor_ratio), 0.78, 0.82)
+        if floor_ratio > raw_ratio and tempo_ratio >= 0.82:
+            traces.append(f"ultra slowed heartbreak {tempo_ratio:.2f}x (source {bpm:.1f} BPM)")
         else:
-            traces.append(f"sad heartbreak {tempo_ratio:.2f}x")
+            traces.append(f"ultra slowed heartbreak {tempo_ratio:.2f}x")
+    elif style == "phonk_drift":
+        tempo_ratio = _clamp(max(0.92, floor_ratio), 0.88, 0.94)
+        traces.append(f"phonk drift {tempo_ratio:.2f}x")
+    elif style == "club_dj":
+        raw_ratio = 1.04
+        ceiling_ratio = 165.0 / max(bpm, 40.0)
+        tempo_ratio = _clamp(min(raw_ratio, ceiling_ratio), 1.0, 1.06)
+        traces.append(f"club DJ lift {tempo_ratio:.2f}x")
     elif style == "lofi":
         raw_ratio = 1.0 - 0.14 * intensity
         tempo_ratio = _clamp(max(raw_ratio, floor_ratio), 0.80, 1.0)
@@ -264,6 +274,12 @@ def resolve_remix_plan(
     elif style == "gym_bass":
         stereo = StereoPlan(width=1.0, mono_below_hz=120.0)
         traces.append("gym bass: mono sub-bass (<120 Hz)")
+    elif style == "phonk_drift":
+        stereo = StereoPlan(width=1.0, mono_below_hz=120.0)
+        traces.append("phonk drift: mono sub-bass (<120 Hz)")
+    elif style == "club_dj":
+        stereo = StereoPlan(width=1.18, mono_below_hz=120.0)
+        traces.append("club DJ: wide stereo (1.18, mono <120 Hz)")
     else:
         stereo = StereoPlan(width=1.0, mono_below_hz=0.0)
 
@@ -298,6 +314,30 @@ def resolve_remix_plan(
 
     if style in {"old_radio", "gym_bass"}:
         reverb = ReverbPlan(enabled=False, profile="none")
+    elif style == "phonk_drift":
+        reverb = ReverbPlan(
+            enabled=True,
+            profile="room",
+            room_size=0.22,
+            damping=0.72,
+            wet_level=0.14,
+            highpass_hz=250.0,
+            lowpass_hz=5200.0,
+            pre_delay_ms=15.0,
+        )
+        traces.append("tight dark room reverb (14%, LPF 5200 Hz)")
+    elif style == "club_dj":
+        reverb = ReverbPlan(
+            enabled=True,
+            profile="room",
+            room_size=0.28,
+            damping=0.35,
+            wet_level=0.12,
+            highpass_hz=300.0,
+            lowpass_hz=11500.0,
+            pre_delay_ms=18.0,
+        )
+        traces.append("subtle bright room reverb (12%)")
     elif style == "another_room":
         wet_room = round(_clamp(0.42 - 0.06 * d, 0.36, 0.42), 3)
         reverb = ReverbPlan(
@@ -550,6 +590,16 @@ def resolve_remix_plan(
         highpass_hz = 30.0
         bass_boost_db = round(1.0 + 1.0 * (1.0 - 0.5 * b), 2)
         traces.append(f"bass compensation +{bass_boost_db:.1f} dB (nightcore punch)")
+    elif style == "phonk_drift":
+        lowpass_hz = None
+        highpass_hz = 25.0
+        bass_boost_db = round(7.0 + 1.5 * (1.0 - b), 2)
+        drive_db = 9.0
+        traces.append(f"phonk bass +{bass_boost_db:.1f} dB, warm drive +9.0 dB")
+    elif style == "club_dj":
+        lowpass_hz = None
+        highpass_hz = 30.0
+        bass_boost_db = round(1.0 * (1.0 - 0.5 * b), 2)
     else:
         lowpass_hz = None
         highpass_hz = 35.0 if intent.bass != "more" else 25.0
@@ -592,7 +642,27 @@ def resolve_remix_plan(
         mid_bump_db=mid_bump_db,
     )
 
-    # 9. Ambience layering (audible +5 dB uplift over v0.2d baseline)
+    # 9. DJ Filter Sweep & Sidechain Pump
+    if style == "late_night_drive":
+        filter_sweep = FilterSweepPlan(
+            enabled=True, intro_sec=6.0, outro_sec=0.0, start_hz=450.0
+        )
+        traces.append("intro DJ filter sweep (6s from 450 Hz)")
+    elif style == "club_dj":
+        filter_sweep = FilterSweepPlan(
+            enabled=True, intro_sec=6.0, outro_sec=5.0, start_hz=420.0
+        )
+        traces.append("DJ intro/outro filter sweep (6s / 5s)")
+    else:
+        filter_sweep = FilterSweepPlan(enabled=False)
+
+    if style == "club_dj":
+        sidechain_pump = SidechainPumpPlan(enabled=True, depth=0.28, attack_ms=25.0)
+        traces.append("BPM sidechain pump (28% depth)")
+    else:
+        sidechain_pump = SidechainPumpPlan(enabled=False)
+
+    # 10. Ambience layering (audible +5 dB uplift over v0.2d baseline)
     base_ambience_db = -13.0 - 2.0 * (1.0 - d)
     ambience_layers: list[AmbienceLayerPlan] = []
     for item in intent.ambience:
@@ -617,6 +687,8 @@ def resolve_remix_plan(
         stereo=stereo,
         delay=delay,
         modulation=modulation,
+        filter_sweep=filter_sweep,
+        sidechain_pump=sidechain_pump,
         ambience=ambience_layers,
         ambience_seed=1234,
         mastering=MasteringPlan(target_lufs=-14.0, true_peak_limit_db=-1.5),

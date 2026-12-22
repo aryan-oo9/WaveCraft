@@ -128,6 +128,19 @@ export interface ModulationPlan {
   mix: number;
 }
 
+export interface FilterSweepPlan {
+  enabled: boolean;
+  intro_sec: number;
+  outro_sec: number;
+  start_hz: number;
+}
+
+export interface SidechainPumpPlan {
+  enabled: boolean;
+  depth: number;
+  attack_ms: number;
+}
+
 export interface RemixPlan {
   schema_version: number;
   stems: { vocals: number; drums: number; bass: number; other: number };
@@ -153,6 +166,8 @@ export interface RemixPlan {
   stereo?: StereoPlan;
   delay?: DelayPlan;
   modulation?: ModulationPlan;
+  filter_sweep?: FilterSweepPlan;
+  sidechain_pump?: SidechainPumpPlan;
   spatial_8d: { enabled: boolean; mode?: SpatialMode; bars_per_cycle: number; depth: number };
   ambience: Array<{ name: string; relative_db: number }>;
   ambience_seed: number;

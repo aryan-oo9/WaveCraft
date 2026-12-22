@@ -239,6 +239,14 @@ def parse_prompt_offline(
         text,
         ("vocal focus", "focus on vocals", "acoustic vocal", "awaz clear rakho", "sirf awaz clear"),
     )
+    has_phonk_drift = _has_any(
+        text,
+        ("phonk", "drift", "aggressive dark", "cowbell bass"),
+    )
+    has_club_dj = _has_any(
+        text,
+        ("club dj", "dj edit", "intro sweep", "sidechain", "beat pump", "party dj"),
+    )
 
     if has_another_room:
         style = "another_room"
@@ -250,6 +258,10 @@ def parse_prompt_offline(
         style = "late_night_drive"
     elif has_sad_heartbreak:
         style = "sad_heartbreak"
+    elif has_phonk_drift:
+        style = "phonk_drift"
+    elif has_club_dj:
+        style = "club_dj"
     elif has_gym_bass:
         style = "gym_bass"
     elif has_vocal_focus:

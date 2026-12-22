@@ -208,6 +208,23 @@ class ModulationPlan(BaseModel):
     mix: float = Field(default=0.22, ge=0.0, le=0.65)
 
 
+class FilterSweepPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    intro_sec: float = Field(default=6.0, ge=0.0, le=15.0)
+    outro_sec: float = Field(default=0.0, ge=0.0, le=15.0)
+    start_hz: float = Field(default=420.0, ge=250.0, le=1200.0)
+
+
+class SidechainPumpPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    depth: float = Field(default=0.28, ge=0.0, le=0.65)
+    attack_ms: float = Field(default=25.0, ge=5.0, le=100.0)
+
+
 class AmbienceLayerPlan(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -247,6 +264,8 @@ class RemixPlan(BaseModel):
     stereo: StereoPlan = Field(default_factory=StereoPlan)
     delay: DelayPlan = Field(default_factory=DelayPlan)
     modulation: ModulationPlan = Field(default_factory=ModulationPlan)
+    filter_sweep: FilterSweepPlan = Field(default_factory=FilterSweepPlan)
+    sidechain_pump: SidechainPumpPlan = Field(default_factory=SidechainPumpPlan)
     ambience: list[AmbienceLayerPlan] = Field(default_factory=list, max_length=2)
     ambience_seed: int = Field(default=1234, ge=0)
     mastering: MasteringPlan = Field(default_factory=MasteringPlan)
@@ -286,6 +305,12 @@ class RemixPlan(BaseModel):
 
         if not self.modulation.enabled:
             data.pop("modulation", None)
+
+        if not self.filter_sweep.enabled:
+            data.pop("filter_sweep", None)
+
+        if not self.sidechain_pump.enabled:
+            data.pop("sidechain_pump", None)
 
         if not self.ambience:
             data.pop("ambience", None)

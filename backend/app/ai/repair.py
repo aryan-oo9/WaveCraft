@@ -22,6 +22,8 @@ VALID_STYLES = {
     "sad_heartbreak",
     "gym_bass",
     "vocal_focus",
+    "phonk_drift",
+    "club_dj",
 }
 VALID_VOCALS = {"keep", "softer", "clearer", "remove"}
 VALID_BASS = {"keep", "more", "less"}
