@@ -22,7 +22,7 @@ from app.schemas.remix import (
 )
 
 AMBIENCE_LEVEL_OFFSET_DB = {
-    "subtle": -5.0,
+    "subtle": -4.0,
     "medium": 0.0,
     "present": 4.0,
 }
@@ -592,8 +592,8 @@ def resolve_remix_plan(
         mid_bump_db=mid_bump_db,
     )
 
-    # 9. Ambience layering
-    base_ambience_db = -18.0 - 3.0 * (1.0 - d)
+    # 9. Ambience layering (audible +5 dB uplift over v0.2d baseline)
+    base_ambience_db = -13.0 - 2.0 * (1.0 - d)
     ambience_layers: list[AmbienceLayerPlan] = []
     for item in intent.ambience:
         rel_db = round(

@@ -344,7 +344,8 @@ def stream_remix_audio(
     db: Annotated[Session, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
     range_header: Annotated[str | None, Header(alias="Range")] = None,
-    format: Annotated[Literal["flac", "mp3"], Query()] = "flac",
+    format: Annotated[Literal["flac", "wav", "mp3"] | None, Query()] = None,
+    bitrate: Annotated[Literal["192k", "320k"], Query()] = "320k",
     download: Annotated[bool, Query()] = False,
 ) -> StreamingResponse:
     remix = db.scalar(
@@ -370,9 +371,15 @@ def stream_remix_audio(
         )
 
     base_title = remix.track.title if remix.track else f"remix_{remix_id}"
-    if format == "mp3":
-        with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp:
-            mp3_path = Path(tmp.name)
+    if format in {"mp3", "wav"}:
+        ext = f".{format}"
+        with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tmp:
+            out_path = Path(tmp.name)
+        codec_args = (
+            ["-c:a", "libmp3lame", "-b:a", bitrate]
+            if format == "mp3"
+            else ["-c:a", "pcm_s24le"]
+        )
         try:
             subprocess.run(
                 [
@@ -383,29 +390,26 @@ def stream_remix_audio(
                     "-i",
                     str(flac_path),
                     "-vn",
-                    "-c:a",
-                    "libmp3lame",
-                    "-q:a",
-                    "2",
-                    str(mp3_path),
+                    *codec_args,
+                    str(out_path),
                 ],
                 check=True,
                 encoding="utf-8",
                 errors="replace",
             )
         except Exception as exc:
-            mp3_path.unlink(missing_ok=True)
+            out_path.unlink(missing_ok=True)
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Failed to encode MP3: {exc}",
+                detail=f"Failed to encode {format.upper()}: {exc}",
             ) from exc
 
         return build_audio_range_response(
-            file_path=mp3_path,
-            download_filename=f"{base_title}_remix.mp3",
+            file_path=out_path,
+            download_filename=f"{base_title}_remix{ext}",
             range_header=range_header,
             download=download,
-            cleanup_path=mp3_path,
+            cleanup_path=out_path,
         )
 
     return build_audio_range_response(

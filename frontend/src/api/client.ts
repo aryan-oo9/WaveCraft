@@ -196,10 +196,11 @@ export function trackAudioUrl(trackId: string): string {
 
 export function remixAudioUrl(
   remixId: string,
-  opts?: { format?: "flac" | "mp3"; download?: boolean },
+  opts?: { format?: "flac" | "wav" | "mp3"; bitrate?: "192k" | "320k"; download?: boolean },
 ): string {
   const params = new URLSearchParams();
   if (opts?.format) params.set("format", opts.format);
+  if (opts?.bitrate) params.set("bitrate", opts.bitrate);
   if (opts?.download) params.set("download", "1");
   const qs = params.toString();
   return `/api/remixes/${encodeURIComponent(remixId)}/audio${qs ? `?${qs}` : ""}`;

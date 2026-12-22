@@ -253,17 +253,6 @@ export function RemixStudioPanel({
     }));
   }
 
-  function toggleAmbienceLayer(name: string) {
-    setKnobPlan((prev) => {
-      const exists = prev.ambience.some((a) => a.name === name);
-      if (exists) {
-        return { ...prev, ambience: prev.ambience.filter((a) => a.name !== name) };
-      }
-      if (prev.ambience.length >= 2) return prev;
-      return { ...prev, ambience: [...prev.ambience, { name, relative_db: -18.0 }] };
-    });
-  }
-
   return (
     <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1438,49 +1427,65 @@ export function RemixStudioPanel({
           {/* Ambience */}
           {ambienceItems.length > 0 && (
             <div className="rounded border border-zinc-800 bg-zinc-950/60 p-3 space-y-2">
-              <span className="block font-semibold text-zinc-300">Ambience (max 2)</span>
-              <div className="flex flex-wrap gap-2">
-                {ambienceItems.map((item) => {
-                  const active = knobPlan.ambience.some((a) => a.name === item.name);
-                  return (
-                    <button
-                      key={item.name}
-                      type="button"
-                      onClick={() => toggleAmbienceLayer(item.name)}
-                      className={`rounded border px-2 py-1 ${
-                        active
-                          ? "border-zinc-200 bg-zinc-100 text-zinc-950"
-                          : "border-zinc-700 bg-zinc-900 text-zinc-300"
-                      }`}
-                    >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1 font-semibold text-zinc-300">
+                  Ambience
+                  <InfoTip
+                    text="Layer a seamless -23 LUFS background atmosphere loop (rain, vinyl, night, cafe) behind the remix."
+                    label="Ambience info"
+                  />
+                </span>
+                <select
+                  value={knobPlan.ambience[0]?.name ?? ""}
+                  onChange={(e) => {
+                    const name = e.target.value;
+                    setKnobPlan((p) => ({
+                      ...p,
+                      ambience: name
+                        ? [
+                            {
+                              name,
+                              relative_db: p.ambience[0]?.relative_db ?? -13.0,
+                            },
+                          ]
+                        : [],
+                    }));
+                  }}
+                  className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs text-zinc-200"
+                >
+                  <option value="">None</option>
+                  {ambienceItems.map((item) => (
+                    <option key={item.name} value={item.name}>
                       {item.name}
-                    </button>
-                  );
-                })}
+                    </option>
+                  ))}
+                </select>
               </div>
-              {knobPlan.ambience.map((layer) => (
-                <label key={layer.name} className="flex items-center gap-2">
-                  <span className="w-28 truncate text-zinc-400">{layer.name}</span>
+              {knobPlan.ambience[0] && (
+                <label className="flex items-center gap-2">
+                  <span className="w-20 text-zinc-400">Level (dB)</span>
                   <input
                     type="range"
-                    min={-36}
+                    min={-26}
                     max={-6}
                     step={0.5}
-                    value={layer.relative_db}
+                    value={knobPlan.ambience[0].relative_db}
                     onChange={(e) => {
                       const val = Number(e.target.value);
                       setKnobPlan((p) => ({
                         ...p,
-                        ambience: p.ambience.map((a) =>
-                          a.name === layer.name ? { ...a, relative_db: val } : a,
+                        ambience: p.ambience.map((a, idx) =>
+                          idx === 0 ? { ...a, relative_db: val } : a,
                         ),
                       }));
                     }}
                     className="flex-1 accent-zinc-200"
                   />
-                  <span className="w-14 text-right font-mono">{layer.relative_db} dB</span>
+                  <span className="w-16 text-right font-mono">
+                    {knobPlan.ambience[0].relative_db.toFixed(1)} dB
+                  </span>
                 </label>
-              ))}
+              )}
             </div>
           )}
 

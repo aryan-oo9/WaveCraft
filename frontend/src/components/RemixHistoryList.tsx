@@ -1,4 +1,5 @@
-import { Download, Play, Trash2 } from "lucide-react";
+import { ChevronDown, Download, Play, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { remixAudioUrl } from "../api/client";
 import type { RemixItem, RemixPlan } from "../types/wavecraft";
 
@@ -68,6 +69,27 @@ export function RemixHistoryList({
   onSelectRemix,
   onDeleteRemix,
 }: RemixHistoryListProps) {
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const menuContainerRef = useRef<HTMLUListElement | null>(null);
+
+  useEffect(() => {
+    if (!openMenuId) return;
+    function handlePointerDown(e: MouseEvent) {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
+        setOpenMenuId(null);
+      }
+    }
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpenMenuId(null);
+    }
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [openMenuId]);
+
   return (
     <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4 space-y-3">
       <div className="flex items-center justify-between">
@@ -80,7 +102,7 @@ export function RemixHistoryList({
           Pick an adaptive preset above to generate a remix.
         </p>
       ) : (
-        <ul className="space-y-2">
+        <ul ref={menuContainerRef} className="space-y-2">
           {remixes.map((remix) => {
             const isActive = remix.id === activeRemixId;
             const ready = remix.render.status === "completed";
@@ -136,13 +158,58 @@ export function RemixHistoryList({
                           <Play className="h-3 w-3" />
                           {isActive ? "Loaded A/B" : "Load A/B"}
                         </button>
-                        <a
-                          href={remixAudioUrl(remix.id, { format: "mp3", download: true })}
-                          className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] font-medium text-zinc-200 hover:bg-zinc-800"
-                        >
-                          <Download className="h-3 w-3" />
-                          MP3
-                        </a>
+                        <div className="relative">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOpenMenuId((prev) => (prev === remix.id ? null : remix.id))
+                            }
+                            className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] font-medium text-zinc-200 hover:bg-zinc-800"
+                          >
+                            <Download className="h-3 w-3" />
+                            Download
+                            <ChevronDown className="h-3 w-3 text-zinc-400" />
+                          </button>
+                          {openMenuId === remix.id && (
+                            <div className="absolute right-0 mt-1 z-40 w-40 rounded border border-zinc-700 bg-zinc-950 py-1 shadow-xl">
+                              {[
+                                {
+                                  label: "FLAC (Lossless)",
+                                  href: remixAudioUrl(remix.id, { format: "flac", download: true }),
+                                },
+                                {
+                                  label: "WAV (24-bit)",
+                                  href: remixAudioUrl(remix.id, { format: "wav", download: true }),
+                                },
+                                {
+                                  label: "MP3 (320 kbps)",
+                                  href: remixAudioUrl(remix.id, {
+                                    format: "mp3",
+                                    bitrate: "320k",
+                                    download: true,
+                                  }),
+                                },
+                                {
+                                  label: "MP3 (192 kbps)",
+                                  href: remixAudioUrl(remix.id, {
+                                    format: "mp3",
+                                    bitrate: "192k",
+                                    download: true,
+                                  }),
+                                },
+                              ].map((opt) => (
+                                <a
+                                  key={opt.label}
+                                  href={opt.href}
+                                  onClick={() => setOpenMenuId(null)}
+                                  className="block px-3 py-1.5 text-[11px] text-zinc-200 hover:bg-zinc-800"
+                                >
+                                  {opt.label}
+                                </a>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       </>
                     )}
                     <button
