@@ -193,3 +193,21 @@ def test_cli_render_and_no_torch(tmp_path: Path) -> None:
     assert out.is_file()
     assert "torch" not in sys.modules
     assert "demucs" not in sys.modules
+
+
+def test_render_emits_monotonic_progress_callbacks(tmp_path: Path) -> None:
+    src = _write_sine_wav(tmp_path / "prog.wav", freq_hz=440.0, duration_sec=1.0)
+    out = tmp_path / "prog.flac"
+    events: list[tuple[str, int]] = []
+    render_audio(
+        src,
+        RemixPlan(),
+        output_path=out,
+        on_progress=lambda stage, pct: events.append((stage, pct)),
+    )
+    pcts = [pct for _, pct in events]
+    assert pcts[0] == 10
+    assert pcts[-1] == 96
+    assert pcts == sorted(pcts)
+    assert len(set(pcts)) == len(pcts)
+    assert all(10 <= p <= 96 for p in pcts)

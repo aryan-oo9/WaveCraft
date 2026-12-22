@@ -67,7 +67,7 @@ export interface JobEvent {
   status: "pending" | "running" | "completed" | "failed" | "cancelled" | string;
   stage: string;
   progress_pct: number;
-  stage_timings: Record<string, number> | null;
+  stage_timings: Record<string, number | string> | null;
   error_message: string | null;
 }
 

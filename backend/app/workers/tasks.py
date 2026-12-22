@@ -40,6 +40,10 @@ def serialize_job_event(job: Job) -> dict:
     }
 
 
+class _RenderCancelled(Exception):
+    """Internal signal when a render job is cancelled mid-flight."""
+
+
 def publish_job_event(redis_client: redis.Redis, job: Job) -> None:
     payload = json.dumps(serialize_job_event(job))
     redis_client.publish(job_events_channel(job.id), payload)
@@ -286,12 +290,32 @@ def render_remix_job(job_id_str: str, preview: bool = False) -> None:
 
         job.status = "running"
         job.stage = JobStage.DSP
-        job.progress_pct = 20
+        job.progress_pct = 5
         job.started_at = datetime.now(UTC)
         render.status = "processing"
         render.error_message = None
         db.commit()
         publish_job_event(redis_client, job)
+
+        last_pct = 5
+
+        def _on_progress(sub_stage: str, pct: int) -> None:
+            nonlocal last_pct
+            if pct <= last_pct:
+                return
+            last_pct = pct
+            db.refresh(job)
+            if job.cancel_requested:
+                raise _RenderCancelled()
+            job.progress_pct = pct
+            if sub_stage == "saving":
+                job.stage = JobStage.ENCODING
+            timings_snap = dict(job.stage_timings or {})
+            timings_snap["current_step"] = sub_stage
+            job.stage_timings = timings_snap
+            flag_modified(job, "stage_timings")
+            db.commit()
+            publish_job_event(redis_client, job)
 
         try:
             plan = RemixPlan.model_validate(render.remix_plan)
@@ -341,6 +365,7 @@ def render_remix_job(job_id_str: str, preview: bool = False) -> None:
                 ambience_dir=ambience_dir,
                 bpm=track_bpm,
                 stretch_cache_dir=stretch_cache_dir,
+                on_progress=_on_progress,
             )
 
             db.refresh(job)
@@ -355,6 +380,7 @@ def render_remix_job(job_id_str: str, preview: bool = False) -> None:
             render.error_message = None
 
             timings = dict(job.stage_timings or {})
+            timings.pop("current_step", None)
             timings.update(result.stage_timings)
             timings["integrated_lufs"] = result.integrated_lufs
             timings["true_peak_dbtp"] = result.true_peak_dbtp
@@ -371,6 +397,11 @@ def render_remix_job(job_id_str: str, preview: bool = False) -> None:
                 result.integrated_lufs,
                 result.true_peak_dbtp,
             )
+        except _RenderCancelled:
+            render.status = "failed"
+            render.error_message = "Cancelled during render"
+            _mark_cancelled(db, redis_client, job, track)
+            return
         except Exception as exc:
             logger.exception("Render failed for job %s", job_id_str)
             render.status = "failed"

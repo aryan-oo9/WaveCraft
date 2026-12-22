@@ -4,6 +4,7 @@ import hashlib
 import logging
 import math
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -536,6 +537,11 @@ def _apply_time_pitch(
     return audio, sr, 0.0, False
 
 
+def _emit(on_progress: Callable[[str, int], None] | None, stage: str, pct: int) -> None:
+    if on_progress is not None:
+        on_progress(stage, pct)
+
+
 def _process_bus_through_fx(
     audio: np.ndarray,
     sr: int,
@@ -543,20 +549,25 @@ def _process_bus_through_fx(
     ir_dir: Path,
     stretch_cache_dir: Path | None,
     cache_identity: str,
+    on_progress: Callable[[str, int], None] | None = None,
 ) -> tuple[np.ndarray, int, float, float, float, bool]:
+    _emit(on_progress, "tempo_pitch", 25)
     t0 = time.perf_counter()
     audio, sr, _, cache_hit = _apply_time_pitch(
         audio, sr, plan, stretch_cache_dir=stretch_cache_dir, cache_identity=cache_identity
     )
     tp_sec = time.perf_counter() - t0
 
+    _emit(on_progress, "tone_stereo", 45)
     t0 = time.perf_counter()
     audio = _apply_tone_lofi(audio, sr, plan)
     tone_sec = time.perf_counter() - t0
 
+    _emit(on_progress, "modulation_delay", 60)
     t0 = time.perf_counter()
     audio = _apply_modulation(audio, sr, plan)
     audio = _apply_delay(audio, sr, plan)
+    _emit(on_progress, "reverb_spatial", 72)
     audio = _apply_reverb(audio, sr, plan, ir_dir)
     rev_sec = time.perf_counter() - t0
     return audio, sr, tp_sec, tone_sec, rev_sec, cache_hit
@@ -572,6 +583,7 @@ def render_audio(
     ambience_dir: Path | None = None,
     bpm: float | None = None,
     stretch_cache_dir: Path | None = None,
+    on_progress: Callable[[str, int], None] | None = None,
 ) -> RenderResult:
     """Pure DSP render core (zero FastAPI/DB dependencies)."""
     timings: dict[str, float] = {}
@@ -590,6 +602,7 @@ def render_audio(
     )
 
     # 1. Source Selection / Stem Bypass (load separated buses when needed or for 4D/8D)
+    _emit(on_progress, "loading", 10)
     t0 = time.perf_counter()
     spatial_mode = plan.spatial_8d.effective_mode
     needs_stem_gains = not plan.stems.is_unity()
@@ -613,6 +626,7 @@ def render_audio(
                 ir_dir,
                 stretch_cache_dir,
                 f"{source_path.name}|pan|{stems_tag}|{win_tag}",
+                on_progress=on_progress,
             )
             center_bus, sr, tp2, tone2, rev2, hit2 = _process_bus_through_fx(
                 center_bus,
@@ -643,6 +657,7 @@ def render_audio(
                 ir_dir,
                 stretch_cache_dir,
                 f"{source_path.name}|mix|{stems_tag}|{win_tag}",
+                on_progress=on_progress,
             )
             timings["time_pitch"] = round(tp_sec, 4)
             timings["tone_lofi"] = round(tone_sec, 4)
@@ -660,6 +675,7 @@ def render_audio(
             ir_dir,
             stretch_cache_dir,
             f"{source_path.name}|full|{stems_tag}|{win_tag}",
+            on_progress=on_progress,
         )
         timings["time_pitch"] = round(tp_sec, 4)
         timings["tone_lofi"] = round(tone_sec, 4)
@@ -678,16 +694,19 @@ def render_audio(
 
     # 5. Ambience Layering (after tempo, reverb, and 8D)
     if plan.ambience:
+        _emit(on_progress, "ambience", 82)
         tamb = time.perf_counter()
         audio = _apply_ambience(audio, sr, plan, amb_dir)
         timings["ambience"] = round(time.perf_counter() - tamb, 4)
 
     # 6. Loudness Normalization + 4x True-Peak Ceiling (no Limiter)
+    _emit(on_progress, "mastering", 90)
     t0 = time.perf_counter()
     audio, final_lufs, final_true_peak = _master_audio(audio, sr, plan)
     timings["mastering"] = round(time.perf_counter() - t0, 4)
 
     if output_path is not None:
+        _emit(on_progress, "saving", 96)
         t0 = time.perf_counter()
         write_flac_24bit(output_path, audio, sr)
         timings["encode"] = round(time.perf_counter() - t0, 4)
