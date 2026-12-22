@@ -70,11 +70,14 @@ class TrackResult:
 
 
 def load_audio_stereo_float32(path: Path) -> tuple[np.ndarray, int]:
-    """Load any audio file into shape (samples, 2) float32 using soundfile or ffmpeg."""
+    """Load audio into shape (samples, 2) float32; fall back to ffmpeg 44.1 kHz stereo WAV."""
     try:
         with path.open("rb") as f:
             data, sr = sf.read(f, dtype="float32", always_2d=True)
+        if data.size == 0:
+            raise ValueError("Empty audio buffer from soundfile")
     except Exception:
+        print(f"  [load] soundfile could not read {path.suffix or 'file'} natively; decoding with ffmpeg (44.1 kHz stereo WAV)...")
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
             tmp_wav = Path(tmp.name)
         try:
@@ -88,11 +91,13 @@ def load_audio_stereo_float32(path: Path) -> tuple[np.ndarray, int]:
                 "-vn",
                 "-acodec",
                 "pcm_f32le",
+                "-ar",
+                "44100",
                 "-ac",
                 "2",
                 str(tmp_wav),
             ]
-            subprocess.run(cmd, check=True)
+            subprocess.run(cmd, check=True, encoding="utf-8", errors="replace")
             with tmp_wav.open("rb") as f:
                 data, sr = sf.read(f, dtype="float32", always_2d=True)
         finally:
