@@ -1,0 +1,107 @@
+from __future__ import annotations
+
+import enum
+import uuid
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.session import Base
+
+
+class JobStage(enum.StrEnum):
+    QUEUED = "queued"
+    ANALYZING = "analyzing"
+    SEPARATING = "separating"
+    DSP = "dsp"
+    ENCODING = "encoding"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+
+class Track(Base):
+    __tablename__ = "tracks"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    artist: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    source_type: Mapped[str] = mapped_column(String(32), nullable=False, default="upload")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="analyzing")
+    file_key: Mapped[str] = mapped_column(String(512), nullable=False)
+    file_size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    sample_rate: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    channels: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    content_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    analysis_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    song_dna: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    waveform_peaks: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    stems_cached: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    jobs: Mapped[list[Job]] = relationship(back_populates="track", cascade="all, delete-orphan")
+
+
+class Job(Base):
+    __tablename__ = "jobs"
+    __table_args__ = (
+        Index(
+            "ix_jobs_active_separate_stems_per_track",
+            "track_id",
+            unique=True,
+            postgresql_where=text(
+                "job_type = 'separate_stems' AND status IN ('pending', 'running')"
+            ),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    job_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    track_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tracks.id", ondelete="CASCADE"), nullable=False
+    )
+    render_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
+    stage: Mapped[JobStage] = mapped_column(
+        Enum(
+            JobStage,
+            name="job_stage",
+            values_callable=lambda enum_cls: [e.value for e in enum_cls],
+        ),
+        nullable=False,
+        default=JobStage.QUEUED,
+    )
+    progress_pct: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    stage_timings: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    cancel_requested: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+    track: Mapped[Track] = relationship(back_populates="jobs")

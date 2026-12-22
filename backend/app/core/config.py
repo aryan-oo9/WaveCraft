@@ -1,0 +1,46 @@
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=str(REPO_ROOT / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app_name: str = "WaveCraft API"
+    app_version: str = "0.1.0"
+    log_level: str = "INFO"
+
+    database_url: str = "postgresql+psycopg://wavecraft:wavecraft@localhost:5432/wavecraft"
+    redis_url: str = "redis://localhost:6379/0"
+
+    storage_root: str = "storage"
+    assets_root: str = "assets"
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    @property
+    def storage_path(self) -> Path:
+        p = Path(self.storage_root)
+        return p if p.is_absolute() else (REPO_ROOT / p).resolve()
+
+    @property
+    def assets_path(self) -> Path:
+        p = Path(self.assets_root)
+        return p if p.is_absolute() else (REPO_ROOT / p).resolve()
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

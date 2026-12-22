@@ -1,0 +1,34 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: wavecraft-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-wavecraft}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wavecraft}
+      POSTGRES_DB: ${POSTGRES_DB:-wavecraft}
+    ports:
+      - "5432:5432"
+    volumes:
+      - wavecraft_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-wavecraft} -d ${POSTGRES_DB:-wavecraft}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: wavecraft-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - wavecraft_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  wavecraft_pgdata:
+  wavecraft_redisdata:
