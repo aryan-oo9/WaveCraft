@@ -47,17 +47,17 @@ export interface Track {
   created_at: string;
 }
 
-export interface SeparateStemsResponse {
-  track_id: string;
-  job_id: string | null;
-  already_cached: boolean;
-}
-
 export interface TrackUploadResponse {
   track_id: string;
   job_id: string | null;
   duplicate: boolean;
   track: Track;
+}
+
+export interface SeparateStemsResponse {
+  track_id: string;
+  job_id: string | null;
+  already_cached: boolean;
 }
 
 export interface JobEvent {
@@ -69,4 +69,93 @@ export interface JobEvent {
   progress_pct: number;
   stage_timings: Record<string, number> | null;
   error_message: string | null;
+}
+
+export interface AmbienceItem {
+  name: string;
+  filename: string;
+  size_bytes: number;
+}
+
+export interface IntentPayload {
+  style: string;
+  intensity: number;
+  vocals: string;
+  bass: string;
+  reverb_feel: string;
+  ambience: Array<{ name: string; level: "subtle" | "medium" | "present" }>;
+  spatial_8d: boolean;
+  explicit_tempo_ratio: number | null;
+}
+
+export interface Preset {
+  id: string;
+  name: string;
+  description: string;
+  kind: "adaptive" | "fixed" | string;
+  is_system: boolean;
+  intent: IntentPayload | null;
+  remix_plan: RemixPlan | null;
+  created_at: string;
+}
+
+export interface RemixPlan {
+  schema_version: number;
+  stems: { vocals: number; drums: number; bass: number; other: number };
+  time_pitch: { mode: "varispeed" | "stretch"; tempo_ratio: number; pitch_semitones?: number | null };
+  reverb: {
+    enabled: boolean;
+    profile: string;
+    room_size: number | null;
+    damping: number | null;
+    wet_level: number | null;
+    highpass_hz: number | null;
+  };
+  tone_lofi: {
+    lowpass_hz: number | null;
+    highpass_hz: number | null;
+    bass_boost_db: number;
+    bitcrush_bits: number | null;
+  };
+  spatial_8d: { enabled: boolean; bars_per_cycle: number; depth: number };
+  ambience: Array<{ name: string; relative_db: number }>;
+  ambience_seed: number;
+  mastering: { target_lufs: number; true_peak_limit_db: number };
+}
+
+export interface PlanResponse {
+  remix_plan: RemixPlan;
+  intent: IntentPayload;
+  rule_traces: string[];
+}
+
+export interface RemixCreateResponse {
+  remix_id: string;
+  render_id: string;
+  job_id: string | null;
+  cache_hit: boolean;
+  status: string;
+  render_hash: string;
+}
+
+export interface RenderSummary {
+  id: string;
+  render_hash: string;
+  engine_version: string;
+  status: "queued" | "processing" | "completed" | "failed" | string;
+  output_file_key: string | null;
+  error_message: string | null;
+  remix_plan: RemixPlan;
+}
+
+export interface RemixItem {
+  id: string;
+  track_id: string;
+  render_id: string;
+  mode: string;
+  prompt_text: string | null;
+  intent: IntentPayload | null;
+  rule_traces: string[];
+  created_at: string;
+  render: RenderSummary;
 }

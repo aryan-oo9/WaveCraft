@@ -1,11 +1,32 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, deleteTrack, listTracks, separateTrack } from "./api/client";
+import {
+  ApiError,
+  createPlan,
+  createRemix,
+  deleteRemix,
+  deleteTrack,
+  listAmbience,
+  listPresets,
+  listTrackRemixes,
+  listTracks,
+  separateTrack,
+} from "./api/client";
+import { AdaptivePresetsPanel } from "./components/AdaptivePresetsPanel";
 import { JobStatusBar } from "./components/JobStatusBar";
+import { RemixHistoryList } from "./components/RemixHistoryList";
 import { SongDnaPanel } from "./components/SongDnaPanel";
 import { TrackList } from "./components/TrackList";
 import { UploadForm } from "./components/UploadForm";
 import { WaveformPlayer } from "./components/WaveformPlayer";
-import type { JobEvent, Track, TrackUploadResponse } from "./types/wavecraft";
+import type {
+  AmbienceItem,
+  JobEvent,
+  PlanResponse,
+  Preset,
+  RemixItem,
+  Track,
+  TrackUploadResponse,
+} from "./types/wavecraft";
 
 export function App() {
   const [tracks, setTracks] = useState<Track[]>([]);
@@ -15,6 +36,17 @@ export function App() {
   const [separating, setSeparating] = useState(false);
   const [clearNoticeSignal, setClearNoticeSignal] = useState(0);
   const [error, setError] = useState<string | null>(null);
+
+  const [presets, setPresets] = useState<Preset[]>([]);
+  const [ambienceItems, setAmbienceItems] = useState<AmbienceItem[]>([]);
+  const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
+  const [currentPlan, setCurrentPlan] = useState<PlanResponse | null>(null);
+  const [planning, setPlanning] = useState(false);
+  const [rendering, setRendering] = useState(false);
+
+  const [remixes, setRemixes] = useState<RemixItem[]>([]);
+  const [activeRemixId, setActiveRemixId] = useState<string | null>(null);
+  const [deletingRemixId, setDeletingRemixId] = useState<string | null>(null);
 
   const refreshTracks = useCallback(async (selectTrackId?: string) => {
     try {
@@ -32,11 +64,41 @@ export function App() {
     }
   }, []);
 
+  const refreshRemixes = useCallback(async (trackId: string, selectRemixId?: string) => {
+    try {
+      const items = await listTrackRemixes(trackId);
+      setRemixes(items);
+      if (selectRemixId) {
+        setActiveRemixId(selectRemixId);
+      } else {
+        setActiveRemixId((prev) =>
+          prev && items.some((r) => r.id === prev) ? prev : (items[0]?.id ?? null),
+        );
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Failed to load remixes.");
+    }
+  }, []);
+
   useEffect(() => {
     void refreshTracks();
+    void listPresets().then(setPresets).catch(() => undefined);
+    void listAmbience().then(setAmbienceItems).catch(() => undefined);
   }, [refreshTracks]);
 
+  useEffect(() => {
+    setSelectedPresetId(null);
+    setCurrentPlan(null);
+    if (selectedId) {
+      void refreshRemixes(selectedId);
+    } else {
+      setRemixes([]);
+      setActiveRemixId(null);
+    }
+  }, [selectedId, refreshRemixes]);
+
   const selectedTrack = tracks.find((t) => t.id === selectedId) ?? null;
+  const activeRemix = remixes.find((r) => r.id === activeRemixId) ?? null;
 
   function handleUploaded(res: TrackUploadResponse) {
     setError(null);
@@ -49,6 +111,9 @@ export function App() {
   const handleJobFinished = useCallback(
     (event: JobEvent) => {
       void refreshTracks(event.track_id);
+      if (event.job_type === "render") {
+        void refreshRemixes(event.track_id);
+      }
       if (event.status === "completed") {
         setActiveJobId(null);
         if (event.job_type === "analyze") {
@@ -56,7 +121,7 @@ export function App() {
         }
       }
     },
-    [refreshTracks],
+    [refreshTracks, refreshRemixes],
   );
 
   async function handleSeparate(track: Track) {
@@ -89,13 +154,84 @@ export function App() {
     }
   }
 
+  async function handleSelectPreset(
+    preset: Preset,
+    opts: {
+      spatial8d: boolean;
+      ambienceName: string;
+      ambienceLevel: "subtle" | "medium" | "present";
+    },
+  ) {
+    if (!selectedTrack) return;
+    setSelectedPresetId(preset.id);
+    setPlanning(true);
+    setError(null);
+    try {
+      let planRes: PlanResponse;
+      if (preset.intent && (opts.spatial8d || opts.ambienceName)) {
+        planRes = await createPlan(selectedTrack.id, {
+          intent: {
+            ...preset.intent,
+            spatial_8d: opts.spatial8d || preset.intent.spatial_8d,
+            ambience: opts.ambienceName
+              ? [{ name: opts.ambienceName, level: opts.ambienceLevel }]
+              : preset.intent.ambience,
+          },
+        });
+      } else {
+        planRes = await createPlan(selectedTrack.id, { preset_id: preset.id });
+      }
+      setCurrentPlan(planRes);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Failed to compute adaptive plan.");
+    } finally {
+      setPlanning(false);
+    }
+  }
+
+  async function handleRenderPlan() {
+    if (!selectedTrack || !currentPlan) return;
+    setRendering(true);
+    setError(null);
+    try {
+      const res = await createRemix(selectedTrack.id, {
+        remix_plan: currentPlan.remix_plan,
+        mode: "preset",
+        intent: currentPlan.intent,
+        rule_traces: currentPlan.rule_traces,
+      });
+      await refreshRemixes(selectedTrack.id, res.remix_id);
+      if (res.job_id) {
+        setActiveJobId(res.job_id);
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Failed to start remix render.");
+    } finally {
+      setRendering(false);
+    }
+  }
+
+  async function handleDeleteRemix(remix: RemixItem) {
+    if (!selectedTrack) return;
+    setDeletingRemixId(remix.id);
+    setError(null);
+    try {
+      await deleteRemix(remix.id);
+      await refreshRemixes(selectedTrack.id);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Failed to delete remix.");
+    } finally {
+      setDeletingRemixId(null);
+    }
+  }
+
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
       <header className="border-b border-zinc-800 px-6 py-3">
         <div className="mx-auto flex max-w-6xl items-center justify-between">
           <div className="flex items-baseline gap-2.5">
             <h1 className="text-base font-semibold tracking-tight">WaveCraft</h1>
-            <span className="font-mono text-xs text-zinc-500">v0.1c wireframe</span>
+            <span className="font-mono text-xs text-zinc-500">v0.2d wireframe</span>
           </div>
           <span className="text-xs text-zinc-500">Local-First Audio Engine</span>
         </div>
@@ -124,7 +260,25 @@ export function App() {
         <section className="space-y-4 lg:col-span-7">
           {selectedTrack ? (
             <>
-              <WaveformPlayer track={selectedTrack} />
+              <WaveformPlayer track={selectedTrack} activeRemix={activeRemix} />
+              <AdaptivePresetsPanel
+                trackReady={selectedTrack.status === "ready"}
+                presets={presets}
+                ambienceItems={ambienceItems}
+                selectedPresetId={selectedPresetId}
+                currentPlan={currentPlan}
+                planning={planning}
+                rendering={rendering}
+                onSelectPreset={(p, opts) => void handleSelectPreset(p, opts)}
+                onRenderPlan={() => void handleRenderPlan()}
+              />
+              <RemixHistoryList
+                remixes={remixes}
+                activeRemixId={activeRemixId}
+                deletingId={deletingRemixId}
+                onSelectRemix={(r) => setActiveRemixId(r.id)}
+                onDeleteRemix={(r) => void handleDeleteRemix(r)}
+              />
               <SongDnaPanel
                 dna={selectedTrack.song_dna}
                 status={selectedTrack.status}

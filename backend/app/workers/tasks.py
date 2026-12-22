@@ -298,7 +298,7 @@ def render_remix_job(job_id_str: str) -> None:
             source_path = storage.resolve_key(track.file_key)
 
             stems_dir = None
-            if not plan.stems.is_unity():
+            if not plan.stems.is_unity() or (plan.spatial_8d.enabled and track.stems_cached):
                 stem_rows = list(
                     db.scalars(
                         select(TrackStem).where(
@@ -307,15 +307,22 @@ def render_remix_job(job_id_str: str) -> None:
                         )
                     ).all()
                 )
-                if len(stem_rows) < 4:
+                if not plan.stems.is_unity() and len(stem_rows) < 4:
                     raise RuntimeError(
                         "Stems are required for this remix; run Separate Stems first."
                     )
-                stems_dir = storage.resolve_key(stem_rows[0].file_key).parent
+                if len(stem_rows) >= 4:
+                    stems_dir = storage.resolve_key(stem_rows[0].file_key).parent
 
             output_key = storage.remix_key(track.id, render.render_hash)
             output_path = storage.resolve_key(output_key)
             ir_dir = settings.assets_path / "impulse_responses"
+            ambience_dir = settings.assets_path / "ambience"
+            track_bpm = (
+                float(track.song_dna["bpm"])
+                if track.song_dna and track.song_dna.get("bpm")
+                else None
+            )
 
             result = render_audio(
                 source_path=source_path,
@@ -323,6 +330,8 @@ def render_remix_job(job_id_str: str) -> None:
                 stems_dir=stems_dir,
                 output_path=output_path,
                 impulse_responses_dir=ir_dir,
+                ambience_dir=ambience_dir,
+                bpm=track_bpm,
             )
 
             db.refresh(job)

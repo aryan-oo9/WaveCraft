@@ -1,4 +1,11 @@
 import type {
+  AmbienceItem,
+  IntentPayload,
+  PlanResponse,
+  Preset,
+  RemixCreateResponse,
+  RemixItem,
+  RemixPlan,
   SeparateStemsResponse,
   Track,
   TrackUploadResponse,
@@ -73,6 +80,75 @@ export async function separateTrack(trackId: string): Promise<SeparateStemsRespo
   return (await res.json()) as SeparateStemsResponse;
 }
 
+export async function listPresets(): Promise<Preset[]> {
+  const res = await fetch("/api/presets");
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()) as Preset[];
+}
+
+export async function listAmbience(): Promise<AmbienceItem[]> {
+  const res = await fetch("/api/ambience");
+  if (!res.ok) throw await parseError(res);
+  const data = (await res.json()) as { items: AmbienceItem[] };
+  return data.items;
+}
+
+export async function createPlan(
+  trackId: string,
+  payload: { preset_id: string } | { intent: IntentPayload },
+): Promise<PlanResponse> {
+  const res = await fetch(`/api/tracks/${encodeURIComponent(trackId)}/plans`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()) as PlanResponse;
+}
+
+export async function createRemix(
+  trackId: string,
+  payload: {
+    remix_plan: RemixPlan;
+    mode: "preset" | "knobs" | "prompt";
+    prompt_text?: string | null;
+    intent?: IntentPayload | null;
+    rule_traces?: string[];
+  },
+): Promise<RemixCreateResponse> {
+  const res = await fetch(`/api/tracks/${encodeURIComponent(trackId)}/remixes`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()) as RemixCreateResponse;
+}
+
+export async function listTrackRemixes(trackId: string): Promise<RemixItem[]> {
+  const res = await fetch(`/api/tracks/${encodeURIComponent(trackId)}/remixes`);
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()) as RemixItem[];
+}
+
+export async function deleteRemix(remixId: string): Promise<void> {
+  const res = await fetch(`/api/remixes/${encodeURIComponent(remixId)}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) throw await parseError(res);
+}
+
 export function trackAudioUrl(trackId: string): string {
   return `/api/tracks/${encodeURIComponent(trackId)}/audio`;
+}
+
+export function remixAudioUrl(
+  remixId: string,
+  opts?: { format?: "flac" | "mp3"; download?: boolean },
+): string {
+  const params = new URLSearchParams();
+  if (opts?.format) params.set("format", opts.format);
+  if (opts?.download) params.set("download", "1");
+  const qs = params.toString();
+  return `/api/remixes/${encodeURIComponent(remixId)}/audio${qs ? `?${qs}` : ""}`;
 }
