@@ -327,14 +327,26 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100">
-      <header className="border-b border-zinc-800 px-6 py-3">
-        <div className="mx-auto flex max-w-6xl items-center justify-between">
-          <div className="flex items-baseline gap-2.5">
-            <h1 className="text-base font-semibold tracking-tight">WaveCraft</h1>
-            <span className="font-mono text-xs text-zinc-500">v0.3 wireframe</span>
+    <div className="min-h-screen bg-zinc-950 text-zinc-100 bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.07),_transparent_55%)]">
+      <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-zinc-950/85 backdrop-blur-md px-6 py-3">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-7 w-7 items-center justify-center rounded-md border border-emerald-500/30 bg-emerald-500/10 font-mono text-xs font-bold text-emerald-300">
+              W
+            </div>
+            <div className="flex items-baseline gap-2.5">
+              <h1 className="text-base font-semibold tracking-tight text-zinc-50">WaveCraft</h1>
+              <span className="rounded border border-zinc-800 bg-zinc-900/90 px-2 py-0.5 font-mono text-[11px] text-zinc-300">
+                v1.1 · Local-First AI Remix Studio
+              </span>
+            </div>
           </div>
-          <span className="text-xs text-zinc-500">Local-First Audio Engine</span>
+          <div className="flex items-center gap-2 text-xs text-zinc-400">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-800/60 bg-emerald-950/40 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              Studio Ready
+            </span>
+          </div>
         </div>
       </header>
 

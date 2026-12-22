@@ -25,7 +25,7 @@ if errorlevel 1 (
 popd
 
 echo [WaveCraft] Launching WaveCraft terminals...
-start "WaveCraft - API" /D "%~dp0backend" cmd /k "title WaveCraft - API && set PYTHONUTF8=1 && ..\.venv\Scripts\uvicorn.exe app.main:app --reload --port 8000"
+start "WaveCraft - API" /D "%~dp0backend" cmd /k "title WaveCraft - API && set PYTHONUTF8=1 && ..\.venv\Scripts\uvicorn.exe app.main:app --reload --reload-dir app --port 8000"
 start "WaveCraft - CPU Worker" /D "%~dp0backend" cmd /k "title WaveCraft - CPU Worker && set PYTHONUTF8=1 && ..\.venv\Scripts\python.exe -m app.workers.cpu_worker"
 start "WaveCraft - GPU Worker" /D "%~dp0backend" cmd /k "title WaveCraft - GPU Worker && set PYTHONUTF8=1 && ..\.venv\Scripts\python.exe -m app.workers.gpu_worker"
 start "WaveCraft - Frontend" /D "%~dp0frontend" cmd /k "title WaveCraft - Frontend && npm run dev"
