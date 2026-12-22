@@ -1,0 +1,195 @@
+from __future__ import annotations
+
+import json
+import math
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+ReverbProfile = Literal["none", "headphone_light", "room", "hall", "cathedral"]
+
+REVERB_PROFILE_DEFAULTS: dict[str, dict[str, float]] = {
+    "none": {"room_size": 0.0, "damping": 0.5, "wet_level": 0.0, "highpass_hz": 200.0},
+    "headphone_light": {
+        "room_size": 0.35,
+        "damping": 0.55,
+        "wet_level": 0.22,
+        "highpass_hz": 215.0,
+    },
+    "room": {"room_size": 0.52, "damping": 0.50, "wet_level": 0.28, "highpass_hz": 200.0},
+    "hall": {"room_size": 0.72, "damping": 0.42, "wet_level": 0.34, "highpass_hz": 180.0},
+    "cathedral": {"room_size": 0.88, "damping": 0.35, "wet_level": 0.42, "highpass_hz": 160.0},
+}
+
+
+class StemGainsPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    vocals: float = Field(default=1.0, ge=0.0, le=1.5)
+    drums: float = Field(default=1.0, ge=0.0, le=1.5)
+    bass: float = Field(default=1.0, ge=0.0, le=1.5)
+    other: float = Field(default=1.0, ge=0.0, le=1.5)
+
+    def is_unity(self) -> bool:
+        return (
+            math.isclose(self.vocals, 1.0, abs_tol=1e-6)
+            and math.isclose(self.drums, 1.0, abs_tol=1e-6)
+            and math.isclose(self.bass, 1.0, abs_tol=1e-6)
+            and math.isclose(self.other, 1.0, abs_tol=1e-6)
+        )
+
+
+class VarispeedTimePitchPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["varispeed"] = "varispeed"
+    tempo_ratio: float = Field(default=1.0, ge=0.65, le=1.35)
+
+    @property
+    def derived_pitch_semitones(self) -> float:
+        return 12.0 * math.log2(self.tempo_ratio)
+
+
+class StretchTimePitchPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["stretch"] = "stretch"
+    tempo_ratio: float = Field(default=1.0, ge=0.65, le=1.35)
+    pitch_semitones: float | None = Field(default=None, ge=-6.0, le=6.0)
+
+
+TimePitchPlan = Annotated[
+    VarispeedTimePitchPlan | StretchTimePitchPlan,
+    Field(discriminator="mode"),
+]
+
+
+class ReverbPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    profile: ReverbProfile = "none"
+    room_size: float | None = Field(default=None, ge=0.0, le=1.0)
+    damping: float | None = Field(default=None, ge=0.0, le=1.0)
+    wet_level: float | None = Field(default=None, ge=0.0, le=1.0)
+    highpass_hz: float | None = Field(default=None, ge=20.0, le=2000.0)
+
+    def resolve_params(self) -> tuple[float, float, float, float]:
+        defaults = REVERB_PROFILE_DEFAULTS[self.profile]
+        return (
+            self.room_size if self.room_size is not None else defaults["room_size"],
+            self.damping if self.damping is not None else defaults["damping"],
+            self.wet_level if self.wet_level is not None else defaults["wet_level"],
+            self.highpass_hz if self.highpass_hz is not None else defaults["highpass_hz"],
+        )
+
+
+class ToneLofiPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lowpass_hz: float | None = Field(default=None, ge=500.0, le=20000.0)
+    highpass_hz: float | None = Field(default=None, ge=20.0, le=1000.0)
+    bass_boost_db: float = Field(default=0.0, ge=-12.0, le=12.0)
+    bitcrush_bits: float | None = Field(default=None, ge=4.0, le=24.0)
+
+    @model_validator(mode="after")
+    def _validate_crossover(self) -> ToneLofiPlan:
+        if (
+            self.highpass_hz is not None
+            and self.lowpass_hz is not None
+            and self.highpass_hz >= self.lowpass_hz
+        ):
+            raise ValueError("highpass_hz must be strictly less than lowpass_hz")
+        return self
+
+    def is_noop(self) -> bool:
+        return (
+            self.lowpass_hz is None
+            and self.highpass_hz is None
+            and math.isclose(self.bass_boost_db, 0.0, abs_tol=1e-6)
+            and self.bitcrush_bits is None
+        )
+
+
+class Spatial8DPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    bars_per_cycle: float = Field(default=4.0, ge=0.5, le=16.0)
+    depth: float = Field(default=0.75, ge=0.0, le=1.0)
+
+
+class AmbienceLayerPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=64)
+    relative_db: float = Field(default=-18.0, ge=-48.0, le=0.0)
+
+
+class MasteringPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    target_lufs: float = Field(default=-14.0, ge=-30.0, le=-6.0)
+    true_peak_limit_db: float = Field(default=-1.5, ge=-6.0, le=-0.1)
+
+
+def _canonicalize_value(val: Any) -> Any:
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, float):
+        rounded = round(val, 3)
+        return 0.0 if rounded == 0.0 else rounded
+    if isinstance(val, dict):
+        return {k: _canonicalize_value(val[k]) for k in sorted(val.keys())}
+    if isinstance(val, list):
+        return [_canonicalize_value(item) for item in val]
+    return val
+
+
+class RemixPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: Literal[2] = 2
+    stems: StemGainsPlan = Field(default_factory=StemGainsPlan)
+    time_pitch: TimePitchPlan = Field(default_factory=VarispeedTimePitchPlan)
+    reverb: ReverbPlan = Field(default_factory=ReverbPlan)
+    tone_lofi: ToneLofiPlan = Field(default_factory=ToneLofiPlan)
+    spatial_8d: Spatial8DPlan = Field(default_factory=Spatial8DPlan)
+    ambience: list[AmbienceLayerPlan] = Field(default_factory=list, max_length=2)
+    ambience_seed: int = Field(default=1234, ge=0)
+    mastering: MasteringPlan = Field(default_factory=MasteringPlan)
+
+    def canonical_json(self) -> str:
+        """Deterministic JSON representation for content-addressable render caching."""
+        data = self.model_dump(mode="python")
+
+        if not self.reverb.enabled or self.reverb.profile == "none":
+            data.pop("reverb", None)
+        else:
+            room_size, damping, wet_level, highpass_hz = self.reverb.resolve_params()
+            data["reverb"] = {
+                "enabled": True,
+                "profile": self.reverb.profile,
+                "room_size": room_size,
+                "damping": damping,
+                "wet_level": wet_level,
+                "highpass_hz": highpass_hz,
+            }
+
+        if self.tone_lofi.is_noop():
+            data.pop("tone_lofi", None)
+
+        if not self.spatial_8d.enabled:
+            data.pop("spatial_8d", None)
+
+        if not self.ambience:
+            data.pop("ambience", None)
+            data.pop("ambience_seed", None)
+        else:
+            data["ambience"] = sorted(
+                data["ambience"],
+                key=lambda item: (item["name"], round(float(item["relative_db"]), 3)),
+            )
+
+        canonical = _canonicalize_value(data)
+        return json.dumps(canonical, sort_keys=True, separators=(",", ":"))
