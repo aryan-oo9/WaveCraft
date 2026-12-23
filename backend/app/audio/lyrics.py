@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,122 @@ from app.core.config import REPO_ROOT, Settings, get_settings
 
 LYRICS_VERSION = "faster-whisper-1.2.1"
 GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
+LRCLIB_SEARCH_URL = "https://lrclib.net/api/search"
+LRCLIB_USER_AGENT = "WaveCraft/1.3 (local-first remix studio)"
+
+_LRC_LINE_RE = re.compile(r"^\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]\s*(.*)$")
+_NOISE_BRACKETS_RE = re.compile(r"[\(\[][^)\]]*[\)\]]")
+_EXT_RE = re.compile(r"\.(?:mp3|wav|flac|m4a|opus|ogg)$", re.IGNORECASE)
+_FEAT_RE = re.compile(r"\b(?:ft\.?|feat\.?)\b.*$", re.IGNORECASE)
+
+
+def clean_track_title(title: str) -> str:
+    """Strip file extensions, bitrate/video tags, feat. clauses, and extra separators."""
+    cleaned = _EXT_RE.sub("", title.strip())
+    cleaned = _NOISE_BRACKETS_RE.sub(" ", cleaned)
+    cleaned = _FEAT_RE.sub("", cleaned)
+    cleaned = re.sub(r"[_|]+", " ", cleaned)
+    cleaned = re.sub(r"\s+-\s+", " ", cleaned)
+    return " ".join(cleaned.split()).strip()
+
+
+def parse_lrc_to_cues(
+    synced_lrc: str,
+    duration_sec: float | None = None,
+) -> list[dict[str, Any]]:
+    """Parse [mm:ss.xx] LRC lines into WaveCraft cue dicts."""
+    raw_lines: list[tuple[float, str]] = []
+    for line in synced_lrc.splitlines():
+        m = _LRC_LINE_RE.match(line.strip())
+        if not m:
+            continue
+        mins = int(m.group(1))
+        secs = int(m.group(2))
+        frac_str = m.group(3) or "0"
+        frac = int(frac_str) / (10 ** len(frac_str))
+        start = round(mins * 60.0 + secs + frac, 3)
+        text = m.group(4).strip()
+        if text:
+            raw_lines.append((start, text))
+
+    raw_lines.sort(key=lambda item: item[0])
+    cues: list[dict[str, Any]] = []
+    for idx, (start, text) in enumerate(raw_lines, start=1):
+        if idx < len(raw_lines):
+            end = max(start + 0.2, raw_lines[idx][0])
+        elif duration_sec is not None and duration_sec > start:
+            end = round(min(start + 5.0, float(duration_sec)), 3)
+        else:
+            end = round(start + 4.0, 3)
+        if duration_sec is not None:
+            end = min(end, float(duration_sec))
+        cues.append(
+            {
+                "id": idx,
+                "start": start,
+                "end": round(max(start + 0.1, end), 3),
+                "text": text,
+                "words": [],
+            }
+        )
+    return cues
+
+
+def fetch_lrclib_synced_lyrics(
+    title: str,
+    artist: str | None = None,
+    duration_sec: float | None = None,
+    timeout_sec: float = 8.0,
+    http_client: httpx.Client | None = None,
+) -> dict[str, Any] | None:
+    """Query LRCLIB for duration-matched synced lyrics; returns None on miss/error."""
+    cleaned_title = clean_track_title(title)
+    if not cleaned_title:
+        return None
+    query = f"{cleaned_title} {artist.strip()}" if artist and artist.strip() else cleaned_title
+    headers = {"User-Agent": LRCLIB_USER_AGENT}
+    params = {"q": query}
+
+    try:
+        if http_client is not None:
+            resp = http_client.get(
+                LRCLIB_SEARCH_URL, params=params, headers=headers, timeout=timeout_sec
+            )
+        else:
+            with httpx.Client(timeout=timeout_sec) as client:
+                resp = client.get(LRCLIB_SEARCH_URL, params=params, headers=headers)
+        resp.raise_for_status()
+        items = resp.json()
+    except Exception:
+        return None
+
+    if not isinstance(items, list):
+        return None
+
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        synced = str(item.get("syncedLyrics") or "").strip()
+        if not synced:
+            continue
+        item_dur = item.get("duration")
+        if duration_sec is not None and item_dur is not None:
+            try:
+                if abs(float(item_dur) - float(duration_sec)) > 5.0:
+                    continue
+            except (TypeError, ValueError):
+                continue
+        cues = parse_lrc_to_cues(synced, duration_sec=duration_sec)
+        if not cues:
+            continue
+        return {
+            "source": "lrclib",
+            "track_name": item.get("trackName"),
+            "artist_name": item.get("artistName"),
+            "duration": item_dur,
+            "cues": cues,
+        }
+    return None
 
 
 def transcribe_vocals_from_stems(
@@ -34,9 +151,7 @@ def transcribe_vocals_from_stems(
     if not script_path.is_file():
         raise RuntimeError(f"Lyrics script missing at {script_path}")
 
-    out_path = output_json_path or (
-        vocals_path.parent / "lyrics.json"
-    )
+    out_path = output_json_path or (vocals_path.parent / "lyrics.json")
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     cmd = [
@@ -79,7 +194,7 @@ def chunk_segments_to_cues(
     max_duration_sec: float = 4.5,
     pause_split_sec: float = 0.35,
 ) -> list[dict[str, Any]]:
-    """Split long Whisper segments into readable subtitle cues using word timestamps."""
+    """Split long Whisper segments into readable cues, merging orphan 1-word tails."""
     cues: list[dict[str, Any]] = []
     cue_id = 1
 
@@ -100,6 +215,7 @@ def chunk_segments_to_cues(
                 cue_id += 1
             continue
 
+        seg_cues: list[dict[str, Any]] = []
         cur_words: list[dict[str, Any]] = []
         for w in words:
             w_start = float(w.get("start", 0.0))
@@ -116,32 +232,46 @@ def chunk_segments_to_cues(
                 ):
                     cue_text = "".join(str(cw.get("word", "")) for cw in cur_words).strip()
                     if cue_text:
-                        cues.append(
+                        seg_cues.append(
                             {
-                                "id": cue_id,
+                                "id": 0,
                                 "start": round(float(cur_words[0]["start"]), 3),
                                 "end": round(float(cur_words[-1]["end"]), 3),
                                 "text": cue_text,
                                 "words": cur_words,
                             }
                         )
-                        cue_id += 1
                     cur_words = []
             cur_words.append(w)
 
         if cur_words:
             cue_text = "".join(str(cw.get("word", "")) for cw in cur_words).strip()
             if cue_text:
-                cues.append(
-                    {
-                        "id": cue_id,
-                        "start": round(float(cur_words[0]["start"]), 3),
-                        "end": round(float(cur_words[-1]["end"]), 3),
-                        "text": cue_text,
-                        "words": cur_words,
-                    }
-                )
-                cue_id += 1
+                if (
+                    len(cur_words) == 1
+                    and seg_cues
+                    and (float(cur_words[-1]["end"]) - seg_cues[-1]["start"])
+                    <= max_duration_sec + 1.5
+                ):
+                    prev = seg_cues[-1]
+                    prev["words"] = list(prev["words"]) + cur_words
+                    prev["end"] = round(float(cur_words[-1]["end"]), 3)
+                    prev["text"] = "".join(str(cw.get("word", "")) for cw in prev["words"]).strip()
+                else:
+                    seg_cues.append(
+                        {
+                            "id": 0,
+                            "start": round(float(cur_words[0]["start"]), 3),
+                            "end": round(float(cur_words[-1]["end"]), 3),
+                            "text": cue_text,
+                            "words": cur_words,
+                        }
+                    )
+
+        for sc in seg_cues:
+            sc["id"] = cue_id
+            cues.append(sc)
+            cue_id += 1
 
     return cues
 
@@ -174,6 +304,7 @@ def format_lrc(
     cues: list[dict[str, Any]],
     tempo_ratio: float = 1.0,
     mode: str = "original",
+    sync_offset_sec: float = 0.0,
 ) -> str:
     ratio = tempo_ratio if tempo_ratio > 0 else 1.0
     lines: list[str] = []
@@ -181,7 +312,7 @@ def format_lrc(
         text = _pick_cue_text(cue, mode)
         if not text:
             continue
-        t = float(cue.get("start", 0.0)) / ratio
+        t = max(0.0, (float(cue.get("start", 0.0)) + sync_offset_sec) / ratio)
         lines.append(f"{_fmt_lrc_ts(t)}{text}")
     return "\n".join(lines) + ("\n" if lines else "")
 
@@ -190,6 +321,7 @@ def format_srt(
     cues: list[dict[str, Any]],
     tempo_ratio: float = 1.0,
     mode: str = "original",
+    sync_offset_sec: float = 0.0,
 ) -> str:
     ratio = tempo_ratio if tempo_ratio > 0 else 1.0
     blocks: list[str] = []
@@ -198,24 +330,20 @@ def format_srt(
         text = _pick_cue_text(cue, mode)
         if not text:
             continue
-        s = float(cue.get("start", 0.0)) / ratio
-        e = max(s + 0.1, float(cue.get("end", s + 0.5)) / ratio)
+        s = max(0.0, (float(cue.get("start", 0.0)) + sync_offset_sec) / ratio)
+        e = max(s + 0.1, (float(cue.get("end", s + 0.5)) + sync_offset_sec) / ratio)
         blocks.append(f"{idx}\n{_fmt_srt_ts(s)} --> {_fmt_srt_ts(e)}\n{text}")
         idx += 1
     return "\n\n".join(blocks) + ("\n" if blocks else "")
 
 
-def romanize_and_translate_cues(
-    cues: list[dict[str, Any]],
+def _call_groq_romanize_batch(
+    batch: list[dict[str, Any]],
     detected_language: str,
     settings: Settings,
-    groq_client: httpx.Client | None = None,
-) -> list[dict[str, Any]]:
-    """Use Groq to add text_romanized (Hinglish) and text_english to each cue in one call."""
-    if not cues:
-        return cues
-
-    input_items = [{"id": c["id"], "text": c["text"]} for c in cues]
+    groq_client: httpx.Client | None,
+) -> dict[int, dict[str, Any]]:
+    input_items = [{"id": c["id"], "text": c["text"]} for c in batch]
     system_msg = (
         "You convert song lyric cues into clean Romanized Hinglish (Latin script) "
         "and natural English translation.\n"
@@ -223,39 +351,87 @@ def romanize_and_translate_cues(
         "Return ONLY valid JSON with key 'items': an array of "
         "{'id': int, 'romanized': str, 'english': str} matching every input id."
     )
-    payload = {
-        "model": settings.groq_model,
+    payload: dict[str, Any] = {
+        "model": settings.resolved_groq_lyrics_model,
         "messages": [
             {"role": "system", "content": system_msg},
             {"role": "user", "content": json.dumps({"items": input_items}, ensure_ascii=False)},
         ],
         "temperature": 0.1,
+        "reasoning_effort": "low",
         "response_format": {"type": "json_object"},
     }
     headers = {
         "Authorization": f"Bearer {settings.groq_api_key.strip()}",
         "Content-Type": "application/json",
     }
+    timeout = max(settings.groq_timeout_sec, 20.0)
 
-    if groq_client is not None:
-        resp = groq_client.post(
-            GROQ_CHAT_URL,
-            json=payload,
-            headers=headers,
-            timeout=max(settings.groq_timeout_sec, 20.0),
-        )
-    else:
-        with httpx.Client(timeout=max(settings.groq_timeout_sec, 20.0)) as client:
-            resp = client.post(GROQ_CHAT_URL, json=payload, headers=headers)
+    def _post(body: dict[str, Any]) -> httpx.Response:
+        if groq_client is not None:
+            return groq_client.post(GROQ_CHAT_URL, json=body, headers=headers, timeout=timeout)
+        with httpx.Client(timeout=timeout) as client:
+            return client.post(GROQ_CHAT_URL, json=body, headers=headers)
+
+    resp = _post(payload)
+    if resp.status_code == 400 and "reasoning_effort" in (resp.text or "").lower():
+        payload.pop("reasoning_effort", None)
+        resp = _post(payload)
 
     resp.raise_for_status()
     content = resp.json()["choices"][0]["message"]["content"]
     parsed = json.loads(content)
-    by_id = {
+    return {
         int(item["id"]): item
         for item in parsed.get("items", [])
         if isinstance(item, dict) and "id" in item
     }
+
+
+def _needs_romanize(cue: dict[str, Any], detected_language: str) -> bool:
+    rom = str(cue.get("text_romanized") or "").strip()
+    eng = str(cue.get("text_english") or "").strip()
+    if not rom or not eng:
+        return True
+    if detected_language != "en" and any(ord(ch) > 127 for ch in rom):
+        return True
+    return False
+
+
+def romanize_and_translate_cues(
+    cues: list[dict[str, Any]],
+    detected_language: str,
+    settings: Settings,
+    groq_client: httpx.Client | None = None,
+    batch_size: int = 25,
+) -> list[dict[str, Any]]:
+    """Use Groq (batched, reasoning_effort='low') to add text_romanized and text_english."""
+    if not cues:
+        return cues
+
+    by_id: dict[int, dict[str, Any]] = {}
+    for start_idx in range(0, len(cues), batch_size):
+        batch = cues[start_idx : start_idx + batch_size]
+        by_id.update(_call_groq_romanize_batch(batch, detected_language, settings, groq_client))
+
+    # One retry pass strictly for any missing or unconverted non-ASCII cue IDs
+    missing_cues: list[dict[str, Any]] = []
+    for cue in cues:
+        cid = int(cue["id"])
+        match = by_id.get(cid, {})
+        cand_rom = str(match.get("romanized") or "").strip()
+        cand_eng = str(match.get("english") or "").strip()
+        if not cand_rom or not cand_eng or (
+            detected_language != "en" and any(ord(ch) > 127 for ch in cand_rom)
+        ):
+            missing_cues.append(cue)
+
+    if missing_cues:
+        for start_idx in range(0, len(missing_cues), batch_size):
+            batch = missing_cues[start_idx : start_idx + batch_size]
+            by_id.update(
+                _call_groq_romanize_batch(batch, detected_language, settings, groq_client)
+            )
 
     updated: list[dict[str, Any]] = []
     for cue in cues:

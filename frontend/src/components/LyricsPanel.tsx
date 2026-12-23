@@ -1,4 +1,4 @@
-import { AlertTriangle, Download, Languages, Loader2, Sparkles } from "lucide-react";
+import { AlertTriangle, Download, Globe, Languages, Loader2, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { lyricsExportUrl } from "../api/client";
 import type { TrackLyrics } from "../types/wavecraft";
@@ -10,16 +10,20 @@ interface LyricsPanelProps {
   lyrics: TrackLyrics | undefined;
   currentTimeSec: number;
   activeTempoRatio: number;
+  fetching: boolean;
   transcribing: boolean;
   romanizing: boolean;
+  onFetchOfficial: () => void;
   onTranscribe: (language: "auto" | "en" | "hi" | "ur" | "pa") => void;
   onRomanize: () => void;
+  onUpdateOffset: (nextOffsetSec: number) => void;
   onSeekTo: (originalTimeSec: number) => void;
 }
 
 function formatTs(sec: number): string {
-  const m = Math.floor(sec / 60);
-  const s = Math.floor(sec % 60);
+  const safe = Math.max(0, sec);
+  const m = Math.floor(safe / 60);
+  const s = Math.floor(safe % 60);
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
@@ -30,10 +34,13 @@ export function LyricsPanel({
   lyrics,
   currentTimeSec,
   activeTempoRatio,
+  fetching,
   transcribing,
   romanizing,
+  onFetchOfficial,
   onTranscribe,
   onRomanize,
+  onUpdateOffset,
   onSeekTo,
 }: LyricsPanelProps) {
   const [language, setLanguage] = useState<"auto" | "en" | "hi" | "ur" | "pa">("auto");
@@ -44,9 +51,11 @@ export function LyricsPanel({
   const hasRomanized = cues.some((c) => Boolean(c.text_romanized));
   const hasEnglish = cues.some((c) => Boolean(c.text_english));
   const ratio = activeTempoRatio > 0 ? activeTempoRatio : 1.0;
+  const syncOffset = lyrics?.sync_offset_sec ?? 0.0;
+  const isLrclib = lyrics?.source === "lrclib";
 
-  // Map current playback time back to original stem timeline to find active cue
-  const effectiveOriginalTime = currentTimeSec * ratio;
+  // Map current playback time back to original stem timeline, accounting for syncOffset
+  const effectiveOriginalTime = currentTimeSec * ratio - syncOffset;
   const activeCueId =
     cues.find((c) => effectiveOriginalTime >= c.start && effectiveOriginalTime <= c.end)?.id ??
     null;
@@ -57,22 +66,47 @@ export function LyricsPanel({
     }
   }, [activeCueId]);
 
-  if (!stemsCached) return null;
-
   return (
     <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Languages className="h-4 w-4 text-zinc-400" />
           <h3 className="text-sm font-semibold text-zinc-200">Synced Lyrics / CC</h3>
           {lyrics && (
-            <span className="rounded border border-zinc-700 bg-zinc-950 px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-300">
-              {lyrics.detected_language} ({Math.round(lyrics.language_probability * 100)}%)
-            </span>
+            <>
+              <span
+                className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase ${
+                  isLrclib
+                    ? "border-emerald-700/70 bg-emerald-950/50 text-emerald-300"
+                    : "border-sky-700/70 bg-sky-950/50 text-sky-300"
+                }`}
+              >
+                {isLrclib ? "LRCLIB" : "Whisper"}
+              </span>
+              {!isLrclib && (
+                <span className="rounded border border-zinc-700 bg-zinc-950 px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-300">
+                  {lyrics.detected_language} ({Math.round(lyrics.language_probability * 100)}%)
+                </span>
+              )}
+            </>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={!trackReady || fetching}
+            onClick={onFetchOfficial}
+            className="inline-flex items-center gap-1.5 rounded border border-emerald-700/70 bg-emerald-950/40 px-2.5 py-1 text-xs font-medium text-emerald-200 hover:bg-emerald-900/50 disabled:opacity-40"
+          >
+            {fetching ? (
+              <Loader2 className="h-3 w-3 animate-spin" />
+            ) : (
+              <Globe className="h-3 w-3" />
+            )}
+            Fetch Official Lyrics
+          </button>
+
           <select
             value={language}
             onChange={(e) => setLanguage(e.target.value as "auto" | "en" | "hi" | "ur" | "pa")}
@@ -86,12 +120,13 @@ export function LyricsPanel({
           </select>
           <button
             type="button"
-            disabled={!trackReady || transcribing}
+            disabled={!trackReady || !stemsCached || transcribing}
+            title={!stemsCached ? "Separate Stems first to transcribe vocals with Whisper" : ""}
             onClick={() => onTranscribe(language)}
             className="inline-flex items-center gap-1.5 rounded border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-100 hover:bg-zinc-700 disabled:opacity-40"
           >
             {transcribing && <Loader2 className="h-3 w-3 animate-spin" />}
-            {lyrics ? "Re-transcribe" : "Transcribe Lyrics"}
+            Transcribe (Whisper)
           </button>
         </div>
       </div>
@@ -162,7 +197,32 @@ export function LyricsPanel({
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div className="inline-flex items-center rounded border border-zinc-700 bg-zinc-950 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => onUpdateOffset(Number((syncOffset - 0.5).toFixed(2)))}
+                  className="px-1.5 py-0.5 text-zinc-300 hover:bg-zinc-800 rounded-l"
+                >
+                  -0.5s
+                </button>
+                <button
+                  type="button"
+                  title="Reset sync offset"
+                  onClick={() => onUpdateOffset(0.0)}
+                  className="border-x border-zinc-800 px-2 py-0.5 font-mono text-zinc-400 hover:text-zinc-200"
+                >
+                  {syncOffset >= 0 ? `+${syncOffset.toFixed(1)}s` : `${syncOffset.toFixed(1)}s`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onUpdateOffset(Number((syncOffset + 0.5).toFixed(2)))}
+                  className="px-1.5 py-0.5 text-zinc-300 hover:bg-zinc-800 rounded-r"
+                >
+                  +0.5s
+                </button>
+              </div>
+
               <a
                 href={lyricsExportUrl(trackId, "lrc", ratio, displayMode)}
                 className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200 hover:bg-zinc-800"
@@ -183,7 +243,7 @@ export function LyricsPanel({
           <div className="max-h-[220px] overflow-y-auto rounded border border-zinc-800 bg-zinc-950/70 p-2 space-y-1">
             {cues.map((cue) => {
               const isActive = cue.id === activeCueId;
-              const scaledStart = cue.start / ratio;
+              const scaledStart = Math.max(0, (cue.start + syncOffset) / ratio);
               const lineText =
                 displayMode === "romanized"
                   ? (cue.text_romanized ?? cue.text)
@@ -195,7 +255,7 @@ export function LyricsPanel({
                   key={cue.id}
                   ref={isActive ? activeLineRef : undefined}
                   type="button"
-                  onClick={() => onSeekTo(cue.start)}
+                  onClick={() => onSeekTo(Math.max(0, cue.start + syncOffset))}
                   className={`flex w-full items-start gap-2.5 rounded px-2 py-1 text-left text-xs transition-colors ${
                     isActive
                       ? "bg-emerald-950/60 text-emerald-200 border border-emerald-700/60"

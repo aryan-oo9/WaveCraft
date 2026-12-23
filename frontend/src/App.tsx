@@ -8,6 +8,7 @@ import {
   deletePreset,
   deleteRemix,
   deleteTrack,
+  fetchLrclibLyrics,
   listAmbience,
   listPresets,
   listTrackRemixes,
@@ -16,6 +17,7 @@ import {
   romanizeLyrics,
   separateTrack,
   transcribeLyrics,
+  updateLyricsOffset,
   updateTrackBpm,
 } from "./api/client";
 import { JobStatusBar } from "./components/JobStatusBar";
@@ -46,6 +48,7 @@ export function App() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [separating, setSeparating] = useState(false);
   const [analyzingStructure, setAnalyzingStructure] = useState(false);
+  const [fetchingLyrics, setFetchingLyrics] = useState(false);
   const [transcribingLyrics, setTranscribingLyrics] = useState(false);
   const [romanizingLyrics, setRomanizingLyrics] = useState(false);
   const [playbackTimeSec, setPlaybackTimeSec] = useState(0);
@@ -181,6 +184,29 @@ export function App() {
       setError(err instanceof ApiError ? err.detail : "Failed to start structure analysis.");
     } finally {
       setAnalyzingStructure(false);
+    }
+  }
+
+  async function handleFetchLyrics(track: Track) {
+    setFetchingLyrics(true);
+    setError(null);
+    try {
+      await fetchLrclibLyrics(track.id);
+      await refreshTracks(track.id);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Failed to fetch official lyrics.");
+    } finally {
+      setFetchingLyrics(false);
+    }
+  }
+
+  async function handleOffsetLyrics(track: Track, nextOffsetSec: number) {
+    setError(null);
+    try {
+      await updateLyricsOffset(track.id, nextOffsetSec);
+      await refreshTracks(track.id);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Failed to update lyrics offset.");
     }
   }
 
@@ -488,9 +514,12 @@ export function App() {
                     : 1.0
                 }
                 transcribing={transcribingLyrics}
+                fetching={fetchingLyrics}
                 romanizing={romanizingLyrics}
+                onFetchOfficial={() => void handleFetchLyrics(selectedTrack)}
                 onTranscribe={(lang) => void handleTranscribeLyrics(selectedTrack, lang)}
                 onRomanize={() => void handleRomanizeLyrics(selectedTrack)}
+                onUpdateOffset={(nextOffset) => void handleOffsetLyrics(selectedTrack, nextOffset)}
                 onSeekTo={(time) => setSeekRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))}
               />
             </>

@@ -470,11 +470,13 @@ def transcribe_lyrics_job(job_id_str: str, language: str = "auto") -> None:
             lang_prob = float(raw.get("language_probability") or 0.0)
             dna["lyrics"] = {
                 "version": LYRICS_VERSION,
+                "source": "whisper",
                 "model": raw.get("model", "large-v3-turbo"),
                 "requested_language": language,
                 "detected_language": raw.get("language", language),
                 "language_probability": round(lang_prob, 4),
                 "low_confidence": (lang_prob < 0.70 and language == "auto"),
+                "sync_offset_sec": 0.0,
                 "wall_time_sec": raw.get("wall_time_sec"),
                 "cues": cues,
             }

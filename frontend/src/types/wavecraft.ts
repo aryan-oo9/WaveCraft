@@ -15,11 +15,13 @@ export interface LyricCue {
 
 export interface TrackLyrics {
   version: string;
+  source?: "lrclib" | "whisper" | string;
   model: string;
   requested_language: string;
   detected_language: string;
   language_probability: number;
   low_confidence: boolean;
+  sync_offset_sec?: number;
   wall_time_sec?: number | null;
   cues: LyricCue[];
 }

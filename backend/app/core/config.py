@@ -30,6 +30,7 @@ class Settings(BaseSettings):
 
     groq_api_key: str = ""
     groq_model: str = "openai/gpt-oss-20b"
+    groq_lyrics_model: str | None = None
     groq_timeout_sec: float = 8.0
     embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     embedding_device: str = "cpu"
@@ -45,6 +46,11 @@ class Settings(BaseSettings):
         if os.name == "nt":
             return REPO_ROOT / ".venv_struct" / "Scripts" / "python.exe"
         return REPO_ROOT / ".venv_struct" / "bin" / "python"
+
+    @property
+    def resolved_groq_lyrics_model(self) -> str:
+        raw = (self.groq_lyrics_model or "").strip()
+        return raw if raw else self.groq_model
 
     @property
     def resolved_lyrics_python_path(self) -> Path:

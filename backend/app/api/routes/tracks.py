@@ -31,7 +31,12 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app.api.streaming import build_audio_range_response
 from app.audio.analysis import probe_audio_duration_sec
-from app.audio.lyrics import format_lrc, format_srt, romanize_and_translate_cues
+from app.audio.lyrics import (
+    fetch_lrclib_synced_lyrics,
+    format_lrc,
+    format_srt,
+    romanize_and_translate_cues,
+)
 from app.core.config import Settings, get_settings
 from app.core.storage import LocalDiskStorage
 from app.db.models import Job, JobStage, Track, TrackStem
@@ -83,6 +88,12 @@ class LyricsTranscribeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     language: Literal["auto", "en", "hi", "ur", "pa"] = "auto"
+
+
+class LyricsOffsetRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sync_offset_sec: float
 
 
 @router.post("/upload", status_code=status.HTTP_202_ACCEPTED)
@@ -469,6 +480,73 @@ def transcribe_track_lyrics(
     )
 
 
+@router.post("/{track_id}/lyrics/fetch")
+def fetch_official_lyrics(
+    track_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, Any]:
+    track = db.get(Track, track_id)
+    if track is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Track not found")
+
+    dna = dict(track.song_dna or {})
+    duration_sec = float(dna["duration_sec"]) if dna.get("duration_sec") else None
+    result = fetch_lrclib_synced_lyrics(
+        title=track.title,
+        artist=track.artist,
+        duration_sec=duration_sec,
+    )
+    if result is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No synced lyrics found on LRCLIB for this track; try Transcribe (Whisper).",
+        )
+
+    lyrics_payload = {
+        "version": "lrclib-v1",
+        "source": "lrclib",
+        "model": "lrclib",
+        "requested_language": "auto",
+        "detected_language": "auto",
+        "language_probability": 1.0,
+        "low_confidence": False,
+        "sync_offset_sec": 0.0,
+        "cues": result["cues"],
+    }
+    dna["lyrics"] = lyrics_payload
+    track.song_dna = dna
+    flag_modified(track, "song_dna")
+    db.commit()
+    return {"source": "lrclib", "lyrics": lyrics_payload}
+
+
+@router.patch("/{track_id}/lyrics/offset")
+def update_lyrics_offset(
+    track_id: UUID,
+    body: LyricsOffsetRequest,
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, Any]:
+    track = db.get(Track, track_id)
+    if track is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Track not found")
+
+    dna = dict(track.song_dna or {})
+    lyrics = dict(dna.get("lyrics") or {})
+    if not lyrics.get("cues"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No synced lyrics found for this track.",
+        )
+
+    clamped = round(max(-10.0, min(10.0, float(body.sync_offset_sec))), 2)
+    lyrics["sync_offset_sec"] = clamped
+    dna["lyrics"] = lyrics
+    track.song_dna = dna
+    flag_modified(track, "song_dna")
+    db.commit()
+    return {"sync_offset_sec": clamped, "lyrics": lyrics}
+
+
 @router.post("/{track_id}/lyrics/romanize")
 def romanize_track_lyrics(
     track_id: UUID,
@@ -489,10 +567,12 @@ def romanize_track_lyrics(
             detail="No transcribed lyrics found; run Transcribe Lyrics first.",
         )
 
-    already_cached = all(
-        bool(c.get("text_romanized")) and bool(c.get("text_english")) for c in cues
+    pending_cues = (
+        cues
+        if force
+        else [c for c in cues if not (c.get("text_romanized") and c.get("text_english"))]
     )
-    if already_cached and not force:
+    if not pending_cues:
         return {"cached": True, "lyrics": lyrics}
 
     if not settings.groq_api_key.strip():
@@ -502,8 +582,8 @@ def romanize_track_lyrics(
         )
 
     try:
-        updated_cues = romanize_and_translate_cues(
-            cues=cues,
+        updated_subset = romanize_and_translate_cues(
+            cues=pending_cues,
             detected_language=str(lyrics.get("detected_language") or "auto"),
             settings=settings,
         )
@@ -513,7 +593,8 @@ def romanize_track_lyrics(
             detail=f"Groq romanization failed: {exc}",
         ) from exc
 
-    lyrics["cues"] = updated_cues
+    updated_by_id = {int(c["id"]): c for c in updated_subset}
+    lyrics["cues"] = [updated_by_id.get(int(c["id"]), c) for c in cues]
     dna["lyrics"] = lyrics
     track.song_dna = dna
     flag_modified(track, "song_dna")
@@ -541,10 +622,11 @@ def export_track_lyrics(
             detail="No transcribed lyrics available to export.",
         )
 
+    sync_offset = float(lyrics.get("sync_offset_sec") or 0.0)
     content = (
-        format_srt(cues, tempo_ratio=tempo_ratio, mode=mode)
+        format_srt(cues, tempo_ratio=tempo_ratio, mode=mode, sync_offset_sec=sync_offset)
         if format == "srt"
-        else format_lrc(cues, tempo_ratio=tempo_ratio, mode=mode)
+        else format_lrc(cues, tempo_ratio=tempo_ratio, mode=mode, sync_offset_sec=sync_offset)
     )
     filename = f"{track.title}_lyrics.{format}"
     ascii_fallback = filename.encode("ascii", "ignore").decode("ascii") or f"lyrics.{format}"

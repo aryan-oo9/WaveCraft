@@ -118,6 +118,35 @@ export async function romanizeLyrics(
   };
 }
 
+export async function fetchLrclibLyrics(
+  trackId: string,
+): Promise<{ source: string; lyrics: import("../types/wavecraft").TrackLyrics }> {
+  const res = await fetch(`/api/tracks/${encodeURIComponent(trackId)}/lyrics/fetch`, {
+    method: "POST",
+  });
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()) as {
+    source: string;
+    lyrics: import("../types/wavecraft").TrackLyrics;
+  };
+}
+
+export async function updateLyricsOffset(
+  trackId: string,
+  syncOffsetSec: number,
+): Promise<{ sync_offset_sec: number; lyrics: import("../types/wavecraft").TrackLyrics }> {
+  const res = await fetch(`/api/tracks/${encodeURIComponent(trackId)}/lyrics/offset`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sync_offset_sec: syncOffsetSec }),
+  });
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()) as {
+    sync_offset_sec: number;
+    lyrics: import("../types/wavecraft").TrackLyrics;
+  };
+}
+
 export function lyricsExportUrl(
   trackId: string,
   format: "lrc" | "srt",

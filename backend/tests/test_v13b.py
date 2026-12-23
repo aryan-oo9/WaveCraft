@@ -1,15 +1,24 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import sys
 from unittest.mock import patch
 from uuid import uuid4
 
+import httpx
 from fastapi.testclient import TestClient
 
 import app.main  # noqa: E402
 import app.workers.cpu_worker  # noqa: E402
-from app.audio.lyrics import chunk_segments_to_cues, format_lrc, format_srt
+from app.audio.lyrics import (
+    chunk_segments_to_cues,
+    clean_track_title,
+    fetch_lrclib_synced_lyrics,
+    format_lrc,
+    format_srt,
+    romanize_and_translate_cues,
+)
 from app.core.config import Settings
 from app.core.storage import LocalDiskStorage
 from app.db.models import Track, TrackStem
@@ -180,3 +189,94 @@ def test_lyrics_endpoints_validation_conflict_and_romanize_cache(monkeypatch) ->
             if tr is not None:
                 db.delete(tr)
                 db.commit()
+
+
+def test_lrclib_title_cleaner_parser_and_duration_guard() -> None:
+    assert clean_track_title("Jhol (128kbit_Opus) ft. Annural [320kbps].opus") == "Jhol"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "trackName": "Wrong Length",
+                    "duration": 180.0,
+                    "syncedLyrics": "[00:10.00]Wrong song",
+                },
+                {
+                    "trackName": "Right Song",
+                    "artistName": "Artist",
+                    "duration": 201.5,
+                    "syncedLyrics": "[00:12.50]Line one\n[00:18.00]Line two",
+                },
+            ],
+        )
+
+    client_http = httpx.Client(transport=httpx.MockTransport(handler))
+    res = fetch_lrclib_synced_lyrics(
+        "Right Song (Official Video).mp3", duration_sec=200.0, http_client=client_http
+    )
+    assert res is not None
+    assert res["source"] == "lrclib"
+    assert len(res["cues"]) == 2
+    assert res["cues"][0]["start"] == 12.5
+    assert res["cues"][0]["end"] == 18.0
+
+
+def test_orphan_one_word_tail_merge_and_sync_offset() -> None:
+    words = [
+        {"start": 10.0 + i * 0.35, "end": 10.25 + i * 0.35, "word": f" w{i}", "probability": 0.9}
+        for i in range(10)
+    ]
+    cues = chunk_segments_to_cues(
+        [{"start": 10.0, "end": 14.0, "text": "x", "words": words}],
+        max_words=9,
+        max_duration_sec=4.5,
+        pause_split_sec=0.35,
+    )
+    assert len(cues) == 1
+    assert cues[0]["text"].endswith("w9")
+
+    lrc = format_lrc([{"id": 1, "start": 10.0, "end": 12.0, "text": "hi"}], 1.0, "original", -1.5)
+    assert "[00:08.50]hi" in lrc
+
+
+def test_batched_groq_romanization_reasoning_low_and_retry() -> None:
+    cues = [
+        {"id": i, "start": float(i), "end": float(i + 1), "text": f"दिल {i}"}
+        for i in range(1, 31)
+    ]
+    calls: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        calls.append(body)
+        items = body["messages"][1]["content"]
+        req_items = json.loads(items)["items"]
+        # Drop id=30 on first pass to trigger retry pass
+        out_items = [
+            {
+                "id": it["id"],
+                "romanized": f"Dil {it['id']}",
+                "english": f"Heart {it['id']}",
+            }
+            for it in req_items
+            if not (len(calls) == 2 and it["id"] == 30)
+        ]
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps({"items": out_items})}}]},
+        )
+
+    mock_http = httpx.Client(transport=httpx.MockTransport(handler))
+    out = romanize_and_translate_cues(
+        cues,
+        detected_language="hi",
+        settings=Settings(groq_api_key="test-key", groq_lyrics_model="openai/gpt-oss-120b"),
+        groq_client=mock_http,
+    )
+    assert len(calls) == 3  # 25 + 5 + 1 retry for id=30
+    assert all(c.get("reasoning_effort") == "low" for c in calls)
+    assert all(c.get("model") == "openai/gpt-oss-120b" for c in calls)
+    assert out[-1]["text_romanized"] == "Dil 30"
+    assert out[-1]["text_english"] == "Heart 30"
