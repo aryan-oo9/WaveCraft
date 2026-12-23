@@ -14,6 +14,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from app.audio.analysis import ANALYSIS_VERSION, analyze_audio_file
 from app.audio.render import render_audio
 from app.audio.separation import DEFAULT_STEM_MODEL, separate_track_stems
+from app.audio.structure import STRUCTURE_VERSION, analyze_structure_from_stems
 from app.core.config import get_settings
 from app.core.storage import LocalDiskStorage
 from app.db.models import Job, JobStage, Render, Track, TrackStem
@@ -266,6 +267,129 @@ def separate_stems_job(job_id_str: str, model_name: str = DEFAULT_STEM_MODEL) ->
                 publish_job_event(redis_client, job)
 
 
+def analyze_structure_job(job_id_str: str) -> None:
+    """RQ gpu task: run isolated all-in-one-infer on cached stems and update song_dna."""
+    settings = get_settings()
+    storage = LocalDiskStorage(settings.storage_path)
+    redis_client = redis.Redis.from_url(settings.redis_url, decode_responses=True)
+    job_uuid = UUID(job_id_str)
+
+    with SessionLocal() as db:
+        job = db.get(Job, job_uuid)
+        if job is None:
+            logger.error("Structure job %s not found", job_id_str)
+            return
+
+        track = db.get(Track, job.track_id)
+        if track is None:
+            job.status = "failed"
+            job.stage = JobStage.FAILED
+            job.error_message = "Associated track not found"
+            job.finished_at = datetime.now(UTC)
+            db.commit()
+            publish_job_event(redis_client, job)
+            return
+
+        if job.cancel_requested:
+            _mark_cancelled(db, redis_client, job, track)
+            return
+
+        stem_rows = list(
+            db.scalars(
+                select(TrackStem).where(
+                    TrackStem.track_id == track.id,
+                    TrackStem.model_name == DEFAULT_STEM_MODEL,
+                )
+            ).all()
+        )
+        if len(stem_rows) < 4:
+            job.status = "failed"
+            job.stage = JobStage.FAILED
+            job.error_message = "Cached Demucs stems are required; run Separate Stems first."
+            job.finished_at = datetime.now(UTC)
+            db.commit()
+            publish_job_event(redis_client, job)
+            return
+
+        job.status = "running"
+        job.stage = JobStage.ANALYZING
+        job.progress_pct = 20
+        job.started_at = datetime.now(UTC)
+        db.commit()
+        publish_job_event(redis_client, job)
+
+        try:
+            stems_dir = storage.resolve_key(stem_rows[0].file_key).parent
+            out_json = storage.resolve_key(
+                storage.layer_key(track.id, "structure")
+            ).with_suffix(".json")
+
+            t0 = time.perf_counter()
+            struct_data = analyze_structure_from_stems(
+                stems_dir=stems_dir,
+                output_json_path=out_json,
+                struct_python_path=settings.resolved_struct_python_path,
+            )
+            elapsed = round(time.perf_counter() - t0, 3)
+
+            db.refresh(job)
+            if job.cancel_requested:
+                _mark_cancelled(db, redis_client, job, track)
+                return
+
+            dna = dict(track.song_dna or {})
+            dna["structure_version"] = STRUCTURE_VERSION
+            dna["segments"] = struct_data["segments"]
+            dna["downbeats"] = struct_data["downbeats"]
+            dna["beat_times"] = struct_data["beats"]
+            if not dna.get("bpm_overridden") and struct_data.get("bpm"):
+                dna["bpm"] = struct_data["bpm"]
+
+            chorus_seg = next(
+                (
+                    s
+                    for s in struct_data["segments"]
+                    if s.get("label") == "chorus"
+                    and (float(s.get("end", 0)) - float(s.get("start", 0))) >= 10.0
+                ),
+                None,
+            )
+            if chorus_seg is not None:
+                dna["preview_start_sec"] = round(float(chorus_seg["start"]), 2)
+
+            track.song_dna = dna
+            flag_modified(track, "song_dna")
+
+            timings = dict(job.stage_timings or {})
+            timings["structure"] = elapsed
+            if struct_data.get("peak_vram_gb") is not None:
+                timings["peak_vram_gb"] = struct_data["peak_vram_gb"]
+            job.stage_timings = timings
+            job.status = "completed"
+            job.stage = JobStage.COMPLETED
+            job.progress_pct = 100
+            job.finished_at = datetime.now(UTC)
+            db.commit()
+            publish_job_event(redis_client, job)
+            logger.info(
+                "Analyzed structure for track %s in %.2fs (%d segments)",
+                track.id,
+                elapsed,
+                len(struct_data["segments"]),
+            )
+        except Exception as exc:
+            logger.exception("Structure analysis failed for job %s", job_id_str)
+            db.rollback()
+            job = db.get(Job, job_uuid)
+            if job is not None:
+                job.status = "failed"
+                job.stage = JobStage.FAILED
+                job.error_message = str(exc)
+                job.finished_at = datetime.now(UTC)
+                db.commit()
+                publish_job_event(redis_client, job)
+
+
 def render_remix_job(job_id_str: str, preview: bool = False) -> None:
     """RQ cpu task: execute DSP render_audio for a Render row and store FLAC output."""
     settings = get_settings()
@@ -377,6 +501,7 @@ def render_remix_job(job_id_str: str, preview: bool = False) -> None:
                 stretch_cache_dir=stretch_cache_dir,
                 on_progress=_on_progress,
                 beat_offset_sec=beat_offset_sec,
+                segments=dna.get("segments"),
             )
 
             db.refresh(job)

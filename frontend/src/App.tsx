@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ApiError,
+  analyzeStructure,
   createPlan,
   createPreset,
   createRemix,
@@ -41,6 +42,8 @@ export function App() {
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [separating, setSeparating] = useState(false);
+  const [analyzingStructure, setAnalyzingStructure] = useState(false);
+  const [seekRequest, setSeekRequest] = useState<{ time: number; seq: number } | null>(null);
   const [clearNoticeSignal, setClearNoticeSignal] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
@@ -157,6 +160,21 @@ export function App() {
       setError(err instanceof ApiError ? err.detail : "Failed to start stem separation.");
     } finally {
       setSeparating(false);
+    }
+  }
+
+  async function handleAnalyzeStructure(track: Track) {
+    setAnalyzingStructure(true);
+    setError(null);
+    try {
+      const res = await analyzeStructure(track.id);
+      if (res.job_id) {
+        setActiveJobId(res.job_id);
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Failed to start structure analysis.");
+    } finally {
+      setAnalyzingStructure(false);
     }
   }
 
@@ -373,7 +391,11 @@ export function App() {
         <section className="space-y-4 lg:col-span-7">
           {selectedTrack ? (
             <>
-              <WaveformPlayer track={selectedTrack} activeRemix={activeRemix} />
+              <WaveformPlayer
+                track={selectedTrack}
+                activeRemix={activeRemix}
+                seekRequest={seekRequest}
+              />
               <RemixStudioPanel
                 trackReady={selectedTrack.status === "ready"}
                 trackBpm={selectedTrack.song_dna?.bpm ?? null}
@@ -410,7 +432,10 @@ export function App() {
                 stemsCached={selectedTrack.stems_cached}
                 stems={selectedTrack.stems}
                 separating={separating}
+                analyzingStructure={analyzingStructure}
                 onSeparate={() => void handleSeparate(selectedTrack)}
+                onAnalyzeStructure={() => void handleAnalyzeStructure(selectedTrack)}
+                onSeekTo={(time) => setSeekRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))}
                 onUpdateBpm={(bpm) => void handleUpdateBpm(selectedTrack.id, bpm)}
               />
             </>

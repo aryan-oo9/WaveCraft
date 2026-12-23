@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
+from typing import Any
 
 from app.audio.render import DEFAULT_IR_DIR, ENGINE_VERSION, _find_impulse_response
 from app.schemas.remix import RemixPlan
@@ -40,6 +42,7 @@ def compute_render_hash(
     bpm: float | None = None,
     beat_offset_sec: float = 0.0,
     stems_used: bool | None = None,
+    segments: list[dict[str, Any]] | None = None,
 ) -> str:
     """Compute content-addressable SHA-256 render cache key matching docs/03."""
     stem_model_tag = "none" if plan.stems.is_unity() else stem_model
@@ -70,6 +73,11 @@ def compute_render_hash(
         else f"stems={int(not plan.stems.is_unity())}"
     )
 
+    segments_tag = "seg=none"
+    if plan.section_aware.enabled and segments:
+        seg_json = json.dumps(segments, sort_keys=True, separators=(",", ":"))
+        segments_tag = f"seg={hashlib.sha256(seg_json.encode('utf-8')).hexdigest()[:16]}"
+
     payload = "|".join(
         [
             track_content_hash,
@@ -81,6 +89,7 @@ def compute_render_hash(
             bpm_tag,
             beat_tag,
             stems_used_tag,
+            segments_tag,
         ]
     )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()

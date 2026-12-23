@@ -63,6 +63,12 @@ function createDefaultKnobPlan(): RemixPlan {
     modulation: { enabled: false, rate_hz: 0.6, depth: 0.25, mix: 0.22 },
     filter_sweep: { enabled: false, intro_sec: 6.0, outro_sec: 0.0, start_hz: 420.0 },
     sidechain_pump: { enabled: false, depth: 0.28, attack_ms: 25.0 },
+    section_aware: {
+      enabled: false,
+      chorus_width_boost: 0.2,
+      chorus_reverb_boost: 0.12,
+      verse_trim_db: -0.5,
+    },
     spatial_8d: { enabled: false, mode: "off", bars_per_cycle: 4.0, depth: 0.75 },
     ambience: [],
     ambience_seed: 1234,
@@ -100,6 +106,10 @@ function hydrateKnobPlan(plan: RemixPlan): RemixPlan {
     sidechain_pump: {
       ...defaults.sidechain_pump!,
       ...plan.sidechain_pump,
+    },
+    section_aware: {
+      ...defaults.section_aware!,
+      ...plan.section_aware,
     },
     spatial_8d: {
       ...defaults.spatial_8d,
@@ -1559,6 +1569,29 @@ export function RemixStudioPanel({
                   </label>
                 )}
               </div>
+            </div>
+            <div className="border-t border-zinc-800/80 pt-2">
+              <label className="inline-flex items-center gap-1.5 font-semibold text-zinc-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={knobPlan.section_aware?.enabled ?? false}
+                  onChange={(e) =>
+                    setKnobPlan((p) => ({
+                      ...p,
+                      section_aware: {
+                        ...(p.section_aware ?? createDefaultKnobPlan().section_aware!),
+                        enabled: e.target.checked,
+                      },
+                    }))
+                  }
+                  className="accent-zinc-200"
+                />
+                Section-Aware (Dry Verse → Wide Chorus)
+                <InfoTip
+                  text="Uses detected song sections to keep verses focused and smoothly widen stereo & reverb during choruses."
+                  label="Section-Aware info"
+                />
+              </label>
             </div>
           </div>
 

@@ -1,3 +1,9 @@
+export interface SongSegment {
+  start: number;
+  end: number;
+  label: string;
+}
+
 export interface SongDNA {
   analysis_version: string;
   bpm: number;
@@ -16,6 +22,9 @@ export interface SongDNA {
   onset_density: number;
   vocal_ratio: number | null;
   preview_start_sec: number;
+  structure_version?: string;
+  segments?: SongSegment[];
+  downbeats?: number[];
 }
 
 export interface WaveformPeaks {
@@ -141,6 +150,13 @@ export interface SidechainPumpPlan {
   attack_ms: number;
 }
 
+export interface SectionAwarePlan {
+  enabled: boolean;
+  chorus_width_boost: number;
+  chorus_reverb_boost: number;
+  verse_trim_db: number;
+}
+
 export interface RemixPlan {
   schema_version: number;
   stems: { vocals: number; drums: number; bass: number; other: number };
@@ -168,6 +184,7 @@ export interface RemixPlan {
   modulation?: ModulationPlan;
   filter_sweep?: FilterSweepPlan;
   sidechain_pump?: SidechainPumpPlan;
+  section_aware?: SectionAwarePlan;
   spatial_8d: { enabled: boolean; mode?: SpatialMode; bars_per_cycle: number; depth: number };
   ambience: Array<{ name: string; relative_db: number }>;
   ambience_seed: number;

@@ -225,6 +225,15 @@ class SidechainPumpPlan(BaseModel):
     attack_ms: float = Field(default=25.0, ge=5.0, le=100.0)
 
 
+class SectionAwarePlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    chorus_width_boost: float = Field(default=0.20, ge=0.0, le=0.40)
+    chorus_reverb_boost: float = Field(default=0.12, ge=0.0, le=0.30)
+    verse_trim_db: float = Field(default=-0.5, ge=-2.0, le=0.0)
+
+
 class AmbienceLayerPlan(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -266,6 +275,7 @@ class RemixPlan(BaseModel):
     modulation: ModulationPlan = Field(default_factory=ModulationPlan)
     filter_sweep: FilterSweepPlan = Field(default_factory=FilterSweepPlan)
     sidechain_pump: SidechainPumpPlan = Field(default_factory=SidechainPumpPlan)
+    section_aware: SectionAwarePlan = Field(default_factory=SectionAwarePlan)
     ambience: list[AmbienceLayerPlan] = Field(default_factory=list, max_length=2)
     ambience_seed: int = Field(default=1234, ge=0)
     mastering: MasteringPlan = Field(default_factory=MasteringPlan)
@@ -311,6 +321,9 @@ class RemixPlan(BaseModel):
 
         if not self.sidechain_pump.enabled:
             data.pop("sidechain_pump", None)
+
+        if not self.section_aware.enabled:
+            data.pop("section_aware", None)
 
         if not self.ambience:
             data.pop("ambience", None)

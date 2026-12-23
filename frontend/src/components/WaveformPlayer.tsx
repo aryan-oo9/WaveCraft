@@ -7,6 +7,7 @@ import type { RemixItem, Track } from "../types/wavecraft";
 interface WaveformPlayerProps {
   track: Track;
   activeRemix: RemixItem | null;
+  seekRequest?: { time: number; seq: number } | null;
 }
 
 function formatTime(seconds: number): string {
@@ -16,7 +17,7 @@ function formatTime(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
-export function WaveformPlayer({ track, activeRemix }: WaveformPlayerProps) {
+export function WaveformPlayer({ track, activeRemix, seekRequest }: WaveformPlayerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const wsRef = useRef<WaveSurfer | null>(null);
   const pendingSeekRef = useRef<{ time: number; autoPlay: boolean } | null>(null);
@@ -141,6 +142,15 @@ export function WaveformPlayer({ track, activeRemix }: WaveformPlayerProps) {
   useEffect(() => {
     wsRef.current?.setVolume(effectiveVolume);
   }, [effectiveVolume]);
+
+  useEffect(() => {
+    if (!seekRequest || !wsRef.current) return;
+    const mapped = effectiveMode === "remix" ? seekRequest.time / tempoRatio : seekRequest.time;
+    const maxD = duration > 0 ? duration : estimatedDuration;
+    const safeTime = maxD > 0 ? Math.min(Math.max(0, mapped), Math.max(0, maxD - 0.05)) : mapped;
+    wsRef.current.setTime(safeTime);
+    setCurrentTime(safeTime);
+  }, [seekRequest, effectiveMode, tempoRatio, duration, estimatedDuration]);
 
   function handleToggleAb(nextMode: "original" | "remix") {
     if (nextMode === effectiveMode) return;

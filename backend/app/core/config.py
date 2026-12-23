@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -32,6 +33,17 @@ class Settings(BaseSettings):
     groq_timeout_sec: float = 8.0
     embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     embedding_device: str = "cpu"
+    struct_python_path: str = ""
+
+    @property
+    def resolved_struct_python_path(self) -> Path:
+        raw = self.struct_python_path.strip()
+        if raw:
+            p = Path(raw)
+            return p if p.is_absolute() else (REPO_ROOT / p).resolve()
+        if os.name == "nt":
+            return REPO_ROOT / ".venv_struct" / "Scripts" / "python.exe"
+        return REPO_ROOT / ".venv_struct" / "bin" / "python"
 
     @property
     def storage_path(self) -> Path:

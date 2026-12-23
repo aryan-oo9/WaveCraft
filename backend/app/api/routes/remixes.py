@@ -154,6 +154,7 @@ def create_remix(
         bpm=track_bpm,
         beat_offset_sec=beat_offset_sec,
         stems_used=stems_used,
+        segments=dna.get("segments"),
     )
 
     existing_render = db.scalar(select(Render).where(Render.render_hash == render_hash))

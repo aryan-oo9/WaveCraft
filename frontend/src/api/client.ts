@@ -80,6 +80,16 @@ export async function separateTrack(trackId: string): Promise<SeparateStemsRespo
   return (await res.json()) as SeparateStemsResponse;
 }
 
+export async function analyzeStructure(
+  trackId: string,
+): Promise<{ track_id: string; job_id: string }> {
+  const res = await fetch(`/api/tracks/${encodeURIComponent(trackId)}/structure`, {
+    method: "POST",
+  });
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()) as { track_id: string; job_id: string };
+}
+
 export async function updateTrackBpm(trackId: string, bpm: number): Promise<Track> {
   const res = await fetch(`/api/tracks/${encodeURIComponent(trackId)}/bpm`, {
     method: "PATCH",

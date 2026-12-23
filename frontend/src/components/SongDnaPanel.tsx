@@ -19,8 +19,17 @@ interface SongDnaPanelProps {
   stemsCached: boolean;
   stems: TrackStem[];
   separating: boolean;
+  analyzingStructure: boolean;
   onSeparate: () => void;
+  onAnalyzeStructure: () => void;
+  onSeekTo: (timeSec: number) => void;
   onUpdateBpm: (bpm: number) => void;
+}
+
+function formatSec(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
 export function SongDnaPanel({
@@ -29,7 +38,10 @@ export function SongDnaPanel({
   stemsCached,
   stems,
   separating,
+  analyzingStructure,
   onSeparate,
+  onAnalyzeStructure,
+  onSeekTo,
   onUpdateBpm,
 }: SongDnaPanelProps) {
   const [customBpm, setCustomBpm] = useState("");
@@ -84,7 +96,7 @@ export function SongDnaPanel({
             </span>
           )}
         </div>
-        {!stemsCached && (
+        {!stemsCached ? (
           <button
             type="button"
             disabled={status !== "ready" || separating}
@@ -93,8 +105,46 @@ export function SongDnaPanel({
           >
             {separating ? "Starting..." : "Separate Stems"}
           </button>
+        ) : (
+          <button
+            type="button"
+            disabled={status !== "ready" || analyzingStructure}
+            onClick={onAnalyzeStructure}
+            className="rounded border border-sky-800 bg-sky-950/60 px-2.5 py-1 text-xs font-medium text-sky-200 hover:bg-sky-900/60 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {analyzingStructure
+              ? "Queuing..."
+              : dna.segments?.length
+                ? "Re-analyze Structure"
+                : "Analyze Structure"}
+          </button>
         )}
       </div>
+
+      {dna.segments && dna.segments.length > 0 && (
+        <div className="rounded border border-zinc-800/80 bg-zinc-950/50 px-3 py-2 space-y-1.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] uppercase tracking-wider text-zinc-500">
+              Song Sections (Click to Seek)
+            </span>
+            {dna.structure_version && (
+              <span className="font-mono text-[10px] text-zinc-500">{dna.structure_version}</span>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {dna.segments.map((seg, idx) => (
+              <button
+                key={`${seg.label}-${idx}`}
+                type="button"
+                onClick={() => onSeekTo(seg.start)}
+                className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-[11px] capitalize text-zinc-200 hover:border-emerald-500/60 hover:text-emerald-300"
+              >
+                {seg.label} {formatSec(seg.start)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-2 rounded border border-zinc-800/80 bg-zinc-950/50 px-3 py-2 text-xs">
         <span className="text-zinc-400">BPM Override:</span>

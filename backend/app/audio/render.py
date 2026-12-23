@@ -9,6 +9,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pedalboard as pb
@@ -625,6 +626,80 @@ def _apply_sidechain_pump(
     return np.ascontiguousarray(audio * full_env[:, None], dtype=np.float32)
 
 
+def _apply_section_aware(
+    audio: np.ndarray,
+    sr: int,
+    plan: RemixPlan,
+    segments: list[dict[str, Any]] | None,
+    window: tuple[float, float] | None = None,
+) -> np.ndarray:
+    sa = plan.section_aware
+    if not sa.enabled or not segments or audio.size == 0:
+        return audio
+
+    n = len(audio)
+    tempo_ratio = plan.time_pitch.tempo_ratio
+    win_offset = float(window[0]) if window is not None else 0.0
+
+    width_target = np.zeros(n, dtype=np.float32)
+    gain_db_target = np.zeros(n, dtype=np.float32)
+    reverb_target = np.zeros(n, dtype=np.float32)
+
+    for seg in segments:
+        label = str(seg.get("label", "")).lower()
+        s_out = (float(seg.get("start", 0.0)) - win_offset) / tempo_ratio
+        e_out = (float(seg.get("end", 0.0)) - win_offset) / tempo_ratio
+        i0 = max(0, int(round(s_out * sr)))
+        i1 = min(n, int(round(e_out * sr)))
+        if i1 <= i0:
+            continue
+        if label in {"chorus", "solo"}:
+            width_target[i0:i1] = sa.chorus_width_boost
+            reverb_target[i0:i1] = sa.chorus_reverb_boost
+        elif label in {"verse", "bridge"}:
+            gain_db_target[i0:i1] = sa.verse_trim_db
+
+    # Smooth 1.5s cosine/Hann ramp across segment boundaries
+    ramp_n = min(n, max(3, int(round(1.5 * sr))))
+    if ramp_n % 2 == 0:
+        ramp_n = max(3, ramp_n - 1)
+    kernel = np.hanning(ramp_n).astype(np.float64)
+    k_sum = float(np.sum(kernel))
+    if k_sum > 0:
+        kernel /= k_sum
+        pad = ramp_n // 2
+        width_env = signal.fftconvolve(
+            np.pad(width_target, pad, mode="edge"), kernel, mode="valid"
+        )[:n].astype(np.float32)
+        gain_db_env = signal.fftconvolve(
+            np.pad(gain_db_target, pad, mode="edge"), kernel, mode="valid"
+        )[:n].astype(np.float32)
+        reverb_env = signal.fftconvolve(
+            np.pad(reverb_target, pad, mode="edge"), kernel, mode="valid"
+        )[:n].astype(np.float32)
+    else:
+        width_env = width_target
+        gain_db_env = gain_db_target
+        reverb_env = reverb_target
+
+    mid = 0.5 * (audio[:, 0] + audio[:, 1])
+    side = 0.5 * (audio[:, 0] - audio[:, 1]) * (1.0 + width_env)
+    gain_lin = (10.0 ** (gain_db_env / 20.0))[:, None]
+    shaped = np.stack([mid + side, mid - side], axis=1) * gain_lin
+
+    if sa.chorus_reverb_boost > 0.0 and float(np.max(reverb_env)) > 1e-4:
+        chorus_board = Pedalboard(
+            [
+                HighpassFilter(cutoff_frequency_hz=280.0),
+                Reverb(room_size=0.55, damping=0.45, wet_level=1.0, dry_level=0.0),
+            ]
+        )
+        wet = chorus_board(shaped.T, sr).T
+        shaped = shaped + (reverb_env[:, None] * wet)
+
+    return np.ascontiguousarray(shaped, dtype=np.float32)
+
+
 def _emit(on_progress: Callable[[str, int], None] | None, stage: str, pct: int) -> None:
     if on_progress is not None:
         on_progress(stage, pct)
@@ -673,6 +748,7 @@ def render_audio(
     stretch_cache_dir: Path | None = None,
     on_progress: Callable[[str, int], None] | None = None,
     beat_offset_sec: float = 0.0,
+    segments: list[dict[str, Any]] | None = None,
 ) -> RenderResult:
     """Pure DSP render core (zero FastAPI/DB dependencies)."""
     timings: dict[str, float] = {}
@@ -796,6 +872,11 @@ def render_audio(
             audio, sr, plan, bpm=bpm, beat_offset_sec=beat_offset_sec
         )
         timings["sidechain_pump"] = round(time.perf_counter() - tsc, 4)
+
+    if plan.section_aware.enabled and segments:
+        tsa = time.perf_counter()
+        audio = _apply_section_aware(audio, sr, plan, segments, window=window)
+        timings["section_aware"] = round(time.perf_counter() - tsa, 4)
 
     # 5. Ambience Layering (after tempo, reverb, and 8D)
     if plan.ambience:

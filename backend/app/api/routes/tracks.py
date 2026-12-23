@@ -58,6 +58,12 @@ def _enqueue_separate_stems_job(settings: Settings, job_id: UUID) -> None:
     queue.enqueue("app.workers.tasks.separate_stems_job", str(job_id), job_timeout=1800)
 
 
+def _enqueue_structure_job(settings: Settings, job_id: UUID) -> None:
+    conn = redis.Redis.from_url(settings.redis_url)
+    queue = Queue("gpu", connection=conn)
+    queue.enqueue("app.workers.tasks.analyze_structure_job", str(job_id), job_timeout=600)
+
+
 @router.post("/upload", status_code=status.HTTP_202_ACCEPTED)
 async def upload_track(
     db: Annotated[Session, Depends(get_db)],
@@ -199,6 +205,7 @@ def update_track_bpm(
 
     dna = dict(track.song_dna or {})
     dna["bpm"] = round(body.bpm, 2)
+    dna["bpm_overridden"] = True
     track.song_dna = dna
     flag_modified(track, "song_dna")
     db.commit()
@@ -262,6 +269,61 @@ def separate_track(
     _enqueue_separate_stems_job(settings, job.id)
     resp = SeparateStemsResponse(track_id=track_id, job_id=job.id, already_cached=False)
     return JSONResponse(status_code=status.HTTP_202_ACCEPTED, content=resp.model_dump(mode="json"))
+
+
+@router.post("/{track_id}/structure", status_code=status.HTTP_202_ACCEPTED)
+def analyze_track_structure(
+    track_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> JSONResponse:
+    track = db.get(Track, track_id)
+    if track is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Track not found")
+
+    cached_stems = list(
+        db.scalars(
+            select(TrackStem).where(
+                TrackStem.track_id == track_id,
+                TrackStem.model_name == "htdemucs",
+            )
+        ).all()
+    )
+    if not track.stems_cached or len(cached_stems) < 4:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cached Demucs stems are required; run Separate Stems first.",
+        )
+
+    active_job = db.scalar(
+        select(Job).where(
+            Job.track_id == track_id,
+            Job.job_type == "analyze_structure",
+            Job.status.in_(("pending", "running")),
+        )
+    )
+    if active_job is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Structure analysis job {active_job.id} is already {active_job.status}",
+        )
+
+    job = Job(
+        id=uuid.uuid4(),
+        job_type="analyze_structure",
+        track_id=track_id,
+        status="pending",
+        stage=JobStage.QUEUED,
+        progress_pct=0,
+    )
+    db.add(job)
+    db.commit()
+
+    _enqueue_structure_job(settings, job.id)
+    return JSONResponse(
+        status_code=status.HTTP_202_ACCEPTED,
+        content={"track_id": str(track_id), "job_id": str(job.id)},
+    )
 
 
 @router.get("/{track_id}/audio")
