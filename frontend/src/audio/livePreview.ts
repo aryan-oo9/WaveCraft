@@ -13,35 +13,39 @@ function ensureGraph(mediaEl: HTMLMediaElement): PreviewGraph | null {
   const existing = graphCache.get(mediaEl);
   if (existing) return existing;
 
-  const AudioCtx =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!AudioCtx) return null;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return null;
 
-  const ctx = new AudioCtx();
-  const source = ctx.createMediaElementSource(mediaEl);
+    const ctx = new AudioCtx();
+    const source = ctx.createMediaElementSource(mediaEl);
 
-  const lowShelf = ctx.createBiquadFilter();
-  lowShelf.type = "lowshelf";
-  lowShelf.frequency.value = 100;
+    const lowShelf = ctx.createBiquadFilter();
+    lowShelf.type = "lowshelf";
+    lowShelf.frequency.value = 100;
 
-  const highShelf = ctx.createBiquadFilter();
-  highShelf.type = "highshelf";
-  highShelf.frequency.value = 8000;
+    const highShelf = ctx.createBiquadFilter();
+    highShelf.type = "highshelf";
+    highShelf.frequency.value = 8000;
 
-  const lowPass = ctx.createBiquadFilter();
-  lowPass.type = "lowpass";
-  lowPass.frequency.value = 20000;
-  lowPass.Q.value = 0.707;
+    const lowPass = ctx.createBiquadFilter();
+    lowPass.type = "lowpass";
+    lowPass.frequency.value = 20000;
+    lowPass.Q.value = 0.707;
 
-  source.connect(lowShelf);
-  lowShelf.connect(highShelf);
-  highShelf.connect(lowPass);
-  lowPass.connect(ctx.destination);
+    source.connect(lowShelf);
+    lowShelf.connect(highShelf);
+    highShelf.connect(lowPass);
+    lowPass.connect(ctx.destination);
 
-  const graph: PreviewGraph = { ctx, lowShelf, highShelf, lowPass };
-  graphCache.set(mediaEl, graph);
-  return graph;
+    const graph: PreviewGraph = { ctx, lowShelf, highShelf, lowPass };
+    graphCache.set(mediaEl, graph);
+    return graph;
+  } catch {
+    return null;
+  }
 }
 
 export function applyLiveWebAudioPreview(

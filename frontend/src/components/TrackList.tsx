@@ -60,7 +60,9 @@ export function TrackList({
                   <p className="truncate font-medium text-zinc-100">{track.title}</p>
                   <p className="truncate text-xs text-zinc-500">
                     {track.artist || "Unknown artist"}
-                    {track.song_dna ? ` · ${track.song_dna.bpm} BPM · ${track.song_dna.musical_key}` : ""}
+                    {typeof track.song_dna?.bpm === "number" && track.song_dna?.musical_key
+                      ? ` · ${track.song_dna.bpm} BPM · ${track.song_dna.musical_key}`
+                      : ""}
                   </p>
                 </div>
 

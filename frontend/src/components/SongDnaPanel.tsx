@@ -49,10 +49,42 @@ export function SongDnaPanel({
 }: SongDnaPanelProps) {
   const [customBpm, setCustomBpm] = useState("");
 
-  if (!dna) {
+  const hasAnalysis = Boolean(
+    dna && typeof dna.bpm === "number" && Array.isArray(dna.tempo_candidates),
+  );
+
+  const metadataCard =
+    dna?.metadata &&
+    (dna.metadata.has_cover ||
+      dna.metadata.artist ||
+      dna.metadata.album ||
+      dna.metadata.year) ? (
+      <div className="flex items-center gap-3 rounded border border-zinc-800/80 bg-zinc-950/50 p-2.5 text-xs">
+        {dna.metadata.has_cover && (
+          <img
+            src={trackCoverUrl(trackId)}
+            alt="Track cover"
+            className="h-11 w-11 rounded object-cover border border-zinc-800 shrink-0"
+          />
+        )}
+        <div className="min-w-0">
+          <p className="truncate font-medium text-zinc-200">
+            {[dna.metadata.artist, dna.metadata.album, dna.metadata.year]
+              .filter(Boolean)
+              .join(" · ") || "Embedded Tags"}
+          </p>
+          {dna.metadata.genre && (
+            <p className="truncate text-[11px] text-zinc-500">{dna.metadata.genre}</p>
+          )}
+        </div>
+      </div>
+    ) : null;
+
+  if (!dna || !hasAnalysis) {
     return (
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
-        <h3 className="text-sm font-semibold text-zinc-200 mb-2">Song DNA</h3>
+      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4 space-y-3">
+        <h3 className="text-sm font-semibold text-zinc-200">Song DNA</h3>
+        {metadataCard}
         <p className="text-xs text-zinc-500">
           {status === "analyzing"
             ? "Analyzing track acoustic profile..."
@@ -81,7 +113,7 @@ export function SongDnaPanel({
     {
       label: "Vocal Ratio",
       value:
-        dna.vocal_ratio === null
+        dna.vocal_ratio === null || dna.vocal_ratio === undefined
           ? "Pending stem separation (v0.2a)"
           : `${dna.vocal_ratio}`,
     },
@@ -149,31 +181,7 @@ export function SongDnaPanel({
         </div>
       )}
 
-      {dna.metadata &&
-        (dna.metadata.has_cover ||
-          dna.metadata.artist ||
-          dna.metadata.album ||
-          dna.metadata.year) && (
-          <div className="flex items-center gap-3 rounded border border-zinc-800/80 bg-zinc-950/50 p-2.5 text-xs">
-            {dna.metadata.has_cover && (
-              <img
-                src={trackCoverUrl(trackId)}
-                alt="Track cover"
-                className="h-11 w-11 rounded object-cover border border-zinc-800 shrink-0"
-              />
-            )}
-            <div className="min-w-0">
-              <p className="truncate font-medium text-zinc-200">
-                {[dna.metadata.artist, dna.metadata.album, dna.metadata.year]
-                  .filter(Boolean)
-                  .join(" · ") || "Embedded Tags"}
-              </p>
-              {dna.metadata.genre && (
-                <p className="truncate text-[11px] text-zinc-500">{dna.metadata.genre}</p>
-              )}
-            </div>
-          </div>
-        )}
+      {metadataCard}
 
       <div className="flex flex-wrap items-center gap-2 rounded border border-zinc-800/80 bg-zinc-950/50 px-3 py-2 text-xs">
         <span className="text-zinc-400">BPM Override:</span>
