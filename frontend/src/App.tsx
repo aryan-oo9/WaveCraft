@@ -1021,11 +1021,14 @@ export function App() {
         duration={playbackState.duration}
         volume={playbackState.volume}
         effectiveMode={playbackState.effectiveMode}
+        mood={vinylMood}
+        tempoRatio={activeTempoRatio}
         hasPrev={hasPrevTrack}
         hasNext={hasNextTrack}
         onPrevTrack={handlePrevTrack}
         onNextTrack={handleNextTrack}
         onTogglePlay={() => playerRef.current?.togglePlay()}
+        onSeek={(timeSec) => playerRef.current?.seekTo(timeSec)}
         onSetAbMode={(mode) => playerRef.current?.setMode(mode)}
         onVolumeChange={(vol) => playerRef.current?.setVolume(vol)}
       />
