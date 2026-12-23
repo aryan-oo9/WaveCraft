@@ -6,6 +6,7 @@ from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+GPU_HEARTBEAT_KEY = "wavecraft:worker:gpu:heartbeat"
 
 
 class Settings(BaseSettings):

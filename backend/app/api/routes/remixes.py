@@ -138,12 +138,22 @@ def create_remix(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Track not found")
 
     storage = _get_storage(settings)
+    dna = track.song_dna or {}
+    track_bpm = float(dna["bpm"]) if dna.get("bpm") else None
+    beat_times = dna.get("beat_times") or []
+    beat_offset_sec = float(beat_times[0]) if beat_times else 0.0
+    stems_used = (not body.remix_plan.stems.is_unity()) or (
+        body.remix_plan.spatial_8d.effective_mode in {"4d", "8d"} and track.stems_cached
+    )
     render_hash = compute_render_hash(
         track_content_hash=track.content_hash,
         plan=body.remix_plan,
         engine_version=ENGINE_VERSION,
         assets_root=settings.assets_path,
         preview=body.preview,
+        bpm=track_bpm,
+        beat_offset_sec=beat_offset_sec,
+        stems_used=stems_used,
     )
 
     existing_render = db.scalar(select(Render).where(Render.render_hash == render_hash))

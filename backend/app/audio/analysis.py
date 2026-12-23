@@ -132,12 +132,15 @@ def _estimate_key(mono: np.ndarray, sr: int) -> tuple[str, float]:
     return best_label, round(confidence, 3)
 
 
-def _estimate_bpm(mono: np.ndarray, sr: int) -> tuple[float, float, list[float], float]:
+def _estimate_bpm(
+    mono: np.ndarray, sr: int
+) -> tuple[float, float, list[float], float, list[float]]:
     onset_env = librosa.onset.onset_strength(y=mono, sr=sr)
-    tempo_arr, _ = librosa.beat.beat_track(onset_envelope=onset_env, sr=sr)
+    tempo_arr, beat_frames = librosa.beat.beat_track(onset_envelope=onset_env, sr=sr)
     bpm = float(np.atleast_1d(tempo_arr)[0])
     if not math.isfinite(bpm) or bpm <= 0:
         bpm = 120.0
+    beat_times = [round(float(t), 4) for t in librosa.frames_to_time(beat_frames, sr=sr)]
 
     tempogram = librosa.feature.tempogram(onset_envelope=onset_env, sr=sr)
     tg_mean = np.mean(tempogram, axis=1)
@@ -155,7 +158,7 @@ def _estimate_bpm(mono: np.ndarray, sr: int) -> tuple[float, float, list[float],
     onsets = librosa.onset.onset_detect(onset_envelope=onset_env, sr=sr)
     duration_sec = max(len(mono) / sr, 1e-3)
     onset_density = float(len(onsets) / duration_sec)
-    return round(bpm, 2), round(bpm_confidence, 3), candidates, round(onset_density, 3)
+    return round(bpm, 2), round(bpm_confidence, 3), candidates, round(onset_density, 3), beat_times
 
 
 def _compute_bass_energy_ratio(mono: np.ndarray, sr: int) -> float:
@@ -232,7 +235,7 @@ def analyze_audio_file(path: Path) -> tuple[dict[str, Any], list[float], int, in
     peak_lin = float(np.max(np.abs(oversampled)))
     true_peak_dbtp = 20.0 * math.log10(max(peak_lin, 1e-12))
 
-    bpm, bpm_conf, tempo_candidates, onset_density = _estimate_bpm(mono, sr)
+    bpm, bpm_conf, tempo_candidates, onset_density, beat_times = _estimate_bpm(mono, sr)
     musical_key, key_conf = _estimate_key(mono, sr)
     centroid = float(np.mean(librosa.feature.spectral_centroid(y=mono, sr=sr)))
     bass_ratio = _compute_bass_energy_ratio(mono, sr)
@@ -258,5 +261,6 @@ def analyze_audio_file(path: Path) -> tuple[dict[str, Any], list[float], int, in
         "onset_density": onset_density,
         "vocal_ratio": None,
         "preview_start_sec": preview_start,
+        "beat_times": beat_times,
     }
     return song_dna, peaks, sr, channels

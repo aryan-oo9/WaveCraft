@@ -122,7 +122,7 @@ def test_stretch_mode_and_layer_cache_reuse(tmp_path: Path) -> None:
     res_1 = render_audio(src, plan_1, stretch_cache_dir=layer_dir)
     assert res_1.stretch_cache_hit is False
     assert abs(res_1.duration_sec - 2.5) <= 0.15
-    assert len(list(layer_dir.glob("*.flac"))) == 1
+    assert len(list(layer_dir.glob("*.wav"))) == 1
 
     # Second render with tweaked EQ/reverb reuses stretched layer cache!
     plan_2 = RemixPlan(

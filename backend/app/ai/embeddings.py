@@ -54,6 +54,21 @@ class SentenceTransformerEmbedder:
         return self.embed_texts([text])[0]
 
 
+_EMBEDDER_CACHE: dict[tuple[str, str], SentenceTransformerEmbedder] = {}
+
+
+def get_sentence_transformer_embedder(
+    model_name: str = DEFAULT_EMBEDDING_MODEL,
+    device: str = "cpu",
+) -> SentenceTransformerEmbedder:
+    key = (model_name, device)
+    cached = _EMBEDDER_CACHE.get(key)
+    if cached is None:
+        cached = SentenceTransformerEmbedder(model_name=model_name, device=device)
+        _EMBEDDER_CACHE[key] = cached
+    return cached
+
+
 class DeterministicHashEmbedder:
     """Zero-dependency deterministic 384-dim unit vector embedder for offline CI tests."""
 

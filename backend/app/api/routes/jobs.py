@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.db.models import Job, JobStage
-from app.db.session import get_db
+from app.db.session import SessionLocal, get_db
 from app.schemas.jobs import JobRead
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])
@@ -60,19 +60,25 @@ def cancel_job(job_id: UUID, db: Annotated[Session, Depends(get_db)]) -> Job:
 async def stream_job_events(
     job_id: UUID,
     request: Request,
-    db: Annotated[Session, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> StreamingResponse:
-    job = db.get(Job, job_id)
-    if job is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
-
-    snapshot = _snapshot_payload(job)
     channel = f"job:{job_id}:events"
     client = aioredis.from_url(settings.redis_url, decode_responses=True)
     pubsub = client.pubsub()
-    # Subscribe BEFORE emitting DB snapshot so no live events are missed
+    # Subscribe BEFORE reading DB snapshot so no live events are missed
     await pubsub.subscribe(channel)
+
+    try:
+        with SessionLocal() as db:
+            job = db.get(Job, job_id)
+            if job is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
+            snapshot = _snapshot_payload(job)
+    except Exception:
+        await pubsub.unsubscribe(channel)
+        await pubsub.aclose()
+        await client.aclose()
+        raise
 
     async def event_generator() -> AsyncIterator[str]:
         last_heartbeat = time.monotonic()
@@ -97,6 +103,12 @@ async def stream_job_events(
                 else:
                     now = time.monotonic()
                     if now - last_heartbeat >= HEARTBEAT_INTERVAL_SEC:
+                        with SessionLocal() as hb_db:
+                            hb_job = hb_db.get(Job, job_id)
+                            hb_snap = _snapshot_payload(hb_job) if hb_job is not None else None
+                        if hb_snap is not None and hb_snap["status"] in TERMINAL_STATUSES:
+                            yield f"event: job\ndata: {json.dumps(hb_snap)}\n\n"
+                            break
                         yield ": heartbeat\n\n"
                         last_heartbeat = now
                     await asyncio.sleep(0.05)

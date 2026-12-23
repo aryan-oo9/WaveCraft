@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import logging
 import math
+import os
+import tempfile
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -33,7 +35,7 @@ from app.schemas.remix import RemixPlan, StretchTimePitchPlan
 
 logger = logging.getLogger("wavecraft.audio.render")
 
-ENGINE_VERSION = "0.5.0"
+ENGINE_VERSION = "0.6.0"
 DEFAULT_IR_DIR = Path(__file__).resolve().parents[3] / "assets" / "impulse_responses"
 DEFAULT_AMBIENCE_DIR = Path(__file__).resolve().parents[3] / "assets" / "ambience"
 STEM_NAMES = ("vocals", "drums", "bass", "other")
@@ -64,11 +66,35 @@ def measure_true_peak_dbtp(audio: np.ndarray, sr: int) -> float:
 
 
 def write_flac_24bit(path: Path, audio: np.ndarray, sr: int) -> None:
-    """Write stereo float32 audio as 24-bit FLAC using UTF-8 safe binary stream."""
+    """Atomically write stereo float32 audio as 24-bit FLAC using UTF-8 safe binary stream."""
     path.parent.mkdir(parents=True, exist_ok=True)
     clipped = np.clip(audio, -1.0, 1.0)
-    with path.open("wb") as f:
-        sf.write(f, clipped, sr, format="FLAC", subtype="PCM_24")
+    fd, tmp_name = tempfile.mkstemp(prefix=".tmp_", suffix=".flac", dir=path.parent)
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            sf.write(f, clipped, sr, format="FLAC", subtype="PCM_24")
+            f.flush()
+        os.replace(tmp_path, path)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def write_wav_float32(path: Path, audio: np.ndarray, sr: int) -> None:
+    """Atomically write stereo float32 audio as 32-bit float WAV (preserves peaks > 1.0)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = np.ascontiguousarray(audio, dtype=np.float32)
+    fd, tmp_name = tempfile.mkstemp(prefix=".tmp_", suffix=".wav", dir=path.parent)
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            sf.write(f, data, sr, format="WAV", subtype="FLOAT")
+            f.flush()
+        os.replace(tmp_path, path)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
 
 
 def _has_all_stems(stems_dir: Path | None) -> bool:
@@ -350,8 +376,9 @@ def _apply_8d_panning(
     sr: int,
     plan: RemixPlan,
     bpm: float | None,
+    beat_offset_sec: float = 0.0,
 ) -> np.ndarray:
-    """Beat-synced equal-power L/R panning with behind-the-head darkening and dip."""
+    """Beat-synced equal-power L/R panning preserving stereo width and RMS level."""
     n_samples = len(audio)
     mode = plan.spatial_8d.effective_mode
     if n_samples == 0 or mode in {"off", "stereo_wide"}:
@@ -365,16 +392,16 @@ def _apply_8d_panning(
         depth = plan.spatial_8d.depth
         bars_per_cycle = plan.spatial_8d.bars_per_cycle
 
-    freq_hz = effective_bpm / (240.0 * bars_per_cycle)
+    freq_hz = (effective_bpm * plan.time_pitch.tempo_ratio) / (240.0 * bars_per_cycle)
 
-    t = np.arange(n_samples, dtype=np.float64) / float(sr)
+    t = (np.arange(n_samples, dtype=np.float64) / float(sr)) - beat_offset_sec
     theta = 2.0 * math.pi * freq_hz * t
 
     # Equal-power pan in [0, 1] -> L=cos(angle), R=sin(angle)
     pan_pos = 0.5 + 0.5 * depth * np.sin(theta)
     angle = pan_pos * (math.pi / 2.0)
-    gain_l = np.cos(angle)
-    gain_r = np.sin(angle)
+    gain_l = np.cos(angle) * math.sqrt(2.0)
+    gain_r = np.sin(angle) * math.sqrt(2.0)
 
     # Behind-the-head darkening + subtle level dip when cos(theta) < 0
     back_amount = np.clip(-np.cos(theta), 0.0, 1.0)
@@ -385,11 +412,9 @@ def _apply_8d_panning(
     dark_mix = (0.55 * depth * back_amount)[:, None]
     shaped = audio * (1.0 - dark_mix) + dark_audio * dark_mix
 
-    # Collapse to centered mono-equivalent before spatial placement so L/R sweep is clean
-    mono_ref = 0.5 * (shaped[:, 0] + shaped[:, 1])
     out = np.empty_like(audio, dtype=np.float32)
-    out[:, 0] = (mono_ref * gain_l * level_dip).astype(np.float32)
-    out[:, 1] = (mono_ref * gain_r * level_dip).astype(np.float32)
+    out[:, 0] = (shaped[:, 0] * gain_l * level_dip).astype(np.float32)
+    out[:, 1] = (shaped[:, 1] * gain_r * level_dip).astype(np.float32)
     return out
 
 
@@ -513,7 +538,7 @@ def _apply_time_pitch(
             stretch_hash = hashlib.sha256(
                 f"{cache_identity}|{tempo_ratio:.4f}|{pitch_st:.3f}|{ENGINE_VERSION}".encode()
             ).hexdigest()[:24]
-            cache_path = stretch_cache_dir / f"{stretch_hash}.flac"
+            cache_path = stretch_cache_dir / f"{stretch_hash}.wav"
             if cache_path.is_file():
                 cached_audio, cached_sr = load_audio_stereo_float32(cache_path)
                 return cached_audio, cached_sr, 0.0, True
@@ -527,7 +552,7 @@ def _apply_time_pitch(
         ).T
         stretched = np.ascontiguousarray(stretched, dtype=np.float32)
         if cache_path is not None:
-            write_flac_24bit(cache_path, stretched, sr)
+            write_wav_float32(cache_path, stretched, sr)
         return stretched, sr, 0.0, False
 
     tempo_ratio = tp.tempo_ratio
@@ -570,7 +595,11 @@ def _apply_filter_sweep(audio: np.ndarray, sr: int, plan: RemixPlan) -> np.ndarr
 
 
 def _apply_sidechain_pump(
-    audio: np.ndarray, sr: int, plan: RemixPlan, bpm: float | None = None
+    audio: np.ndarray,
+    sr: int,
+    plan: RemixPlan,
+    bpm: float | None = None,
+    beat_offset_sec: float = 0.0,
 ) -> np.ndarray:
     sc = plan.sidechain_pump
     if not sc.enabled or sc.depth <= 0.0 or audio.size == 0:
@@ -591,7 +620,8 @@ def _apply_sidechain_pump(
     beat_env[attack_n:] = 1.0 - sc.depth * np.exp(-4.2 * t_rel) * (1.0 - t_rel)
 
     reps = (len(audio) // period_n) + 1
-    full_env = np.tile(beat_env, reps)[: len(audio)]
+    offset_n = int(round((beat_offset_sec % period_sec) * sr)) if beat_offset_sec > 0.0 else 0
+    full_env = np.roll(np.tile(beat_env, reps + 1), offset_n)[: len(audio)]
     return np.ascontiguousarray(audio * full_env[:, None], dtype=np.float32)
 
 
@@ -642,6 +672,7 @@ def render_audio(
     bpm: float | None = None,
     stretch_cache_dir: Path | None = None,
     on_progress: Callable[[str, int], None] | None = None,
+    beat_offset_sec: float = 0.0,
 ) -> RenderResult:
     """Pure DSP render core (zero FastAPI/DB dependencies)."""
     timings: dict[str, float] = {}
@@ -700,7 +731,9 @@ def render_audio(
             timings["reverb"] = round(rev1 + rev2, 4)
 
             t8d = time.perf_counter()
-            panned = _apply_8d_panning(pan_bus, sr, plan, bpm=bpm)
+            panned = _apply_8d_panning(
+                pan_bus, sr, plan, bpm=bpm, beat_offset_sec=beat_offset_sec
+            )
             min_len = min(len(panned), len(center_bus))
             audio = np.ascontiguousarray(
                 panned[:min_len] + center_bus[:min_len], dtype=np.float32
@@ -741,7 +774,9 @@ def render_audio(
 
         if spatial_mode in {"4d", "8d"}:
             t8d = time.perf_counter()
-            audio = _apply_8d_panning(audio, sr, plan, bpm=bpm)
+            audio = _apply_8d_panning(
+                audio, sr, plan, bpm=bpm, beat_offset_sec=beat_offset_sec
+            )
             timings["spatial_8d"] = round(time.perf_counter() - t8d, 4)
 
     # Mid/Side Stereo Width + Mono Sub-Bass
@@ -750,14 +785,16 @@ def render_audio(
     if not plan.stereo.is_noop() or spatial_mode == "stereo_wide":
         timings["stereo"] = round(time.perf_counter() - tst, 4)
 
-    # DJ Filter Sweep + Sidechain Pump
-    if plan.filter_sweep.enabled:
+    # DJ Filter Sweep (skip on 30s preview slices) + Sidechain Pump
+    if plan.filter_sweep.enabled and window is None:
         tfs = time.perf_counter()
         audio = _apply_filter_sweep(audio, sr, plan)
         timings["filter_sweep"] = round(time.perf_counter() - tfs, 4)
     if plan.sidechain_pump.enabled:
         tsc = time.perf_counter()
-        audio = _apply_sidechain_pump(audio, sr, plan, bpm=bpm)
+        audio = _apply_sidechain_pump(
+            audio, sr, plan, bpm=bpm, beat_offset_sec=beat_offset_sec
+        )
         timings["sidechain_pump"] = round(time.perf_counter() - tsc, 4)
 
     # 5. Ambience Layering (after tempo, reverb, and 8D)

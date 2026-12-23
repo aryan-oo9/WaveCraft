@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+import tempfile
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import BinaryIO
@@ -55,7 +57,7 @@ class LocalDiskStorage(StorageBackend):
 
     @staticmethod
     def layer_key(track_id: UUID, stretch_hash: str) -> str:
-        return f"layers/{track_id}/{stretch_hash}.flac"
+        return f"layers/{track_id}/{stretch_hash}.wav"
 
     @staticmethod
     def remix_key(track_id: UUID, render_hash: str) -> str:
@@ -64,7 +66,16 @@ class LocalDiskStorage(StorageBackend):
     def save_bytes(self, key: str, data: bytes) -> str:
         target = self.resolve_key(key)
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(data)
+        fd, tmp_name = tempfile.mkstemp(prefix=".tmp_", dir=target.parent)
+        tmp_path = Path(tmp_name)
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+                f.flush()
+            os.replace(tmp_path, target)
+        except Exception:
+            tmp_path.unlink(missing_ok=True)
+            raise
         return key.replace("\\", "/")
 
     def open_read(self, key: str) -> BinaryIO:

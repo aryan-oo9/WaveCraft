@@ -37,6 +37,9 @@ def compute_render_hash(
     stem_model: str = DEFAULT_STEM_MODEL,
     assets_root: Path | None = None,
     preview: bool = False,
+    bpm: float | None = None,
+    beat_offset_sec: float = 0.0,
+    stems_used: bool | None = None,
 ) -> str:
     """Compute content-addressable SHA-256 render cache key matching docs/03."""
     stem_model_tag = "none" if plan.stems.is_unity() else stem_model
@@ -59,6 +62,14 @@ def compute_render_hash(
         if ir_path is not None:
             asset_hashes.append(f"ir:{plan.reverb.profile}:{_sha256_file(ir_path)}")
 
+    bpm_tag = f"bpm={float(bpm):.3f}" if bpm and bpm > 0 else "bpm=none"
+    beat_tag = f"beat0={float(beat_offset_sec):.4f}"
+    stems_used_tag = (
+        f"stems={int(bool(stems_used))}"
+        if stems_used is not None
+        else f"stems={int(not plan.stems.is_unity())}"
+    )
+
     payload = "|".join(
         [
             track_content_hash,
@@ -67,6 +78,9 @@ def compute_render_hash(
             stem_model_tag,
             ",".join(asset_hashes),
             "preview=1" if preview else "preview=0",
+            bpm_tag,
+            beat_tag,
+            stems_used_tag,
         ]
     )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()

@@ -10,7 +10,10 @@ import httpx
 from langgraph.graph import END, StateGraph
 from sqlalchemy.orm import Session
 
-from app.ai.embeddings import EmbeddingProvider, SentenceTransformerEmbedder
+from app.ai.embeddings import (
+    EmbeddingProvider,
+    get_sentence_transformer_embedder,
+)
 from app.ai.fallback import parse_prompt_offline
 from app.ai.rag import retrieve_similar_examples
 from app.ai.repair import validate_and_repair_intent
@@ -127,10 +130,10 @@ def parse_prompt_to_intent(
         }
 
     def retrieve_rag_node(state: PromptGraphState) -> PromptGraphState:
-        if db is None:
+        if db is None or not cfg.groq_api_key.strip():
             return {"rag_examples": []}
         try:
-            active_embedder = embedder or SentenceTransformerEmbedder(
+            active_embedder = embedder or get_sentence_transformer_embedder(
                 model_name=cfg.embedding_model,
                 device=cfg.embedding_device,
             )

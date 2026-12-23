@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from app.core.config import Settings, get_settings
+from app.core.config import GPU_HEARTBEAT_KEY, Settings, get_settings
 from app.db.models import Preset
 from app.db.session import get_db
 from app.schemas.remix_api import PresetCreateRequest, PresetRead
@@ -20,7 +20,6 @@ from app.schemas.remix_api import PresetCreateRequest, PresetRead
 router = APIRouter(prefix="/api", tags=["system"])
 
 AMBIENCE_EXTENSIONS = {".flac", ".wav"}
-GPU_HEARTBEAT_KEY = "wavecraft:worker:gpu:heartbeat"
 
 
 def _check_ffmpeg() -> dict[str, Any]:

@@ -45,8 +45,11 @@ class _RenderCancelled(Exception):
 
 
 def publish_job_event(redis_client: redis.Redis, job: Job) -> None:
-    payload = json.dumps(serialize_job_event(job))
-    redis_client.publish(job_events_channel(job.id), payload)
+    try:
+        payload = json.dumps(serialize_job_event(job))
+        redis_client.publish(job_events_channel(job.id), payload)
+    except Exception as exc:
+        logger.warning("Failed to publish job event for %s: %s", job.id, exc)
 
 
 def _mark_cancelled(db: Session, redis_client: redis.Redis, job: Job, track: Track | None) -> None:
@@ -122,13 +125,18 @@ def analyze_track_job(job_id_str: str) -> None:
             logger.info("Analyzed track %s in %.2fs", track.id, analyze_sec)
         except Exception as exc:
             logger.exception("Analysis failed for job %s", job_id_str)
-            track.status = "failed"
-            job.status = "failed"
-            job.stage = JobStage.FAILED
-            job.error_message = str(exc)
-            job.finished_at = datetime.now(UTC)
-            db.commit()
-            publish_job_event(redis_client, job)
+            db.rollback()
+            track = db.get(Track, job.track_id)
+            job = db.get(Job, job_uuid)
+            if track is not None:
+                track.status = "failed"
+            if job is not None:
+                job.status = "failed"
+                job.stage = JobStage.FAILED
+                job.error_message = str(exc)
+                job.finished_at = datetime.now(UTC)
+                db.commit()
+                publish_job_event(redis_client, job)
 
 
 def separate_stems_job(job_id_str: str, model_name: str = DEFAULT_STEM_MODEL) -> None:
@@ -247,12 +255,15 @@ def separate_stems_job(job_id_str: str, model_name: str = DEFAULT_STEM_MODEL) ->
             )
         except Exception as exc:
             logger.exception("Stem separation failed for job %s", job_id_str)
-            job.status = "failed"
-            job.stage = JobStage.FAILED
-            job.error_message = str(exc)
-            job.finished_at = datetime.now(UTC)
-            db.commit()
-            publish_job_event(redis_client, job)
+            db.rollback()
+            job = db.get(Job, job_uuid)
+            if job is not None:
+                job.status = "failed"
+                job.stage = JobStage.FAILED
+                job.error_message = str(exc)
+                job.finished_at = datetime.now(UTC)
+                db.commit()
+                publish_job_event(redis_client, job)
 
 
 def render_remix_job(job_id_str: str, preview: bool = False) -> None:
@@ -344,15 +355,14 @@ def render_remix_job(job_id_str: str, preview: bool = False) -> None:
             ambience_dir = settings.assets_path / "ambience"
             stretch_cache_dir = storage.resolve_key(storage.layer_key(track.id, "init")).parent
             stretch_cache_dir.mkdir(parents=True, exist_ok=True)
-            track_bpm = (
-                float(track.song_dna["bpm"])
-                if track.song_dna and track.song_dna.get("bpm")
-                else None
-            )
+            dna = track.song_dna or {}
+            track_bpm = float(dna["bpm"]) if dna.get("bpm") else None
+            beat_times = dna.get("beat_times") or []
+            beat_offset_sec = float(beat_times[0]) if beat_times else 0.0
             is_preview = preview or bool((job.stage_timings or {}).get("preview"))
             window = None
             if is_preview:
-                start_sec = float((track.song_dna or {}).get("preview_start_sec") or 0.0)
+                start_sec = float(dna.get("preview_start_sec") or 0.0)
                 window = (start_sec, 30.0)
 
             result = render_audio(
@@ -366,6 +376,7 @@ def render_remix_job(job_id_str: str, preview: bool = False) -> None:
                 bpm=track_bpm,
                 stretch_cache_dir=stretch_cache_dir,
                 on_progress=_on_progress,
+                beat_offset_sec=beat_offset_sec,
             )
 
             db.refresh(job)
@@ -404,11 +415,16 @@ def render_remix_job(job_id_str: str, preview: bool = False) -> None:
             return
         except Exception as exc:
             logger.exception("Render failed for job %s", job_id_str)
-            render.status = "failed"
-            render.error_message = str(exc)
-            job.status = "failed"
-            job.stage = JobStage.FAILED
-            job.error_message = str(exc)
-            job.finished_at = datetime.now(UTC)
-            db.commit()
-            publish_job_event(redis_client, job)
+            db.rollback()
+            render = db.get(Render, job.render_id) if job.render_id else None
+            job = db.get(Job, job_uuid)
+            if render is not None:
+                render.status = "failed"
+                render.error_message = str(exc)
+            if job is not None:
+                job.status = "failed"
+                job.stage = JobStage.FAILED
+                job.error_message = str(exc)
+                job.finished_at = datetime.now(UTC)
+                db.commit()
+                publish_job_event(redis_client, job)

@@ -18,16 +18,20 @@ def retrieve_similar_examples(
         return []
 
     distance_expr = PromptExample.embedding.cosine_distance(query_embedding)
-    rows = db.execute(
-        select(
-            PromptExample.prompt_text,
-            PromptExample.intent,
-            PromptExample.language,
-            distance_expr.label("distance"),
-        )
-        .order_by(distance_expr.asc())
-        .limit(top_k)
-    ).all()
+    try:
+        rows = db.execute(
+            select(
+                PromptExample.prompt_text,
+                PromptExample.intent,
+                PromptExample.language,
+                distance_expr.label("distance"),
+            )
+            .order_by(distance_expr.asc())
+            .limit(top_k)
+        ).all()
+    except Exception:
+        db.rollback()
+        raise
 
     results: list[dict[str, Any]] = []
     for row in rows:

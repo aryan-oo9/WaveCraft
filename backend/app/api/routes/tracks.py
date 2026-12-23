@@ -55,7 +55,7 @@ def _enqueue_analyze_job(settings: Settings, job_id: UUID) -> None:
 def _enqueue_separate_stems_job(settings: Settings, job_id: UUID) -> None:
     conn = redis.Redis.from_url(settings.redis_url)
     queue = Queue("gpu", connection=conn)
-    queue.enqueue("app.workers.tasks.separate_stems_job", str(job_id), job_timeout=900)
+    queue.enqueue("app.workers.tasks.separate_stems_job", str(job_id), job_timeout=1800)
 
 
 @router.post("/upload", status_code=status.HTTP_202_ACCEPTED)

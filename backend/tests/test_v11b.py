@@ -148,7 +148,7 @@ def test_repair_silently_drops_none_ambience_and_warns_on_real_unknown() -> None
 
 
 def test_chill_modes_and_7_new_studio_styles(tmp_path: Path) -> None:
-    assert ENGINE_VERSION == "0.5.0"
+    assert ENGINE_VERSION == "0.6.0"
     dna = {
         "bpm": 118.0,
         "bass_energy_ratio": 0.62,

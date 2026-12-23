@@ -9,12 +9,11 @@ import redis
 from rq import Queue
 from sqlalchemy import select
 
-from app.api.routes.system import GPU_HEARTBEAT_KEY
-from app.core.config import get_settings
+from app.core.config import GPU_HEARTBEAT_KEY, get_settings
 from app.core.logging import configure_logging
 from app.db.models import Job, JobStage
 from app.db.session import SessionLocal
-from app.workers.cpu_worker import WindowsSimpleWorker
+from app.workers.cpu_worker import WindowsSimpleWorker, fail_orphaned_jobs
 
 logger = logging.getLogger("wavecraft.worker.gpu")
 
@@ -77,9 +76,11 @@ def run_gpu_worker() -> None:
     settings = get_settings()
     configure_logging(settings.log_level)
 
-    cleaned = fail_orphaned_separate_stems_jobs()
+    conn = redis.Redis.from_url(settings.redis_url)
+    queue = Queue("gpu", connection=conn)
+    cleaned = fail_orphaned_jobs(("separate_stems",), queue=queue)
     if cleaned:
-        logger.warning("Marked %d orphaned running separate_stems job(s) as failed", cleaned)
+        logger.warning("Marked %d orphaned separate_stems job(s) as failed", cleaned)
 
     stop_event = threading.Event()
     hb_thread = threading.Thread(
@@ -89,8 +90,6 @@ def run_gpu_worker() -> None:
     )
     hb_thread.start()
 
-    conn = redis.Redis.from_url(settings.redis_url)
-    queue = Queue("gpu", connection=conn)
     worker = WindowsSimpleWorker([queue], connection=conn)
     logger.info("Starting WindowsSimpleWorker on queue 'gpu'")
     try:
