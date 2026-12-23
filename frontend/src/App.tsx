@@ -26,17 +26,19 @@ import {
   planFromPrompt,
   romanizeLyrics,
   separateTrack,
+  trackCoverUrl,
   transcribeLyrics,
   updateLyricsOffset,
   updateTrackBpm,
 } from "./api/client";
 import { BottomTransportBar } from "./components/BottomTransportBar";
-import { CoverArt } from "./components/CoverArt";
+import { CoverArt, getTrackInitials } from "./components/CoverArt";
 import { JobStatusBar } from "./components/JobStatusBar";
 import { LyricsPanel } from "./components/LyricsPanel";
 import { RemixHistoryList } from "./components/RemixHistoryList";
 import { RemixStudioPanel } from "./components/RemixStudioPanel";
 import { SongDnaPanel } from "./components/SongDnaPanel";
+import VinylDock, { type VinylMood } from "./components/studio/VinylDock";
 import { TrackList } from "./components/TrackList";
 import { UploadForm } from "./components/UploadForm";
 import {
@@ -60,6 +62,50 @@ import type {
 } from "./types/wavecraft";
 
 type StudioView = "studio" | "lyrics";
+
+function resolveVinylMood(
+  effectiveMode: "original" | "remix",
+  activeRemix: RemixItem | null,
+): VinylMood {
+  if (effectiveMode !== "remix" || !activeRemix || activeRemix.render.status !== "completed") {
+    return "original";
+  }
+  const plan = activeRemix.render.remix_plan;
+  const style = activeRemix.intent?.style ?? "";
+  const spatialMode = plan.spatial_8d.mode ?? (plan.spatial_8d.enabled ? "8d" : "off");
+  if (
+    spatialMode === "4d" ||
+    spatialMode === "8d" ||
+    spatialMode === "stereo_wide" ||
+    style === "in_another_room" ||
+    style === "another_room" ||
+    style === "underwater" ||
+    style === "spatial_8d"
+  ) {
+    return "spatial";
+  }
+  if (
+    style === "slowed_reverb" ||
+    style === "sad_heartbreak" ||
+    style === "ambient_chill" ||
+    style === "late_night_drive"
+  ) {
+    return "slowed";
+  }
+  if (style === "lofi" || style === "old_radio") {
+    return "lofi";
+  }
+  if (
+    style === "phonk_drift" ||
+    style === "club_dj" ||
+    style === "speed_up" ||
+    style === "nightcore" ||
+    style === "gym_bass"
+  ) {
+    return "energy";
+  }
+  return "custom";
+}
 
 export function App() {
   const [tracks, setTracks] = useState<Track[]>([]);
@@ -514,9 +560,15 @@ export function App() {
   }
 
   const activeTempoRatio =
-    activeRemix?.render.status === "completed"
+    playbackState.effectiveMode === "remix" && activeRemix?.render.status === "completed"
       ? activeRemix.render.remix_plan.time_pitch.tempo_ratio
       : 1.0;
+
+  const vinylMood = resolveVinylMood(playbackState.effectiveMode, activeRemix);
+  const vinylModeLabel =
+    playbackState.effectiveMode === "remix" && activeRemix?.render.status === "completed"
+      ? `${activeRemix.intent?.style ?? activeRemix.mode} ${activeTempoRatio}x`
+      : "Original";
 
   const selectedHasDna = Boolean(
     selectedTrack &&
@@ -600,9 +652,9 @@ export function App() {
 
       {/* Main 3-Column Body */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
-        {/* Left Sidebar (~260px, independently scrollable) */}
-        <aside className="hidden md:flex w-[260px] shrink-0 flex-col border-r border-white/10 bg-[#11141b]">
-          <div className="flex items-center justify-between border-b border-white/10 px-3.5 py-2.5">
+        {/* Left Sidebar (~260px, overflow-visible for docked VinylDock) */}
+        <aside className="hidden md:flex w-[260px] shrink-0 flex-col border-r border-white/10 bg-[#11141b] relative z-20 overflow-visible">
+          <div className="flex items-center justify-between border-b border-white/10 px-3.5 py-2.5 shrink-0">
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
                 Your Library
@@ -621,7 +673,7 @@ export function App() {
               Upload
             </button>
           </div>
-          <div className="flex-1 overflow-y-auto">
+          <div className="flex-1 min-h-0 overflow-y-auto">
             <TrackList
               tracks={tracks}
               selectedId={selectedId}
@@ -630,6 +682,24 @@ export function App() {
               onDelete={(track) => void handleDelete(track)}
             />
           </div>
+          {selectedTrack && (
+            <div className="shrink-0 overflow-visible border-t border-white/10 bg-[#0d1016]/80">
+              <VinylDock
+                title={selectedTrack.title}
+                initials={getTrackInitials(selectedTrack.title)}
+                coverUrl={
+                  selectedTrack.song_dna?.metadata?.has_cover
+                    ? trackCoverUrl(selectedTrack.id)
+                    : null
+                }
+                mood={vinylMood}
+                modeLabel={vinylModeLabel}
+                isPlaying={playbackState.playing}
+                tempoRatio={activeTempoRatio}
+                onTogglePlay={() => playerRef.current?.togglePlay()}
+              />
+            </div>
+          )}
         </aside>
 
         {/* Center Stage (flex-1, independently scrollable) */}

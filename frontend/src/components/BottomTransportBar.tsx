@@ -1,6 +1,5 @@
 import { Pause, Play, SkipBack, SkipForward, Volume2 } from "lucide-react";
 import type { RemixItem, Track } from "../types/wavecraft";
-import { CoverArt } from "./CoverArt";
 
 interface BottomTransportBarProps {
   track: Track | null;
@@ -49,35 +48,26 @@ export function BottomTransportBar({
 
   return (
     <footer className="h-[72px] shrink-0 border-t border-white/10 bg-[#0d1016]/95 backdrop-blur-md px-4 flex items-center justify-between gap-4">
-      {/* Left: Mini Cover + Track Info */}
+      {/* Left: Track Info (directly under docked VinylDock) */}
       <div className="flex items-center gap-3 min-w-0 w-1/4">
         {track ? (
-          <>
-            <CoverArt
-              trackId={track.id}
-              title={track.title}
-              hasCover={track.song_dna?.metadata?.has_cover}
-              className="h-11 w-11 rounded-md"
-              textClassName="text-xs"
-            />
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <p className="truncate text-xs font-semibold text-zinc-100">{track.title}</p>
-                <span
-                  className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium ${
-                    effectiveMode === "remix"
-                      ? "bg-lime-400/15 text-lime-300 border border-lime-400/30"
-                      : "bg-white/5 text-zinc-400 border border-white/10"
-                  }`}
-                >
-                  {effectiveMode === "remix" && remixLabel ? remixLabel : "Original"}
-                </span>
-              </div>
-              <p className="truncate text-[11px] text-zinc-400">
-                {track.artist || track.song_dna?.metadata?.artist || "Unknown artist"}
-              </p>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <p className="truncate text-xs font-semibold text-zinc-100">{track.title}</p>
+              <span
+                className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium ${
+                  effectiveMode === "remix"
+                    ? "bg-lime-400/15 text-lime-300 border border-lime-400/30"
+                    : "bg-white/5 text-zinc-400 border border-white/10"
+                }`}
+              >
+                {effectiveMode === "remix" && remixLabel ? remixLabel : "Original"}
+              </span>
             </div>
-          </>
+            <p className="truncate text-[11px] text-zinc-400">
+              {track.artist || track.song_dna?.metadata?.artist || "Unknown artist"}
+            </p>
+          </div>
         ) : (
           <p className="text-xs text-zinc-500">No track selected</p>
         )}

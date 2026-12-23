@@ -9,6 +9,21 @@ interface CoverArtProps {
   textClassName?: string;
 }
 
+export function getTrackInitials(title: string): string {
+  const cleaned = title
+    .replace(/[([][^)\]]*[)\]]/g, " ")
+    .replace(/[^a-zA-Z0-9\s]/g, " ")
+    .trim();
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    return `${words[0][0]}${words[1][0]}`.toUpperCase();
+  }
+  if (words.length === 1) {
+    return words[0].slice(0, 2).toUpperCase();
+  }
+  return title.replace(/[^a-zA-Z0-9]/g, "").slice(0, 2).toUpperCase() || "WC";
+}
+
 export function CoverArt({
   trackId,
   title,
@@ -22,17 +37,7 @@ export function CoverArt({
     setImgFailed(false);
   }, [trackId, hasCover]);
 
-  const cleaned = title
-    .replace(/[([][^)\]]*[)\]]/g, " ")
-    .replace(/[^a-zA-Z0-9\s]/g, " ")
-    .trim();
-  const words = cleaned.split(/\s+/).filter(Boolean);
-  const initials =
-    words.length >= 2
-      ? `${words[0][0]}${words[1][0]}`.toUpperCase()
-      : words.length === 1
-        ? words[0].slice(0, 2).toUpperCase()
-        : title.replace(/[^a-zA-Z0-9]/g, "").slice(0, 2).toUpperCase() || "WC";
+  const initials = getTrackInitials(title);
 
   if (hasCover && !imgFailed) {
     return (
