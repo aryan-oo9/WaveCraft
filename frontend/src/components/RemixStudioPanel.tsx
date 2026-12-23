@@ -302,7 +302,7 @@ export function RemixStudioPanel({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="sticky top-0 z-10 -mx-4 -mt-4 px-4 pt-4 pb-2.5 bg-[#11141b]/95 backdrop-blur-md border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
         <div className="inline-flex w-full rounded-lg border border-white/10 bg-zinc-950 p-0.5 text-xs">
           <button
             type="button"
@@ -732,7 +732,7 @@ export function RemixStudioPanel({
                 </button>
               )}
             </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2">
               {(["vocals", "drums", "bass", "other"] as const).map((stem) => (
                 <div key={stem} className="flex items-center gap-2">
                   <span className="w-14 capitalize text-zinc-400">{stem}</span>
@@ -853,7 +853,7 @@ export function RemixStudioPanel({
           </div>
 
           {/* Abbey Road Reverb + Tone */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3">
             <div className="rounded border border-zinc-800 bg-zinc-950/60 p-3 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1 font-semibold text-zinc-300">
@@ -1135,7 +1135,7 @@ export function RemixStudioPanel({
           </div>
 
           {/* Stereo & Spatial + BPM Delay & Chorus */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3">
             <div className="rounded border border-zinc-800 bg-zinc-950/60 p-3 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1 font-semibold text-zinc-300">
@@ -1486,7 +1486,7 @@ export function RemixStudioPanel({
 
           {/* DJ Motion (Sweep & Pump) */}
           <div className="rounded border border-zinc-800 bg-zinc-950/60 p-3 space-y-2.5">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3">
               <div className="space-y-1.5">
                 <label className="inline-flex items-center gap-1.5 font-semibold text-zinc-300 cursor-pointer">
                   <input

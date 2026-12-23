@@ -22,13 +22,17 @@ export function CoverArt({
     setImgFailed(false);
   }, [trackId, hasCover]);
 
+  const cleaned = title
+    .replace(/[([][^)\]]*[)\]]/g, " ")
+    .replace(/[^a-zA-Z0-9\s]/g, " ")
+    .trim();
+  const words = cleaned.split(/\s+/).filter(Boolean);
   const initials =
-    title
-      .trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((w) => w[0]?.toUpperCase() ?? "")
-      .join("") || "WC";
+    words.length >= 2
+      ? `${words[0][0]}${words[1][0]}`.toUpperCase()
+      : words.length === 1
+        ? words[0].slice(0, 2).toUpperCase()
+        : title.replace(/[^a-zA-Z0-9]/g, "").slice(0, 2).toUpperCase() || "WC";
 
   if (hasCover && !imgFailed) {
     return (

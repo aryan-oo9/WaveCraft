@@ -123,9 +123,9 @@ export function RemixHistoryList({
                     : "border-zinc-800 bg-zinc-950/60"
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
+                <div className="space-y-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-zinc-100">{styleLabel}</span>
                       <span className="font-mono text-[11px] text-zinc-400">
                         {remix.render.remix_plan.time_pitch.tempo_ratio}x
@@ -149,7 +149,7 @@ export function RemixHistoryList({
                     )}
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {ready && (
                       <>
                         <button

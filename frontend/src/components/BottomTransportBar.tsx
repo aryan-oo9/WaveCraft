@@ -1,4 +1,4 @@
-import { Languages, Pause, Play, SkipBack, SkipForward, Volume2 } from "lucide-react";
+import { Pause, Play, SkipBack, SkipForward, Volume2 } from "lucide-react";
 import type { RemixItem, Track } from "../types/wavecraft";
 import { CoverArt } from "./CoverArt";
 
@@ -12,13 +12,11 @@ interface BottomTransportBarProps {
   effectiveMode: "original" | "remix";
   hasPrev: boolean;
   hasNext: boolean;
-  activeView: "home" | "studio" | "lyrics";
   onPrevTrack: () => void;
   onNextTrack: () => void;
   onTogglePlay: () => void;
   onSetAbMode: (mode: "original" | "remix") => void;
   onVolumeChange: (vol: number) => void;
-  onToggleLyricsView: () => void;
 }
 
 function formatTime(seconds: number): string {
@@ -38,13 +36,11 @@ export function BottomTransportBar({
   effectiveMode,
   hasPrev,
   hasNext,
-  activeView,
   onPrevTrack,
   onNextTrack,
   onTogglePlay,
   onSetAbMode,
   onVolumeChange,
-  onToggleLyricsView,
 }: BottomTransportBarProps) {
   const remixReady = activeRemix?.render.status === "completed";
   const remixLabel = activeRemix
@@ -155,22 +151,8 @@ export function BottomTransportBar({
         </span>
       </div>
 
-      {/* Right: Lyrics quick toggle + Volume */}
+      {/* Right: Volume */}
       <div className="flex items-center justify-end gap-3 w-1/4">
-        <button
-          type="button"
-          onClick={onToggleLyricsView}
-          title="Toggle Lyrics View"
-          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
-            activeView === "lyrics"
-              ? "border-emerald-500/60 bg-emerald-500/15 text-emerald-300"
-              : "border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10"
-          }`}
-        >
-          <Languages className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Lyrics</span>
-        </button>
-
         <label className="flex items-center gap-2 text-xs text-zinc-400">
           <Volume2 className="h-4 w-4 shrink-0" />
           <input

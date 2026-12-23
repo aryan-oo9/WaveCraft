@@ -1,8 +1,6 @@
 import {
-  ArrowUpRight,
   Disc3,
   Globe,
-  Home,
   Languages,
   Plus,
   Sparkles,
@@ -34,7 +32,6 @@ import {
 } from "./api/client";
 import { BottomTransportBar } from "./components/BottomTransportBar";
 import { CoverArt } from "./components/CoverArt";
-import { HomeView } from "./components/HomeView";
 import { JobStatusBar } from "./components/JobStatusBar";
 import { LyricsPanel } from "./components/LyricsPanel";
 import { RemixHistoryList } from "./components/RemixHistoryList";
@@ -62,7 +59,7 @@ import type {
   WhisperModel,
 } from "./types/wavecraft";
 
-type StudioView = "home" | "studio" | "lyrics";
+type StudioView = "studio" | "lyrics";
 
 export function App() {
   const [tracks, setTracks] = useState<Track[]>([]);
@@ -558,18 +555,6 @@ export function App() {
         >
           <button
             type="button"
-            onClick={() => setActiveView("home")}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 font-medium transition-colors ${
-              activeView === "home"
-                ? "bg-zinc-100 text-zinc-950"
-                : "text-zinc-400 hover:text-zinc-100"
-            }`}
-          >
-            <Home className="h-3.5 w-3.5" />
-            Home
-          </button>
-          <button
-            type="button"
             onClick={() => setActiveView("studio")}
             className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 font-medium transition-colors ${
               activeView === "studio"
@@ -594,16 +579,8 @@ export function App() {
           </button>
         </nav>
 
-        {/* Right: + Upload & Studio status */}
+        {/* Right: Studio status */}
         <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setUploadModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500 px-3 py-1 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 transition-colors"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Upload
-          </button>
           <span
             className={`hidden sm:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
               activeJobId
@@ -638,9 +615,10 @@ export function App() {
               type="button"
               onClick={() => setUploadModalOpen(true)}
               title="Upload track"
-              className="rounded p-1 text-zinc-400 hover:bg-white/10 hover:text-zinc-100 transition-colors"
+              className="inline-flex items-center gap-1 rounded-full bg-emerald-500 px-2.5 py-1 text-[11px] font-semibold text-zinc-950 hover:bg-emerald-400 transition-colors"
             >
-              <Plus className="h-3.5 w-3.5" />
+              <Plus className="h-3 w-3" />
+              Upload
             </button>
           </div>
           <div className="flex-1 overflow-y-auto">
@@ -648,10 +626,7 @@ export function App() {
               tracks={tracks}
               selectedId={selectedId}
               deletingId={deletingId}
-              onSelect={(track) => {
-                setSelectedId(track.id);
-                if (activeView === "home") setActiveView("studio");
-              }}
+              onSelect={(track) => setSelectedId(track.id)}
               onDelete={(track) => void handleDelete(track)}
             />
           </div>
@@ -673,18 +648,6 @@ export function App() {
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
-          )}
-
-          {activeView === "home" && (
-            <HomeView
-              tracks={tracks}
-              selectedId={selectedId}
-              onSelectTrack={(track) => {
-                setSelectedId(track.id);
-                setActiveView("studio");
-              }}
-              onOpenUpload={() => setUploadModalOpen(true)}
-            />
           )}
 
           {/* Keep WaveformPlayer mounted across views so playback never interrupts */}
@@ -778,7 +741,18 @@ export function App() {
               </div>
 
               {activeView === "studio" && (
-                <div className="rounded-xl border border-white/10 bg-[#11141b] p-4 space-y-3">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setActiveView("lyrics")}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setActiveView("lyrics");
+                    }
+                  }}
+                  className="rounded-xl border border-white/10 bg-[#11141b] p-4 space-y-3 cursor-pointer hover:border-white/20 transition-colors"
+                >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <Languages className="h-4 w-4 text-zinc-400" />
@@ -789,14 +763,7 @@ export function App() {
                         </span>
                       )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setActiveView("lyrics")}
-                      className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-white/10 transition-colors"
-                    >
-                      Open Full Lyrics
-                      <ArrowUpRight className="h-3.5 w-3.5" />
-                    </button>
+                    <span className="text-[11px] text-zinc-500">Click to expand</span>
                   </div>
 
                   {lyricsCues.length > 0 ? (
@@ -807,12 +774,13 @@ export function App() {
                           <button
                             key={cue.id}
                             type="button"
-                            onClick={() =>
+                            onClick={(e) => {
+                              e.stopPropagation();
                               setSeekRequest((prev) => ({
                                 time: Math.max(0, cue.start + lyricsSyncOffset),
                                 seq: (prev?.seq ?? 0) + 1,
-                              }))
-                            }
+                              }));
+                            }}
                             className={`block w-full truncate rounded px-2.5 py-1.5 text-left text-xs transition-colors ${
                               isActive
                                 ? "bg-emerald-950/60 text-emerald-200 border border-emerald-700/50 font-medium"
@@ -830,7 +798,10 @@ export function App() {
                       <button
                         type="button"
                         disabled={selectedTrack.status !== "ready" || fetchingLyrics}
-                        onClick={() => void handleFetchLyrics(selectedTrack)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleFetchLyrics(selectedTrack);
+                        }}
                         className="inline-flex items-center gap-1.5 rounded-md border border-emerald-700/70 bg-emerald-950/40 px-2.5 py-1 text-xs font-medium text-emerald-200 hover:bg-emerald-900/50 disabled:opacity-40"
                       >
                         <Globe className="h-3.5 w-3.5" />
@@ -868,26 +839,24 @@ export function App() {
               )}
             </>
           ) : (
-            activeView !== "home" && (
-              <div className="flex flex-col items-center justify-center rounded-xl border border-white/10 bg-[#11141b] p-12 text-center space-y-3">
-                <p className="text-sm text-zinc-400">
-                  Select or upload a track to open the Studio workspace.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setUploadModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
-                >
-                  <Upload className="h-3.5 w-3.5" />
-                  Upload Track
-                </button>
-              </div>
-            )
+            <div className="flex flex-col items-center justify-center rounded-xl border border-white/10 bg-[#11141b] p-12 text-center space-y-3">
+              <p className="text-sm text-zinc-400">
+                Select or upload a track to open the Studio workspace.
+              </p>
+              <button
+                type="button"
+                onClick={() => setUploadModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                Upload Track
+              </button>
+            </div>
           )}
         </main>
 
-        {/* Right Studio Panel (~380px, independently scrollable, 4 tabs) */}
-        <aside className="hidden lg:flex w-[380px] shrink-0 flex-col border-l border-white/10 bg-[#11141b] overflow-y-auto p-4">
+        {/* Right Studio Panel (w-[420px] xl:w-[440px], independently scrollable, 4 tabs) */}
+        <aside className="hidden lg:flex w-[420px] xl:w-[440px] shrink-0 flex-col border-l border-white/10 bg-[#11141b] overflow-y-auto p-4">
           {selectedTrack ? (
             <RemixStudioPanel
               trackReady={selectedTrack.status === "ready"}
@@ -984,15 +953,11 @@ export function App() {
         effectiveMode={playbackState.effectiveMode}
         hasPrev={hasPrevTrack}
         hasNext={hasNextTrack}
-        activeView={activeView}
         onPrevTrack={handlePrevTrack}
         onNextTrack={handleNextTrack}
         onTogglePlay={() => playerRef.current?.togglePlay()}
         onSetAbMode={(mode) => playerRef.current?.setMode(mode)}
         onVolumeChange={(vol) => playerRef.current?.setVolume(vol)}
-        onToggleLyricsView={() =>
-          setActiveView((prev) => (prev === "lyrics" ? "studio" : "lyrics"))
-        }
       />
 
       {/* Upload Modal */}
