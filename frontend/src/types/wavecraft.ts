@@ -4,6 +4,26 @@ export interface SongSegment {
   label: string;
 }
 
+export interface LyricCue {
+  id: number;
+  start: number;
+  end: number;
+  text: string;
+  text_romanized?: string;
+  text_english?: string;
+}
+
+export interface TrackLyrics {
+  version: string;
+  model: string;
+  requested_language: string;
+  detected_language: string;
+  language_probability: number;
+  low_confidence: boolean;
+  wall_time_sec?: number | null;
+  cues: LyricCue[];
+}
+
 export interface SongDNA {
   analysis_version: string;
   bpm: number;
@@ -25,6 +45,7 @@ export interface SongDNA {
   structure_version?: string;
   segments?: SongSegment[];
   downbeats?: number[];
+  lyrics?: TrackLyrics;
 }
 
 export interface WaveformPeaks {

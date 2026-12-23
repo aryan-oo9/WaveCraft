@@ -90,6 +90,48 @@ export async function analyzeStructure(
   return (await res.json()) as { track_id: string; job_id: string };
 }
 
+export async function transcribeLyrics(
+  trackId: string,
+  language: "auto" | "en" | "hi" | "ur" | "pa" = "auto",
+): Promise<{ track_id: string; job_id: string; status: string }> {
+  const res = await fetch(`/api/tracks/${encodeURIComponent(trackId)}/lyrics`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ language }),
+  });
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()) as { track_id: string; job_id: string; status: string };
+}
+
+export async function romanizeLyrics(
+  trackId: string,
+  force = false,
+): Promise<{ cached: boolean; lyrics: import("../types/wavecraft").TrackLyrics }> {
+  const res = await fetch(
+    `/api/tracks/${encodeURIComponent(trackId)}/lyrics/romanize${force ? "?force=true" : ""}`,
+    { method: "POST" },
+  );
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()) as {
+    cached: boolean;
+    lyrics: import("../types/wavecraft").TrackLyrics;
+  };
+}
+
+export function lyricsExportUrl(
+  trackId: string,
+  format: "lrc" | "srt",
+  tempoRatio = 1.0,
+  mode: "original" | "romanized" | "english" = "original",
+): string {
+  const params = new URLSearchParams({
+    format,
+    tempo_ratio: tempoRatio.toFixed(4),
+    mode,
+  });
+  return `/api/tracks/${encodeURIComponent(trackId)}/lyrics/export?${params.toString()}`;
+}
+
 export async function updateTrackBpm(trackId: string, bpm: number): Promise<Track> {
   const res = await fetch(`/api/tracks/${encodeURIComponent(trackId)}/bpm`, {
     method: "PATCH",

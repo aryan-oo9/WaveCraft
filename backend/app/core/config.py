@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     embedding_device: str = "cpu"
     struct_python_path: str = ""
+    lyrics_python_path: str = ""
 
     @property
     def resolved_struct_python_path(self) -> Path:
@@ -44,6 +45,16 @@ class Settings(BaseSettings):
         if os.name == "nt":
             return REPO_ROOT / ".venv_struct" / "Scripts" / "python.exe"
         return REPO_ROOT / ".venv_struct" / "bin" / "python"
+
+    @property
+    def resolved_lyrics_python_path(self) -> Path:
+        raw = self.lyrics_python_path.strip()
+        if raw:
+            p = Path(raw)
+            return p if p.is_absolute() else (REPO_ROOT / p).resolve()
+        if os.name == "nt":
+            return REPO_ROOT / ".venv_lyrics" / "Scripts" / "python.exe"
+        return REPO_ROOT / ".venv_lyrics" / "bin" / "python"
 
     @property
     def storage_path(self) -> Path:

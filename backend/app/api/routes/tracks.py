@@ -4,7 +4,8 @@ import hashlib
 import tempfile
 import uuid
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
+from urllib.parse import quote
 from uuid import UUID
 
 import redis
@@ -16,10 +17,12 @@ from fastapi import (
     Header,
     HTTPException,
     Query,
+    Response,
     UploadFile,
     status,
 )
 from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import BaseModel, ConfigDict
 from rq import Queue
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -28,6 +31,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app.api.streaming import build_audio_range_response
 from app.audio.analysis import probe_audio_duration_sec
+from app.audio.lyrics import format_lrc, format_srt, romanize_and_translate_cues
 from app.core.config import Settings, get_settings
 from app.core.storage import LocalDiskStorage
 from app.db.models import Job, JobStage, Track, TrackStem
@@ -62,6 +66,23 @@ def _enqueue_structure_job(settings: Settings, job_id: UUID) -> None:
     conn = redis.Redis.from_url(settings.redis_url)
     queue = Queue("gpu", connection=conn)
     queue.enqueue("app.workers.tasks.analyze_structure_job", str(job_id), job_timeout=600)
+
+
+def _enqueue_lyrics_job(settings: Settings, job_id: UUID, language: str) -> None:
+    conn = redis.Redis.from_url(settings.redis_url)
+    queue = Queue("gpu", connection=conn)
+    queue.enqueue(
+        "app.workers.tasks.transcribe_lyrics_job",
+        str(job_id),
+        language,
+        job_timeout=600,
+    )
+
+
+class LyricsTranscribeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    language: Literal["auto", "en", "hi", "ur", "pa"] = "auto"
 
 
 @router.post("/upload", status_code=status.HTTP_202_ACCEPTED)
@@ -390,3 +411,150 @@ def delete_track(
     for stem_key in stem_keys:
         storage.delete(stem_key)
     return {"deleted": True, "track_id": str(track_id)}
+
+
+@router.post("/{track_id}/lyrics", status_code=status.HTTP_202_ACCEPTED)
+def transcribe_track_lyrics(
+    track_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    body: LyricsTranscribeRequest | None = None,
+) -> JSONResponse:
+    track = db.get(Track, track_id)
+    if track is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Track not found")
+
+    vocals_row = db.scalar(
+        select(TrackStem).where(
+            TrackStem.track_id == track_id,
+            TrackStem.model_name == "htdemucs",
+            TrackStem.stem_name == "vocals",
+        )
+    )
+    if not track.stems_cached or vocals_row is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cached vocals.flac stem is required; run Separate Stems first.",
+        )
+
+    active_job = db.scalar(
+        select(Job).where(
+            Job.track_id == track_id,
+            Job.job_type == "transcribe_lyrics",
+            Job.status.in_(("pending", "running")),
+        )
+    )
+    if active_job is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Lyrics transcription job {active_job.id} is already {active_job.status}",
+        )
+
+    req_lang = body.language if body is not None else "auto"
+    job = Job(
+        id=uuid.uuid4(),
+        job_type="transcribe_lyrics",
+        track_id=track_id,
+        status="pending",
+        stage=JobStage.QUEUED,
+        progress_pct=0,
+    )
+    db.add(job)
+    db.commit()
+
+    _enqueue_lyrics_job(settings, job.id, req_lang)
+    return JSONResponse(
+        status_code=status.HTTP_202_ACCEPTED,
+        content={"track_id": str(track_id), "job_id": str(job.id), "status": "pending"},
+    )
+
+
+@router.post("/{track_id}/lyrics/romanize")
+def romanize_track_lyrics(
+    track_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    force: Annotated[bool, Query()] = False,
+) -> dict[str, Any]:
+    track = db.get(Track, track_id)
+    if track is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Track not found")
+
+    dna = dict(track.song_dna or {})
+    lyrics = dict(dna.get("lyrics") or {})
+    cues = list(lyrics.get("cues") or [])
+    if not cues:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No transcribed lyrics found; run Transcribe Lyrics first.",
+        )
+
+    already_cached = all(
+        bool(c.get("text_romanized")) and bool(c.get("text_english")) for c in cues
+    )
+    if already_cached and not force:
+        return {"cached": True, "lyrics": lyrics}
+
+    if not settings.groq_api_key.strip():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="GROQ_API_KEY is not configured for AI romanization/translation.",
+        )
+
+    try:
+        updated_cues = romanize_and_translate_cues(
+            cues=cues,
+            detected_language=str(lyrics.get("detected_language") or "auto"),
+            settings=settings,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Groq romanization failed: {exc}",
+        ) from exc
+
+    lyrics["cues"] = updated_cues
+    dna["lyrics"] = lyrics
+    track.song_dna = dna
+    flag_modified(track, "song_dna")
+    db.commit()
+    return {"cached": False, "lyrics": lyrics}
+
+
+@router.get("/{track_id}/lyrics/export")
+def export_track_lyrics(
+    track_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    format: Annotated[Literal["lrc", "srt"], Query()] = "lrc",
+    tempo_ratio: Annotated[float, Query(gt=0.25, le=2.5)] = 1.0,
+    mode: Annotated[Literal["original", "romanized", "english"], Query()] = "original",
+) -> Response:
+    track = db.get(Track, track_id)
+    if track is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Track not found")
+
+    lyrics = (track.song_dna or {}).get("lyrics") or {}
+    cues = list(lyrics.get("cues") or [])
+    if not cues:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No transcribed lyrics available to export.",
+        )
+
+    content = (
+        format_srt(cues, tempo_ratio=tempo_ratio, mode=mode)
+        if format == "srt"
+        else format_lrc(cues, tempo_ratio=tempo_ratio, mode=mode)
+    )
+    filename = f"{track.title}_lyrics.{format}"
+    ascii_fallback = filename.encode("ascii", "ignore").decode("ascii") or f"lyrics.{format}"
+    encoded = quote(filename)
+    return Response(
+        content=content,
+        media_type="text/plain; charset=utf-8",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="{ascii_fallback}"; filename*=UTF-8\'\'{encoded}'
+            )
+        },
+    )

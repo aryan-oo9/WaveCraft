@@ -78,7 +78,10 @@ def run_gpu_worker() -> None:
 
     conn = redis.Redis.from_url(settings.redis_url)
     queue = Queue("gpu", connection=conn)
-    cleaned = fail_orphaned_jobs(("separate_stems", "analyze_structure"), queue=queue)
+    cleaned = fail_orphaned_jobs(
+        ("separate_stems", "analyze_structure", "transcribe_lyrics"),
+        queue=queue,
+    )
     if cleaned:
         logger.warning("Marked %d orphaned separate_stems job(s) as failed", cleaned)
 

@@ -1,6 +1,7 @@
 # Python
 .venv/
 .venv_struct/
+.venv_lyrics/
 __pycache__/
 *.py[cod]
 *$py.class
@@ -25,6 +26,7 @@ spike/input/*
 spike/output/*
 !spike/output/.gitkeep
 spike/structure_out/
+spike/lyrics_out/
 
 # Model & audio caches
 .cache/

@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.audio.analysis import ANALYSIS_VERSION, analyze_audio_file
+from app.audio.lyrics import LYRICS_VERSION, chunk_segments_to_cues, transcribe_vocals_from_stems
 from app.audio.render import render_audio
 from app.audio.separation import DEFAULT_STEM_MODEL, separate_track_stems
 from app.audio.structure import STRUCTURE_VERSION, analyze_structure_from_stems
@@ -379,6 +380,126 @@ def analyze_structure_job(job_id_str: str) -> None:
             )
         except Exception as exc:
             logger.exception("Structure analysis failed for job %s", job_id_str)
+            db.rollback()
+            job = db.get(Job, job_uuid)
+            if job is not None:
+                job.status = "failed"
+                job.stage = JobStage.FAILED
+                job.error_message = str(exc)
+                job.finished_at = datetime.now(UTC)
+                db.commit()
+                publish_job_event(redis_client, job)
+
+
+def transcribe_lyrics_job(job_id_str: str, language: str = "auto") -> None:
+    """RQ gpu task: run isolated faster-whisper on cached vocals.flac and store cues."""
+    settings = get_settings()
+    storage = LocalDiskStorage(settings.storage_path)
+    redis_client = redis.Redis.from_url(settings.redis_url, decode_responses=True)
+    job_uuid = UUID(job_id_str)
+
+    with SessionLocal() as db:
+        job = db.get(Job, job_uuid)
+        if job is None:
+            logger.error("Lyrics job %s not found", job_id_str)
+            return
+
+        track = db.get(Track, job.track_id)
+        if track is None:
+            job.status = "failed"
+            job.stage = JobStage.FAILED
+            job.error_message = "Associated track not found"
+            job.finished_at = datetime.now(UTC)
+            db.commit()
+            publish_job_event(redis_client, job)
+            return
+
+        if job.cancel_requested:
+            _mark_cancelled(db, redis_client, job, track)
+            return
+
+        vocals_row = db.scalar(
+            select(TrackStem).where(
+                TrackStem.track_id == track.id,
+                TrackStem.model_name == DEFAULT_STEM_MODEL,
+                TrackStem.stem_name == "vocals",
+            )
+        )
+        if vocals_row is None:
+            job.status = "failed"
+            job.stage = JobStage.FAILED
+            job.error_message = "Cached vocals.flac stem is required; run Separate Stems first."
+            job.finished_at = datetime.now(UTC)
+            db.commit()
+            publish_job_event(redis_client, job)
+            return
+
+        job.status = "running"
+        job.stage = JobStage.ANALYZING
+        job.progress_pct = 20
+        job.started_at = datetime.now(UTC)
+        db.commit()
+        publish_job_event(redis_client, job)
+
+        try:
+            vocals_path = storage.resolve_key(vocals_row.file_key)
+            out_json = storage.resolve_key(
+                storage.layer_key(track.id, "lyrics")
+            ).with_suffix(".json")
+            dna = dict(track.song_dna or {})
+            hint_sec = (
+                float(dna["preview_start_sec"])
+                if dna.get("preview_start_sec") is not None
+                else None
+            )
+
+            raw = transcribe_vocals_from_stems(
+                vocals_path=vocals_path,
+                output_json_path=out_json,
+                language=language,
+                vocal_hint_sec=hint_sec,
+                lyrics_python_path=settings.resolved_lyrics_python_path,
+            )
+
+            db.refresh(job)
+            if job.cancel_requested:
+                _mark_cancelled(db, redis_client, job, track)
+                return
+
+            cues = chunk_segments_to_cues(raw.get("segments") or [])
+            lang_prob = float(raw.get("language_probability") or 0.0)
+            dna["lyrics"] = {
+                "version": LYRICS_VERSION,
+                "model": raw.get("model", "large-v3-turbo"),
+                "requested_language": language,
+                "detected_language": raw.get("language", language),
+                "language_probability": round(lang_prob, 4),
+                "low_confidence": (lang_prob < 0.70 and language == "auto"),
+                "wall_time_sec": raw.get("wall_time_sec"),
+                "cues": cues,
+            }
+            track.song_dna = dna
+            flag_modified(track, "song_dna")
+
+            timings = dict(job.stage_timings or {})
+            if raw.get("wall_time_sec") is not None:
+                timings["lyrics"] = raw["wall_time_sec"]
+            job.stage_timings = timings
+            job.status = "completed"
+            job.stage = JobStage.COMPLETED
+            job.progress_pct = 100
+            job.finished_at = datetime.now(UTC)
+            db.commit()
+            publish_job_event(redis_client, job)
+            logger.info(
+                "Transcribed %d lyric cues for track %s (lang=%s, p=%.3f)",
+                len(cues),
+                track.id,
+                dna["lyrics"]["detected_language"],
+                lang_prob,
+            )
+        except Exception as exc:
+            logger.exception("Lyrics transcription failed for job %s", job_id_str)
             db.rollback()
             job = db.get(Job, job_uuid)
             if job is not None:

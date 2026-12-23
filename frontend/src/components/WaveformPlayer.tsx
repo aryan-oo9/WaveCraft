@@ -8,6 +8,7 @@ interface WaveformPlayerProps {
   track: Track;
   activeRemix: RemixItem | null;
   seekRequest?: { time: number; seq: number } | null;
+  onTimeUpdate?: (timeSec: number) => void;
 }
 
 function formatTime(seconds: number): string {
@@ -17,7 +18,12 @@ function formatTime(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
-export function WaveformPlayer({ track, activeRemix, seekRequest }: WaveformPlayerProps) {
+export function WaveformPlayer({
+  track,
+  activeRemix,
+  seekRequest,
+  onTimeUpdate,
+}: WaveformPlayerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const wsRef = useRef<WaveSurfer | null>(null);
   const pendingSeekRef = useRef<{ time: number; autoPlay: boolean } | null>(null);
@@ -117,7 +123,10 @@ export function WaveformPlayer({ track, activeRemix, seekRequest }: WaveformPlay
     ws.on("play", () => setPlaying(true));
     ws.on("pause", () => setPlaying(false));
     ws.on("finish", () => setPlaying(false));
-    ws.on("timeupdate", (t) => setCurrentTime(t));
+    ws.on("timeupdate", (t) => {
+      setCurrentTime(t);
+      onTimeUpdate?.(t);
+    });
     ws.on("ready", (d) => {
       if (d > 0) setDuration(d);
       const pending = pendingSeekRef.current;

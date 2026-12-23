@@ -13,10 +13,13 @@ import {
   listTrackRemixes,
   listTracks,
   planFromPrompt,
+  romanizeLyrics,
   separateTrack,
+  transcribeLyrics,
   updateTrackBpm,
 } from "./api/client";
 import { JobStatusBar } from "./components/JobStatusBar";
+import { LyricsPanel } from "./components/LyricsPanel";
 import { RemixHistoryList } from "./components/RemixHistoryList";
 import { RemixStudioPanel } from "./components/RemixStudioPanel";
 import { SongDnaPanel } from "./components/SongDnaPanel";
@@ -43,6 +46,9 @@ export function App() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [separating, setSeparating] = useState(false);
   const [analyzingStructure, setAnalyzingStructure] = useState(false);
+  const [transcribingLyrics, setTranscribingLyrics] = useState(false);
+  const [romanizingLyrics, setRomanizingLyrics] = useState(false);
+  const [playbackTimeSec, setPlaybackTimeSec] = useState(0);
   const [seekRequest, setSeekRequest] = useState<{ time: number; seq: number } | null>(null);
   const [clearNoticeSignal, setClearNoticeSignal] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -175,6 +181,37 @@ export function App() {
       setError(err instanceof ApiError ? err.detail : "Failed to start structure analysis.");
     } finally {
       setAnalyzingStructure(false);
+    }
+  }
+
+  async function handleTranscribeLyrics(
+    track: Track,
+    language: "auto" | "en" | "hi" | "ur" | "pa",
+  ) {
+    setTranscribingLyrics(true);
+    setError(null);
+    try {
+      const res = await transcribeLyrics(track.id, language);
+      if (res.job_id) {
+        setActiveJobId(res.job_id);
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Failed to start lyrics transcription.");
+    } finally {
+      setTranscribingLyrics(false);
+    }
+  }
+
+  async function handleRomanizeLyrics(track: Track) {
+    setRomanizingLyrics(true);
+    setError(null);
+    try {
+      await romanizeLyrics(track.id);
+      await refreshTracks(track.id);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Failed to romanize/translate lyrics.");
+    } finally {
+      setRomanizingLyrics(false);
     }
   }
 
@@ -395,6 +432,7 @@ export function App() {
                 track={selectedTrack}
                 activeRemix={activeRemix}
                 seekRequest={seekRequest}
+                onTimeUpdate={setPlaybackTimeSec}
               />
               <RemixStudioPanel
                 trackReady={selectedTrack.status === "ready"}
@@ -437,6 +475,23 @@ export function App() {
                 onAnalyzeStructure={() => void handleAnalyzeStructure(selectedTrack)}
                 onSeekTo={(time) => setSeekRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))}
                 onUpdateBpm={(bpm) => void handleUpdateBpm(selectedTrack.id, bpm)}
+              />
+              <LyricsPanel
+                trackId={selectedTrack.id}
+                trackReady={selectedTrack.status === "ready"}
+                stemsCached={selectedTrack.stems_cached}
+                lyrics={selectedTrack.song_dna?.lyrics}
+                currentTimeSec={playbackTimeSec}
+                activeTempoRatio={
+                  activeRemix?.render.status === "completed"
+                    ? activeRemix.render.remix_plan.time_pitch.tempo_ratio
+                    : 1.0
+                }
+                transcribing={transcribingLyrics}
+                romanizing={romanizingLyrics}
+                onTranscribe={(lang) => void handleTranscribeLyrics(selectedTrack, lang)}
+                onRomanize={() => void handleRomanizeLyrics(selectedTrack)}
+                onSeekTo={(time) => setSeekRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))}
               />
             </>
           ) : (
