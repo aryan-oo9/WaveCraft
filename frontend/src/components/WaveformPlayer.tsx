@@ -32,6 +32,8 @@ export function WaveformPlayer({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const wsRef = useRef<WaveSurfer | null>(null);
   const pendingSeekRef = useRef<{ time: number; autoPlay: boolean } | null>(null);
+  const onTimeUpdateRef = useRef(onTimeUpdate);
+  onTimeUpdateRef.current = onTimeUpdate;
 
   const [sourceMode, setSourceMode] = useState<"original" | "remix">("original");
   const [playing, setPlaying] = useState(false);
@@ -101,14 +103,21 @@ export function WaveformPlayer({
       ? track.song_dna.duration_sec / Math.max(tempoRatio, 0.5)
       : (track.song_dna?.duration_sec ?? 0);
 
+  const hasPeaks = Boolean(track.waveform_peaks?.peaks?.length);
+  const peaksRef = useRef(track.waveform_peaks?.peaks);
+  peaksRef.current = track.waveform_peaks?.peaks;
+  const estimatedDurationRef = useRef(estimatedDuration);
+  estimatedDurationRef.current = estimatedDuration;
+
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
     setPlaying(false);
-    setDuration(estimatedDuration);
+    const initialDuration = estimatedDurationRef.current;
+    setDuration(initialDuration);
 
-    const peaks = track.waveform_peaks?.peaks;
+    const peaks = peaksRef.current;
     const mediaEl = document.createElement("audio");
     mediaEl.crossOrigin = "anonymous";
     const ws = WaveSurfer.create({
@@ -124,7 +133,7 @@ export function WaveformPlayer({
       media: mediaEl,
       url: audioUrl,
       peaks: effectiveMode === "original" && peaks ? [peaks] : undefined,
-      duration: estimatedDuration > 0 ? estimatedDuration : undefined,
+      duration: initialDuration > 0 ? initialDuration : undefined,
     });
 
     ws.setVolume(effectiveVolume);
@@ -133,7 +142,7 @@ export function WaveformPlayer({
     ws.on("finish", () => setPlaying(false));
     ws.on("timeupdate", (t) => {
       setCurrentTime(t);
-      onTimeUpdate?.(t);
+      onTimeUpdateRef.current?.(t);
     });
     ws.on("ready", (d) => {
       if (d > 0) setDuration(d);
@@ -151,10 +160,18 @@ export function WaveformPlayer({
 
     wsRef.current = ws;
     return () => {
+      const media = ws.getMediaElement();
+      ws.pause();
+      if (media) {
+        media.pause();
+        media.currentTime = 0;
+        media.removeAttribute("src");
+        media.load();
+      }
       ws.destroy();
       wsRef.current = null;
     };
-  }, [audioUrl, effectiveMode, estimatedDuration, track.id, track.waveform_peaks]);
+  }, [audioUrl, effectiveMode, track.id, hasPeaks]);
 
   useEffect(() => {
     wsRef.current?.setVolume(effectiveVolume);
