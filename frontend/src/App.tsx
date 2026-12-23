@@ -52,8 +52,6 @@ export function App() {
   const [transcribingLyrics, setTranscribingLyrics] = useState(false);
   const [romanizingLyrics, setRomanizingLyrics] = useState(false);
   const [playbackTimeSec, setPlaybackTimeSec] = useState(0);
-  const [livePreviewEnabled, setLivePreviewEnabled] = useState(false);
-  const [livePreviewPlan, setLivePreviewPlan] = useState<RemixPlan | null>(null);
   const [seekRequest, setSeekRequest] = useState<{ time: number; seq: number } | null>(null);
   const [clearNoticeSignal, setClearNoticeSignal] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -461,8 +459,6 @@ export function App() {
                 activeRemix={activeRemix}
                 seekRequest={seekRequest}
                 onTimeUpdate={setPlaybackTimeSec}
-                livePreviewEnabled={livePreviewEnabled}
-                livePreviewPlan={livePreviewPlan}
               />
               <RemixStudioPanel
                 trackReady={selectedTrack.status === "ready"}
@@ -483,9 +479,6 @@ export function App() {
                 onDeletePreset={(p) => void handleDeletePreset(p)}
                 onSavePreset={handleSavePreset}
                 onSaveAdaptivePreset={handleSaveAdaptivePreset}
-                livePreviewEnabled={livePreviewEnabled}
-                onToggleLivePreview={setLivePreviewEnabled}
-                onKnobPlanChange={setLivePreviewPlan}
                 onRenderPlan={(plan, mode, preview, promptText) =>
                   void handleRenderPlan(plan, mode, preview, promptText)
                 }

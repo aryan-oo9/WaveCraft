@@ -142,9 +142,6 @@ interface RemixStudioPanelProps {
   onDeletePreset: (preset: Preset) => void;
   onSavePreset: (name: string, plan: RemixPlan) => Promise<void>;
   onSaveAdaptivePreset: (name: string, intent: IntentPayload, description: string) => Promise<void>;
-  livePreviewEnabled: boolean;
-  onToggleLivePreview: (enabled: boolean) => void;
-  onKnobPlanChange: (plan: RemixPlan) => void;
   onRenderPlan: (
     plan: RemixPlan,
     mode: "preset" | "knobs" | "prompt",
@@ -172,9 +169,6 @@ export function RemixStudioPanel({
   onDeletePreset,
   onSavePreset,
   onSaveAdaptivePreset,
-  livePreviewEnabled,
-  onToggleLivePreview,
-  onKnobPlanChange,
   onRenderPlan,
 }: RemixStudioPanelProps) {
   const [tab, setTab] = useState<"presets" | "prompt" | "knobs">("presets");
@@ -194,10 +188,6 @@ export function RemixStudioPanel({
   const recipeInputRef = useRef<HTMLInputElement | null>(null);
 
   const activePreset = presets.find((p) => p.id === selectedPresetId) ?? null;
-
-  useEffect(() => {
-    onKnobPlanChange(knobPlan);
-  }, [knobPlan, onKnobPlanChange]);
 
   async function handleImportRecipe(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -1693,21 +1683,11 @@ export function RemixStudioPanel({
             </div>
           )}
 
-          {/* Live Preview & Recipe Import bar */}
+          {/* Recipe Import bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-zinc-800 bg-zinc-950/60 px-3 py-2">
-            <label className="inline-flex items-center gap-1.5 font-medium text-zinc-200 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={livePreviewEnabled}
-                onChange={(e) => onToggleLivePreview(e.target.checked)}
-                className="accent-emerald-400"
-              />
-              Live Preview (approx.)
-              <InfoTip
-                text="Applies real-time Web Audio tempo, bass shelf, and low-pass filter to Original playback while dragging knobs. Automatically bypassed when playing a rendered Remix."
-                label="Live Preview info"
-              />
-            </label>
+            <span className="text-zinc-400">
+              Shareable Recipe JSON
+            </span>
 
             <div className="flex items-center gap-2">
               <input
