@@ -1,5 +1,5 @@
-import { Loader2, RotateCcw, Sliders, Sparkles, Trash2, Upload, VolumeX } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Info, Loader2, RotateCcw, Sliders, Sparkles, Trash2, Upload, VolumeX } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ApiError, validateRecipe } from "../api/client";
 import type {
   AmbienceItem,
@@ -148,6 +148,8 @@ interface RemixStudioPanelProps {
     preview: boolean,
     promptText?: string,
   ) => void;
+  presetsFooter?: ReactNode;
+  infoContent?: ReactNode;
 }
 
 export function RemixStudioPanel({
@@ -170,8 +172,10 @@ export function RemixStudioPanel({
   onSavePreset,
   onSaveAdaptivePreset,
   onRenderPlan,
+  presetsFooter,
+  infoContent,
 }: RemixStudioPanelProps) {
-  const [tab, setTab] = useState<"presets" | "prompt" | "knobs">("presets");
+  const [tab, setTab] = useState<"presets" | "prompt" | "knobs" | "info">("presets");
   const [spatialMode, setSpatialMode] = useState<SpatialMode>("off");
   const [ambienceName, setAmbienceName] = useState("");
   const [ambienceLevel, setAmbienceLevel] = useState<"subtle" | "medium" | "present">("medium");
@@ -297,13 +301,13 @@ export function RemixStudioPanel({
   }
 
   return (
-    <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4 space-y-3">
+    <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded border border-zinc-700 bg-zinc-950 p-0.5 text-xs">
+        <div className="inline-flex w-full rounded-lg border border-white/10 bg-zinc-950 p-0.5 text-xs">
           <button
             type="button"
             onClick={() => setTab("presets")}
-            className={`rounded px-3 py-1 font-medium ${
+            className={`flex-1 rounded-md px-2.5 py-1.5 font-medium transition-colors ${
               tab === "presets" ? "bg-zinc-100 text-zinc-950" : "text-zinc-400 hover:text-zinc-200"
             }`}
           >
@@ -312,22 +316,32 @@ export function RemixStudioPanel({
           <button
             type="button"
             onClick={() => setTab("prompt")}
-            className={`inline-flex items-center gap-1 rounded px-3 py-1 font-medium ${
+            className={`flex-1 inline-flex items-center justify-center gap-1 rounded-md px-2.5 py-1.5 font-medium transition-colors ${
               tab === "prompt" ? "bg-zinc-100 text-zinc-950" : "text-zinc-400 hover:text-zinc-200"
             }`}
           >
             <Sparkles className="h-3 w-3" />
-            AI Prompt
+            AI
           </button>
           <button
             type="button"
             onClick={() => setTab("knobs")}
-            className={`inline-flex items-center gap-1 rounded px-3 py-1 font-medium ${
+            className={`flex-1 inline-flex items-center justify-center gap-1 rounded-md px-2.5 py-1.5 font-medium transition-colors ${
               tab === "knobs" ? "bg-zinc-100 text-zinc-950" : "text-zinc-400 hover:text-zinc-200"
             }`}
           >
             <Sliders className="h-3 w-3" />
             Knobs
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("info")}
+            className={`flex-1 inline-flex items-center justify-center gap-1 rounded-md px-2.5 py-1.5 font-medium transition-colors ${
+              tab === "info" ? "bg-zinc-100 text-zinc-950" : "text-zinc-400 hover:text-zinc-200"
+            }`}
+          >
+            <Info className="h-3 w-3" />
+            Info
           </button>
         </div>
 
@@ -485,7 +499,10 @@ export function RemixStudioPanel({
               )}
             </div>
           )}
+          {presetsFooter}
         </>
+      ) : tab === "info" ? (
+        <div className="space-y-4">{infoContent}</div>
       ) : tab === "prompt" ? (
         <div className="space-y-3 text-xs">
           <div className="space-y-2">

@@ -1,5 +1,6 @@
 import { Trash2 } from "lucide-react";
 import type { Track } from "../types/wavecraft";
+import { CoverArt } from "./CoverArt";
 
 interface TrackListProps {
   tracks: Track[];
@@ -9,21 +10,6 @@ interface TrackListProps {
   onDelete: (track: Track) => void;
 }
 
-function StatusBadge({ status }: { status: string }) {
-  const styles =
-    status === "ready"
-      ? "border-emerald-800 bg-emerald-950/60 text-emerald-300"
-      : status === "failed"
-        ? "border-red-800 bg-red-950/60 text-red-300"
-        : "border-amber-800 bg-amber-950/60 text-amber-300";
-
-  return (
-    <span className={`rounded border px-1.5 py-0.5 text-[11px] font-medium ${styles}`}>
-      {status}
-    </span>
-  );
-}
-
 export function TrackList({
   tracks,
   selectedId,
@@ -31,66 +17,75 @@ export function TrackList({
   onSelect,
   onDelete,
 }: TrackListProps) {
+  if (tracks.length === 0) {
+    return (
+      <p className="px-3 py-6 text-center text-xs text-zinc-500">
+        No tracks uploaded yet.
+      </p>
+    );
+  }
+
   return (
-    <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4 space-y-3">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-zinc-200">Track Library</h2>
-        <span className="text-xs text-zinc-500">{tracks.length} tracks</span>
-      </div>
+    <ul className="space-y-1 p-2">
+      {tracks.map((track) => {
+        const selected = track.id === selectedId;
+        const hasDna = typeof track.song_dna?.bpm === "number" && track.song_dna?.musical_key;
+        const artistName =
+          track.artist || track.song_dna?.metadata?.artist || "Unknown artist";
 
-      {tracks.length === 0 ? (
-        <p className="text-xs text-zinc-500 py-4 text-center">
-          No tracks uploaded yet.
-        </p>
-      ) : (
-        <ul className="space-y-1.5">
-          {tracks.map((track) => {
-            const selected = track.id === selectedId;
-            return (
-              <li
-                key={track.id}
-                onClick={() => onSelect(track)}
-                className={`flex cursor-pointer items-center justify-between gap-2 rounded border px-3 py-2 text-sm transition-colors ${
-                  selected
-                    ? "border-zinc-500 bg-zinc-800/80"
-                    : "border-zinc-800 bg-zinc-950/50 hover:border-zinc-700"
-                }`}
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium text-zinc-100">{track.title}</p>
-                  <p className="truncate text-xs text-zinc-500">
-                    {track.artist || "Unknown artist"}
-                    {typeof track.song_dna?.bpm === "number" && track.song_dna?.musical_key
-                      ? ` · ${track.song_dna.bpm} BPM · ${track.song_dna.musical_key}`
-                      : ""}
-                  </p>
-                </div>
+        return (
+          <li
+            key={track.id}
+            onClick={() => onSelect(track)}
+            className={`group flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 text-xs transition-colors ${
+              selected
+                ? "bg-white/10 text-white"
+                : "text-zinc-300 hover:bg-white/[0.05]"
+            }`}
+          >
+            <CoverArt
+              trackId={track.id}
+              title={track.title}
+              hasCover={track.song_dna?.metadata?.has_cover}
+              className="h-9 w-9 rounded"
+              textClassName="text-[11px]"
+            />
 
-                <div className="flex items-center gap-2 shrink-0">
-                  {track.stems_cached && (
-                    <span className="rounded border border-sky-800 bg-sky-950/60 px-1.5 py-0.5 text-[11px] font-medium text-sky-300">
-                      stems
-                    </span>
-                  )}
-                  <StatusBadge status={track.status} />
-                  <button
-                    type="button"
-                    title="Delete track"
-                    disabled={deletingId === track.id}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onDelete(track);
-                    }}
-                    className="rounded p-1 text-zinc-500 hover:bg-zinc-800 hover:text-red-400 disabled:opacity-40"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <p className="truncate font-medium text-zinc-100">{track.title}</p>
+                {track.stems_cached && (
+                  <span
+                    title="Stems cached"
+                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-400"
+                  />
+                )}
+              </div>
+              <p className="truncate text-[11px] text-zinc-400">
+                {artistName}
+                {hasDna
+                  ? ` · ${Math.round(track.song_dna!.bpm)} BPM · ${track.song_dna!.musical_key}`
+                  : track.status !== "ready"
+                    ? ` · ${track.status}`
+                    : ""}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              title="Delete track"
+              disabled={deletingId === track.id}
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete(track);
+              }}
+              className="shrink-0 rounded p-1 text-zinc-500 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-white/10 hover:text-red-400 disabled:opacity-40 transition-opacity"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

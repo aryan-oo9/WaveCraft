@@ -1,4 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
+import {
+  ArrowUpRight,
+  Disc3,
+  Globe,
+  Home,
+  Languages,
+  Plus,
+  Sparkles,
+  Upload,
+  X,
+} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ApiError,
   analyzeStructure,
@@ -21,6 +32,9 @@ import {
   updateLyricsOffset,
   updateTrackBpm,
 } from "./api/client";
+import { BottomTransportBar } from "./components/BottomTransportBar";
+import { CoverArt } from "./components/CoverArt";
+import { HomeView } from "./components/HomeView";
 import { JobStatusBar } from "./components/JobStatusBar";
 import { LyricsPanel } from "./components/LyricsPanel";
 import { RemixHistoryList } from "./components/RemixHistoryList";
@@ -28,7 +42,11 @@ import { RemixStudioPanel } from "./components/RemixStudioPanel";
 import { SongDnaPanel } from "./components/SongDnaPanel";
 import { TrackList } from "./components/TrackList";
 import { UploadForm } from "./components/UploadForm";
-import { WaveformPlayer } from "./components/WaveformPlayer";
+import {
+  type PlaybackStateSnapshot,
+  WaveformPlayer,
+  type WaveformPlayerHandle,
+} from "./components/WaveformPlayer";
 import type {
   AmbienceItem,
   IntentPayload,
@@ -44,9 +62,14 @@ import type {
   WhisperModel,
 } from "./types/wavecraft";
 
+type StudioView = "home" | "studio" | "lyrics";
+
 export function App() {
   const [tracks, setTracks] = useState<Track[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [activeView, setActiveView] = useState<StudioView>("studio");
+  const [uploadModalOpen, setUploadModalOpen] = useState(false);
+
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [separating, setSeparating] = useState(false);
@@ -72,6 +95,16 @@ export function App() {
   const [remixes, setRemixes] = useState<RemixItem[]>([]);
   const [activeRemixId, setActiveRemixId] = useState<string | null>(null);
   const [deletingRemixId, setDeletingRemixId] = useState<string | null>(null);
+
+  const playerRef = useRef<WaveformPlayerHandle | null>(null);
+  const [playbackState, setPlaybackState] = useState<PlaybackStateSnapshot>({
+    playing: false,
+    currentTime: 0,
+    duration: 0,
+    volume: 0.85,
+    effectiveMode: "original",
+    loudnessLabel: null,
+  });
 
   const refreshTracks = useCallback(async (selectTrackId?: string) => {
     try {
@@ -132,8 +165,61 @@ export function App() {
     }
   }, [selectedId, refreshRemixes]);
 
+  // Global keyboard shortcuts (ignored inside inputs, textareas, selects)
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape" && uploadModalOpen) {
+        setUploadModalOpen(false);
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (e.code === "Space") {
+        e.preventDefault();
+        playerRef.current?.togglePlay();
+      } else if (e.key === "a" || e.key === "A") {
+        e.preventDefault();
+        playerRef.current?.toggleAbMode();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        playerRef.current?.seekBy(-5);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        playerRef.current?.seekBy(5);
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [uploadModalOpen]);
+
   const selectedTrack = tracks.find((t) => t.id === selectedId) ?? null;
   const activeRemix = remixes.find((r) => r.id === activeRemixId) ?? null;
+  const selectedIndex = tracks.findIndex((t) => t.id === selectedId);
+  const hasPrevTrack = selectedIndex > 0;
+  const hasNextTrack = selectedIndex >= 0 && selectedIndex < tracks.length - 1;
+
+  function handlePrevTrack() {
+    if (hasPrevTrack) {
+      setSelectedId(tracks[selectedIndex - 1].id);
+    }
+  }
+
+  function handleNextTrack() {
+    if (hasNextTrack) {
+      setSelectedId(tracks[selectedIndex + 1].id);
+    }
+  }
 
   function handleUploaded(res: TrackUploadResponse) {
     setError(null);
@@ -141,6 +227,8 @@ export function App() {
       setActiveJobId(res.job_id);
     }
     void refreshTracks(res.track_id);
+    setActiveView("studio");
+    setUploadModalOpen(false);
   }
 
   const handleJobFinished = useCallback(
@@ -302,7 +390,9 @@ export function App() {
           intent: {
             ...preset.intent,
             spatial_mode: opts.spatialMode !== "off" ? opts.spatialMode : preset.intent.spatial_mode,
-            spatial_8d: opts.spatialMode === "8d" || (opts.spatialMode === "off" && preset.intent.spatial_8d),
+            spatial_8d:
+              opts.spatialMode === "8d" ||
+              (opts.spatialMode === "off" && preset.intent.spatial_8d),
             ambience: [{ name: opts.ambienceName, level: opts.ambienceLevel }],
           },
         });
@@ -426,133 +516,512 @@ export function App() {
     }
   }
 
+  const activeTempoRatio =
+    activeRemix?.render.status === "completed"
+      ? activeRemix.render.remix_plan.time_pitch.tempo_ratio
+      : 1.0;
+
+  const selectedHasDna = Boolean(
+    selectedTrack &&
+      selectedTrack.song_dna &&
+      typeof selectedTrack.song_dna.bpm === "number",
+  );
+
+  const selectedLyrics = selectedTrack?.song_dna?.lyrics;
+  const lyricsCues = selectedLyrics?.cues ?? [];
+  const lyricsSyncOffset = selectedLyrics?.sync_offset_sec ?? 0.0;
+  const effectiveLyricsTime = playbackTimeSec * (activeTempoRatio > 0 ? activeTempoRatio : 1.0) - lyricsSyncOffset;
+  const activeCueIndex = lyricsCues.findIndex(
+    (c) => effectiveLyricsTime >= c.start && effectiveLyricsTime <= c.end,
+  );
+  const previewSliceStart = Math.max(0, activeCueIndex > 0 ? activeCueIndex - 1 : 0);
+  const previewCues = lyricsCues.slice(previewSliceStart, previewSliceStart + 4);
+
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.07),_transparent_55%)]">
-      <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-zinc-950/85 backdrop-blur-md px-6 py-3">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-7 w-7 items-center justify-center rounded-md border border-emerald-500/30 bg-emerald-500/10 font-mono text-xs font-bold text-emerald-300">
-              W
-            </div>
-            <div className="flex items-baseline gap-2.5">
-              <h1 className="text-base font-semibold tracking-tight text-zinc-50">WaveCraft</h1>
-              <span className="rounded border border-zinc-800 bg-zinc-900/90 px-2 py-0.5 font-mono text-[11px] text-zinc-300">
-                v1.1 · Local-First AI Remix Studio
-              </span>
-            </div>
+    <div className="h-screen overflow-hidden flex flex-col bg-[#090b0f] text-zinc-100">
+      {/* Top Slim Header (~52px) */}
+      <header className="h-[52px] shrink-0 border-b border-white/10 bg-[#0d1016]/90 backdrop-blur-md px-4 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-7 w-7 items-center justify-center rounded-md border border-emerald-500/40 bg-emerald-500/15 font-mono text-xs font-bold text-emerald-300">
+            W
           </div>
-          <div className="flex items-center gap-2 text-xs text-zinc-400">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-800/60 bg-emerald-950/40 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              Studio Ready
-            </span>
-          </div>
+          <span className="text-sm font-semibold tracking-tight text-zinc-50">WaveCraft</span>
+          <span className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+            v1.4
+          </span>
+        </div>
+
+        {/* Center View Switcher */}
+        <nav
+          aria-label="Studio views"
+          className="inline-flex rounded-lg border border-white/10 bg-zinc-950 p-0.5 text-xs"
+        >
+          <button
+            type="button"
+            onClick={() => setActiveView("home")}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 font-medium transition-colors ${
+              activeView === "home"
+                ? "bg-zinc-100 text-zinc-950"
+                : "text-zinc-400 hover:text-zinc-100"
+            }`}
+          >
+            <Home className="h-3.5 w-3.5" />
+            Home
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveView("studio")}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 font-medium transition-colors ${
+              activeView === "studio"
+                ? "bg-zinc-100 text-zinc-950"
+                : "text-zinc-400 hover:text-zinc-100"
+            }`}
+          >
+            <Disc3 className="h-3.5 w-3.5" />
+            Studio
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveView("lyrics")}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 font-medium transition-colors ${
+              activeView === "lyrics"
+                ? "bg-zinc-100 text-zinc-950"
+                : "text-zinc-400 hover:text-zinc-100"
+            }`}
+          >
+            <Languages className="h-3.5 w-3.5" />
+            Lyrics
+          </button>
+        </nav>
+
+        {/* Right: + Upload & Studio status */}
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setUploadModalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500 px-3 py-1 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 transition-colors"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Upload
+          </button>
+          <span
+            className={`hidden sm:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+              activeJobId
+                ? "border-amber-700/60 bg-amber-950/40 text-amber-300"
+                : "border-emerald-800/60 bg-emerald-950/40 text-emerald-300"
+            }`}
+          >
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                activeJobId ? "bg-amber-400 animate-ping" : "bg-emerald-400 animate-pulse"
+              }`}
+            />
+            {activeJobId ? "Processing" : "Studio Ready"}
+          </span>
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-6xl grid-cols-1 gap-6 p-6 lg:grid-cols-12">
-        <section className="space-y-4 lg:col-span-5">
-          <UploadForm onUploaded={handleUploaded} clearNoticeSignal={clearNoticeSignal} />
+      {/* Main 3-Column Body */}
+      <div className="flex-1 min-h-0 flex overflow-hidden">
+        {/* Left Sidebar (~260px, independently scrollable) */}
+        <aside className="hidden md:flex w-[260px] shrink-0 flex-col border-r border-white/10 bg-[#11141b]">
+          <div className="flex items-center justify-between border-b border-white/10 px-3.5 py-2.5">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+                Your Library
+              </span>
+              <span className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                {tracks.length}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setUploadModalOpen(true)}
+              title="Upload track"
+              className="rounded p-1 text-zinc-400 hover:bg-white/10 hover:text-zinc-100 transition-colors"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <div className="flex-1 overflow-y-auto">
+            <TrackList
+              tracks={tracks}
+              selectedId={selectedId}
+              deletingId={deletingId}
+              onSelect={(track) => {
+                setSelectedId(track.id);
+                if (activeView === "home") setActiveView("studio");
+              }}
+              onDelete={(track) => void handleDelete(track)}
+            />
+          </div>
+        </aside>
+
+        {/* Center Stage (flex-1, independently scrollable) */}
+        <main className="flex-1 min-w-0 overflow-y-auto bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.06),_transparent_55%)] p-5 space-y-4">
           {activeJobId && (
             <JobStatusBar jobId={activeJobId} onFinished={handleJobFinished} />
           )}
           {error && (
-            <div className="rounded border border-red-900 bg-red-950/60 px-3 py-2 text-xs text-red-300">
-              {error}
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-red-800/70 bg-red-950/50 px-3.5 py-2 text-xs text-red-300">
+              <span>{error}</span>
+              <button
+                type="button"
+                onClick={() => setError(null)}
+                className="text-red-400 hover:text-red-200"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
             </div>
           )}
-          <TrackList
-            tracks={tracks}
-            selectedId={selectedId}
-            deletingId={deletingId}
-            onSelect={(t) => setSelectedId(t.id)}
-            onDelete={(t) => void handleDelete(t)}
-          />
-        </section>
 
-        <section className="space-y-4 lg:col-span-7">
+          {activeView === "home" && (
+            <HomeView
+              tracks={tracks}
+              selectedId={selectedId}
+              onSelectTrack={(track) => {
+                setSelectedId(track.id);
+                setActiveView("studio");
+              }}
+              onOpenUpload={() => setUploadModalOpen(true)}
+            />
+          )}
+
+          {/* Keep WaveformPlayer mounted across views so playback never interrupts */}
           {selectedTrack ? (
             <>
-              <WaveformPlayer
-                track={selectedTrack}
-                activeRemix={activeRemix}
-                seekRequest={seekRequest}
-                onTimeUpdate={setPlaybackTimeSec}
-              />
-              <RemixStudioPanel
-                trackReady={selectedTrack.status === "ready"}
-                trackBpm={selectedTrack.song_dna?.bpm ?? null}
-                stemsCached={selectedTrack.stems_cached}
-                separating={separating}
-                presets={presets}
-                ambienceItems={ambienceItems}
-                selectedPresetId={selectedPresetId}
-                currentPlan={currentPlan}
-                promptPlan={promptPlan}
-                planning={planning}
-                promptPlanning={promptPlanning}
-                rendering={rendering}
-                onSeparate={() => void handleSeparate(selectedTrack)}
-                onSelectPreset={(p, opts) => void handleSelectPreset(p, opts)}
-                onPlanPrompt={(p) => void handlePlanPrompt(p)}
-                onDeletePreset={(p) => void handleDeletePreset(p)}
-                onSavePreset={handleSavePreset}
-                onSaveAdaptivePreset={handleSaveAdaptivePreset}
-                onRenderPlan={(plan, mode, preview, promptText) =>
-                  void handleRenderPlan(plan, mode, preview, promptText)
-                }
-              />
-              <RemixHistoryList
-                remixes={remixes}
-                activeRemixId={activeRemixId}
-                deletingId={deletingRemixId}
-                onSelectRemix={(r) => setActiveRemixId(r.id)}
-                onDeleteRemix={(r) => void handleDeleteRemix(r)}
-              />
-              <SongDnaPanel
-                trackId={selectedTrack.id}
-                dna={selectedTrack.song_dna}
-                status={selectedTrack.status}
-                stemsCached={selectedTrack.stems_cached}
-                stems={selectedTrack.stems}
-                separating={separating}
-                analyzingStructure={analyzingStructure}
-                onSeparate={() => void handleSeparate(selectedTrack)}
-                onAnalyzeStructure={() => void handleAnalyzeStructure(selectedTrack)}
-                onSeekTo={(time) => setSeekRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))}
-                onUpdateBpm={(bpm) => void handleUpdateBpm(selectedTrack.id, bpm)}
-              />
-              <LyricsPanel
-                trackId={selectedTrack.id}
-                trackReady={selectedTrack.status === "ready"}
-                stemsCached={selectedTrack.stems_cached}
-                lyrics={selectedTrack.song_dna?.lyrics}
-                currentTimeSec={playbackTimeSec}
-                activeTempoRatio={
-                  activeRemix?.render.status === "completed"
-                    ? activeRemix.render.remix_plan.time_pitch.tempo_ratio
-                    : 1.0
-                }
-                transcribing={transcribingLyrics}
-                importing={importingLyrics}
-                fetching={fetchingLyrics}
-                romanizing={romanizingLyrics}
-                onFetchOfficial={() => void handleFetchLyrics(selectedTrack)}
-                onTranscribe={(lang, model) => void handleTranscribeLyrics(selectedTrack, lang, model)}
-                onImportLrc={(lrcText) => handleImportLrc(selectedTrack, lrcText)}
-                onRomanize={() => void handleRomanizeLyrics(selectedTrack)}
-                onUpdateOffset={(nextOffset) => void handleOffsetLyrics(selectedTrack, nextOffset)}
-                onSeekTo={(time) => setSeekRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))}
-              />
+              {activeView === "studio" && (
+                <div className="rounded-xl border border-white/10 bg-[#11141b] p-4 flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-4 min-w-0">
+                    <CoverArt
+                      trackId={selectedTrack.id}
+                      title={selectedTrack.title}
+                      hasCover={selectedTrack.song_dna?.metadata?.has_cover}
+                      className="h-16 w-16 rounded-lg"
+                      textClassName="text-lg"
+                    />
+                    <div className="min-w-0 space-y-1">
+                      <h1 className="truncate text-lg font-semibold tracking-tight text-zinc-50">
+                        {selectedTrack.title}
+                      </h1>
+                      <p className="truncate text-xs text-zinc-400">
+                        {[
+                          selectedTrack.artist || selectedTrack.song_dna?.metadata?.artist || "Unknown artist",
+                          selectedTrack.song_dna?.metadata?.album,
+                          selectedTrack.song_dna?.metadata?.year,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5 font-mono text-[11px]">
+                        {selectedHasDna ? (
+                          <>
+                            <span className="rounded border border-white/10 bg-white/5 px-2 py-0.5 text-zinc-200">
+                              {selectedTrack.song_dna?.bpm} BPM
+                            </span>
+                            <span className="rounded border border-white/10 bg-white/5 px-2 py-0.5 text-zinc-200">
+                              {selectedTrack.song_dna?.musical_key}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="rounded border border-amber-700/60 bg-amber-950/40 px-2 py-0.5 text-amber-300">
+                            {selectedTrack.status}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!selectedTrack.stems_cached ? (
+                      <button
+                        type="button"
+                        disabled={selectedTrack.status !== "ready" || separating}
+                        onClick={() => void handleSeparate(selectedTrack)}
+                        className="rounded-md border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-zinc-100 hover:bg-white/15 disabled:opacity-40 transition-colors"
+                      >
+                        {separating ? "Starting..." : "Separate Stems"}
+                      </button>
+                    ) : (
+                      <>
+                        <span className="rounded-md border border-sky-700/60 bg-sky-950/50 px-2.5 py-1 text-[11px] font-medium text-sky-300">
+                          Stems Cached
+                        </span>
+                        <button
+                          type="button"
+                          disabled={selectedTrack.status !== "ready" || analyzingStructure}
+                          onClick={() => void handleAnalyzeStructure(selectedTrack)}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-sky-700/60 bg-sky-950/40 px-3 py-1.5 text-xs font-medium text-sky-200 hover:bg-sky-900/50 disabled:opacity-40 transition-colors"
+                        >
+                          <Sparkles className="h-3.5 w-3.5" />
+                          {analyzingStructure
+                            ? "Queuing..."
+                            : selectedTrack.song_dna?.segments?.length
+                              ? "Re-analyze Structure"
+                              : "Analyze Structure"}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <div className={activeView === "studio" ? "block" : "hidden"}>
+                <WaveformPlayer
+                  ref={playerRef}
+                  track={selectedTrack}
+                  activeRemix={activeRemix}
+                  seekRequest={seekRequest}
+                  onTimeUpdate={setPlaybackTimeSec}
+                  onPlaybackStateChange={setPlaybackState}
+                />
+              </div>
+
+              {activeView === "studio" && (
+                <div className="rounded-xl border border-white/10 bg-[#11141b] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Languages className="h-4 w-4 text-zinc-400" />
+                      <h2 className="text-sm font-semibold text-zinc-200">Lyrics Preview</h2>
+                      {selectedLyrics && (
+                        <span className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-400">
+                          {selectedLyrics.source ?? "synced"}
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveView("lyrics")}
+                      className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-white/10 transition-colors"
+                    >
+                      Open Full Lyrics
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  {lyricsCues.length > 0 ? (
+                    <div className="space-y-1">
+                      {previewCues.map((cue) => {
+                        const isActive = activeCueIndex >= 0 && lyricsCues[activeCueIndex]?.id === cue.id;
+                        return (
+                          <button
+                            key={cue.id}
+                            type="button"
+                            onClick={() =>
+                              setSeekRequest((prev) => ({
+                                time: Math.max(0, cue.start + lyricsSyncOffset),
+                                seq: (prev?.seq ?? 0) + 1,
+                              }))
+                            }
+                            className={`block w-full truncate rounded px-2.5 py-1.5 text-left text-xs transition-colors ${
+                              isActive
+                                ? "bg-emerald-950/60 text-emerald-200 border border-emerald-700/50 font-medium"
+                                : "text-zinc-400 hover:bg-white/5 hover:text-zinc-200"
+                            }`}
+                          >
+                            {cue.text_romanized ?? cue.text}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs text-zinc-500">
+                      <span>No synced lyrics loaded for this track yet.</span>
+                      <button
+                        type="button"
+                        disabled={selectedTrack.status !== "ready" || fetchingLyrics}
+                        onClick={() => void handleFetchLyrics(selectedTrack)}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-emerald-700/70 bg-emerald-950/40 px-2.5 py-1 text-xs font-medium text-emerald-200 hover:bg-emerald-900/50 disabled:opacity-40"
+                      >
+                        <Globe className="h-3.5 w-3.5" />
+                        {fetchingLyrics ? "Searching..." : "Fetch Official Lyrics"}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {activeView === "lyrics" && (
+                <LyricsPanel
+                  trackId={selectedTrack.id}
+                  trackReady={selectedTrack.status === "ready"}
+                  stemsCached={selectedTrack.stems_cached}
+                  lyrics={selectedTrack.song_dna?.lyrics}
+                  currentTimeSec={playbackTimeSec}
+                  activeTempoRatio={activeTempoRatio}
+                  fullHeight
+                  transcribing={transcribingLyrics}
+                  importing={importingLyrics}
+                  fetching={fetchingLyrics}
+                  romanizing={romanizingLyrics}
+                  onFetchOfficial={() => void handleFetchLyrics(selectedTrack)}
+                  onTranscribe={(lang, model) =>
+                    void handleTranscribeLyrics(selectedTrack, lang, model)
+                  }
+                  onImportLrc={(lrcText) => handleImportLrc(selectedTrack, lrcText)}
+                  onRomanize={() => void handleRomanizeLyrics(selectedTrack)}
+                  onUpdateOffset={(nextOffset) => void handleOffsetLyrics(selectedTrack, nextOffset)}
+                  onSeekTo={(time) =>
+                    setSeekRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))
+                  }
+                />
+              )}
             </>
           ) : (
-            <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-10 text-center text-sm text-zinc-500">
-              Select or upload a track to inspect its waveform and Song DNA.
+            activeView !== "home" && (
+              <div className="flex flex-col items-center justify-center rounded-xl border border-white/10 bg-[#11141b] p-12 text-center space-y-3">
+                <p className="text-sm text-zinc-400">
+                  Select or upload a track to open the Studio workspace.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setUploadModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  Upload Track
+                </button>
+              </div>
+            )
+          )}
+        </main>
+
+        {/* Right Studio Panel (~380px, independently scrollable, 4 tabs) */}
+        <aside className="hidden lg:flex w-[380px] shrink-0 flex-col border-l border-white/10 bg-[#11141b] overflow-y-auto p-4">
+          {selectedTrack ? (
+            <RemixStudioPanel
+              trackReady={selectedTrack.status === "ready"}
+              trackBpm={selectedTrack.song_dna?.bpm ?? null}
+              stemsCached={selectedTrack.stems_cached}
+              separating={separating}
+              presets={presets}
+              ambienceItems={ambienceItems}
+              selectedPresetId={selectedPresetId}
+              currentPlan={currentPlan}
+              promptPlan={promptPlan}
+              planning={planning}
+              promptPlanning={promptPlanning}
+              rendering={rendering}
+              onSeparate={() => void handleSeparate(selectedTrack)}
+              onSelectPreset={(p, opts) => void handleSelectPreset(p, opts)}
+              onPlanPrompt={(p) => void handlePlanPrompt(p)}
+              onDeletePreset={(p) => void handleDeletePreset(p)}
+              onSavePreset={handleSavePreset}
+              onSaveAdaptivePreset={handleSaveAdaptivePreset}
+              onRenderPlan={(plan, mode, preview, promptText) =>
+                void handleRenderPlan(plan, mode, preview, promptText)
+              }
+              presetsFooter={
+                <RemixHistoryList
+                  remixes={remixes}
+                  activeRemixId={activeRemixId}
+                  deletingId={deletingRemixId}
+                  onSelectRemix={(r) => setActiveRemixId(r.id)}
+                  onDeleteRemix={(r) => void handleDeleteRemix(r)}
+                />
+              }
+              infoContent={
+                <>
+                  <SongDnaPanel
+                    trackId={selectedTrack.id}
+                    dna={selectedTrack.song_dna}
+                    status={selectedTrack.status}
+                    stemsCached={selectedTrack.stems_cached}
+                    stems={selectedTrack.stems}
+                    separating={separating}
+                    analyzingStructure={analyzingStructure}
+                    onSeparate={() => void handleSeparate(selectedTrack)}
+                    onAnalyzeStructure={() => void handleAnalyzeStructure(selectedTrack)}
+                    onSeekTo={(time) =>
+                      setSeekRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))
+                    }
+                    onUpdateBpm={(bpm) => void handleUpdateBpm(selectedTrack.id, bpm)}
+                  />
+                  <LyricsPanel
+                    trackId={selectedTrack.id}
+                    trackReady={selectedTrack.status === "ready"}
+                    stemsCached={selectedTrack.stems_cached}
+                    lyrics={selectedTrack.song_dna?.lyrics}
+                    currentTimeSec={playbackTimeSec}
+                    activeTempoRatio={activeTempoRatio}
+                    hideLyricsBox
+                    transcribing={transcribingLyrics}
+                    importing={importingLyrics}
+                    fetching={fetchingLyrics}
+                    romanizing={romanizingLyrics}
+                    onFetchOfficial={() => void handleFetchLyrics(selectedTrack)}
+                    onTranscribe={(lang, model) =>
+                      void handleTranscribeLyrics(selectedTrack, lang, model)
+                    }
+                    onImportLrc={(lrcText) => handleImportLrc(selectedTrack, lrcText)}
+                    onRomanize={() => void handleRomanizeLyrics(selectedTrack)}
+                    onUpdateOffset={(nextOffset) =>
+                      void handleOffsetLyrics(selectedTrack, nextOffset)
+                    }
+                    onSeekTo={(time) =>
+                      setSeekRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))
+                    }
+                  />
+                </>
+              }
+            />
+          ) : (
+            <div className="flex flex-1 items-center justify-center text-center text-xs text-zinc-500 px-6">
+              Select a track from Your Library to configure presets, AI prompts, knobs, and Song DNA.
             </div>
           )}
-        </section>
-      </main>
+        </aside>
+      </div>
+
+      {/* Fixed Bottom Transport Bar (~72px) */}
+      <BottomTransportBar
+        track={selectedTrack}
+        activeRemix={activeRemix}
+        playing={playbackState.playing}
+        currentTime={playbackState.currentTime}
+        duration={playbackState.duration}
+        volume={playbackState.volume}
+        effectiveMode={playbackState.effectiveMode}
+        hasPrev={hasPrevTrack}
+        hasNext={hasNextTrack}
+        activeView={activeView}
+        onPrevTrack={handlePrevTrack}
+        onNextTrack={handleNextTrack}
+        onTogglePlay={() => playerRef.current?.togglePlay()}
+        onSetAbMode={(mode) => playerRef.current?.setMode(mode)}
+        onVolumeChange={(vol) => playerRef.current?.setVolume(vol)}
+        onToggleLyricsView={() =>
+          setActiveView((prev) => (prev === "lyrics" ? "studio" : "lyrics"))
+        }
+      />
+
+      {/* Upload Modal */}
+      {uploadModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Upload audio track"
+          onClick={() => setUploadModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-lg rounded-xl border border-white/15 bg-[#11141b] p-2 shadow-2xl"
+          >
+            <button
+              type="button"
+              onClick={() => setUploadModalOpen(false)}
+              aria-label="Close upload modal"
+              className="absolute right-4 top-4 rounded p-1 text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <UploadForm onUploaded={handleUploaded} clearNoticeSignal={clearNoticeSignal} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
+
 export default App;

@@ -48,6 +48,8 @@ interface LyricsPanelProps {
   transcribing: boolean;
   importing: boolean;
   romanizing: boolean;
+  hideLyricsBox?: boolean;
+  fullHeight?: boolean;
   onFetchOfficial: () => void;
   onTranscribe: (language: WhisperLanguage, model: WhisperModel) => void;
   onImportLrc: (lrcText: string) => Promise<void>;
@@ -67,6 +69,8 @@ export function LyricsPanel({
   transcribing,
   importing,
   romanizing,
+  hideLyricsBox = false,
+  fullHeight = false,
   onFetchOfficial,
   onTranscribe,
   onImportLrc,
@@ -338,16 +342,19 @@ export function LyricsPanel({
             </div>
           </div>
 
-          <SyncedLyricsBox
-            cues={cues}
-            activeCueId={activeCueId}
-            displayMode={displayMode}
-            ratio={ratio}
-            syncOffset={syncOffset}
-            autoScroll={autoScroll}
-            onToggleAutoScroll={() => setAutoScroll((prev) => !prev)}
-            onSeekTo={onSeekTo}
-          />
+          {!hideLyricsBox && (
+            <SyncedLyricsBox
+              cues={cues}
+              activeCueId={activeCueId}
+              displayMode={displayMode}
+              ratio={ratio}
+              syncOffset={syncOffset}
+              autoScroll={autoScroll}
+              maxHeightClass={fullHeight ? "max-h-[calc(100vh-330px)] min-h-[280px]" : "max-h-[240px]"}
+              onToggleAutoScroll={() => setAutoScroll((prev) => !prev)}
+              onSeekTo={onSeekTo}
+            />
+          )}
         </>
       )}
     </div>

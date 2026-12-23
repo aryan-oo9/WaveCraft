@@ -8,6 +8,7 @@ interface SyncedLyricsBoxProps {
   ratio: number;
   syncOffset: number;
   autoScroll: boolean;
+  maxHeightClass?: string;
   onToggleAutoScroll: () => void;
   onSeekTo: (originalTimeSec: number) => void;
 }
@@ -26,6 +27,7 @@ export function SyncedLyricsBox({
   ratio,
   syncOffset,
   autoScroll,
+  maxHeightClass = "max-h-[240px]",
   onToggleAutoScroll,
   onSeekTo,
 }: SyncedLyricsBoxProps) {
@@ -79,7 +81,7 @@ export function SyncedLyricsBox({
 
       <div
         ref={containerRef}
-        className="max-h-[240px] overflow-y-auto overscroll-contain p-2 space-y-1"
+        className={`${maxHeightClass} overflow-y-auto overscroll-contain p-2 space-y-1`}
       >
         {cues.map((cue) => {
           const isActive = cue.id === activeCueId;
