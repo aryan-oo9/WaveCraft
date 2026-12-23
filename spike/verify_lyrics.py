@@ -63,7 +63,6 @@ def main() -> int:
         "--language",
         type=str,
         default="auto",
-        choices=["auto", "en", "hi", "ur", "pa"],
     )
     parser.add_argument("--vocal-hint-sec", type=float, default=None)
     parser.add_argument("--out", type=Path, default=None)

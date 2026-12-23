@@ -1,8 +1,41 @@
 import { AlertTriangle, Download, Globe, Languages, Loader2, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { lyricsExportUrl } from "../api/client";
-import type { TrackLyrics } from "../types/wavecraft";
+import type { TrackLyrics, WhisperLanguage } from "../types/wavecraft";
 import { SyncedLyricsBox } from "./SyncedLyricsBox";
+
+const SOUTH_ASIAN_LANGUAGES: Array<{ code: WhisperLanguage; label: string }> = [
+  { code: "hi", label: "Hindi" },
+  { code: "pa", label: "Punjabi" },
+  { code: "ur", label: "Urdu" },
+  { code: "mr", label: "Marathi" },
+  { code: "bn", label: "Bengali" },
+  { code: "ta", label: "Tamil" },
+  { code: "te", label: "Telugu" },
+  { code: "gu", label: "Gujarati" },
+  { code: "kn", label: "Kannada" },
+  { code: "ml", label: "Malayalam" },
+  { code: "as", label: "Assamese" },
+  { code: "ne", label: "Nepali" },
+  { code: "sd", label: "Sindhi" },
+];
+
+const GLOBAL_LANGUAGES: Array<{ code: WhisperLanguage; label: string }> = [
+  { code: "en", label: "English" },
+  { code: "es", label: "Spanish" },
+  { code: "fr", label: "French" },
+  { code: "de", label: "German" },
+  { code: "ja", label: "Japanese" },
+  { code: "ko", label: "Korean" },
+  { code: "zh", label: "Chinese" },
+  { code: "ar", label: "Arabic" },
+  { code: "ru", label: "Russian" },
+  { code: "pt", label: "Portuguese" },
+  { code: "it", label: "Italian" },
+  { code: "tr", label: "Turkish" },
+  { code: "id", label: "Indonesian" },
+  { code: "fa", label: "Persian" },
+];
 
 interface LyricsPanelProps {
   trackId: string;
@@ -15,7 +48,7 @@ interface LyricsPanelProps {
   transcribing: boolean;
   romanizing: boolean;
   onFetchOfficial: () => void;
-  onTranscribe: (language: "auto" | "en" | "hi" | "ur" | "pa") => void;
+  onTranscribe: (language: WhisperLanguage) => void;
   onRomanize: () => void;
   onUpdateOffset: (nextOffsetSec: number) => void;
   onSeekTo: (originalTimeSec: number) => void;
@@ -37,7 +70,7 @@ export function LyricsPanel({
   onUpdateOffset,
   onSeekTo,
 }: LyricsPanelProps) {
-  const [language, setLanguage] = useState<"auto" | "en" | "hi" | "ur" | "pa">("auto");
+  const [language, setLanguage] = useState<WhisperLanguage>("auto");
   const [displayMode, setDisplayMode] = useState<"original" | "romanized" | "english">("original");
   const [autoScroll, setAutoScroll] = useState(true);
 
@@ -97,14 +130,25 @@ export function LyricsPanel({
 
           <select
             value={language}
-            onChange={(e) => setLanguage(e.target.value as "auto" | "en" | "hi" | "ur" | "pa")}
+            onChange={(e) => setLanguage(e.target.value as WhisperLanguage)}
+            aria-label="Whisper transcription language"
             className="rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-200"
           >
-            <option value="auto">Auto</option>
-            <option value="en">EN</option>
-            <option value="hi">HI</option>
-            <option value="ur">UR</option>
-            <option value="pa">PA</option>
+            <option value="auto">Auto-detect</option>
+            <optgroup label="Indian & South Asian">
+              {SOUTH_ASIAN_LANGUAGES.map((lang) => (
+                <option key={lang.code} value={lang.code}>
+                  {lang.label}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Global">
+              {GLOBAL_LANGUAGES.map((lang) => (
+                <option key={lang.code} value={lang.code}>
+                  {lang.label}
+                </option>
+              ))}
+            </optgroup>
           </select>
           <button
             type="button"

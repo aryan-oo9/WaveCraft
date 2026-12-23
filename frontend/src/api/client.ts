@@ -92,7 +92,7 @@ export async function analyzeStructure(
 
 export async function transcribeLyrics(
   trackId: string,
-  language: "auto" | "en" | "hi" | "ur" | "pa" = "auto",
+  language: import("../types/wavecraft").WhisperLanguage = "auto",
 ): Promise<{ track_id: string; job_id: string; status: string }> {
   const res = await fetch(`/api/tracks/${encodeURIComponent(trackId)}/lyrics`, {
     method: "POST",

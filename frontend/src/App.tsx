@@ -39,6 +39,7 @@ import type {
   SpatialMode,
   Track,
   TrackUploadResponse,
+  WhisperLanguage,
 } from "./types/wavecraft";
 
 export function App() {
@@ -212,7 +213,7 @@ export function App() {
 
   async function handleTranscribeLyrics(
     track: Track,
-    language: "auto" | "en" | "hi" | "ur" | "pa",
+    language: WhisperLanguage,
   ) {
     setTranscribingLyrics(true);
     setError(null);

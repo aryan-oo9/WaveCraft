@@ -15,6 +15,39 @@ GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
 LRCLIB_SEARCH_URL = "https://lrclib.net/api/search"
 LRCLIB_USER_AGENT = "WaveCraft/1.3 (local-first remix studio)"
 
+SUPPORTED_WHISPER_LANGUAGES: dict[str, str] = {
+    "auto": "Auto-detect",
+    # South Asian
+    "hi": "Hindi",
+    "pa": "Punjabi",
+    "ur": "Urdu",
+    "mr": "Marathi",
+    "bn": "Bengali",
+    "ta": "Tamil",
+    "te": "Telugu",
+    "gu": "Gujarati",
+    "kn": "Kannada",
+    "ml": "Malayalam",
+    "as": "Assamese",
+    "ne": "Nepali",
+    "sd": "Sindhi",
+    # Global
+    "en": "English",
+    "es": "Spanish",
+    "fr": "French",
+    "de": "German",
+    "ja": "Japanese",
+    "ko": "Korean",
+    "zh": "Chinese",
+    "ar": "Arabic",
+    "ru": "Russian",
+    "pt": "Portuguese",
+    "it": "Italian",
+    "tr": "Turkish",
+    "id": "Indonesian",
+    "fa": "Persian",
+}
+
 _LRC_LINE_RE = re.compile(r"^\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]\s*(.*)$")
 _NOISE_BRACKETS_RE = re.compile(r"[\(\[][^)\]]*[\)\]]")
 _EXT_RE = re.compile(r"\.(?:mp3|wav|flac|m4a|opus|ogg)$", re.IGNORECASE)

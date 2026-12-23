@@ -13,6 +13,36 @@ export interface LyricCue {
   text_english?: string;
 }
 
+export type WhisperLanguage =
+  | "auto"
+  | "hi"
+  | "pa"
+  | "ur"
+  | "mr"
+  | "bn"
+  | "ta"
+  | "te"
+  | "gu"
+  | "kn"
+  | "ml"
+  | "as"
+  | "ne"
+  | "sd"
+  | "en"
+  | "es"
+  | "fr"
+  | "de"
+  | "ja"
+  | "ko"
+  | "zh"
+  | "ar"
+  | "ru"
+  | "pt"
+  | "it"
+  | "tr"
+  | "id"
+  | "fa";
+
 export interface TrackLyrics {
   version: string;
   source?: "lrclib" | "whisper" | string;

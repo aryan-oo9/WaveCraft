@@ -22,7 +22,7 @@ from fastapi import (
     status,
 )
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 from rq import Queue
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -32,6 +32,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from app.api.streaming import build_audio_range_response
 from app.audio.analysis import probe_audio_duration_sec
 from app.audio.lyrics import (
+    SUPPORTED_WHISPER_LANGUAGES,
     fetch_lrclib_synced_lyrics,
     format_lrc,
     format_srt,
@@ -88,7 +89,18 @@ def _enqueue_lyrics_job(settings: Settings, job_id: UUID, language: str) -> None
 class LyricsTranscribeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    language: Literal["auto", "en", "hi", "ur", "pa"] = "auto"
+    language: str = "auto"
+
+    @field_validator("language")
+    @classmethod
+    def _validate_language(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if normalized not in SUPPORTED_WHISPER_LANGUAGES:
+            raise ValueError(
+                f"Unsupported language code {value!r}. "
+                f"Allowed: {sorted(SUPPORTED_WHISPER_LANGUAGES)}"
+            )
+        return normalized
 
 
 class LyricsOffsetRequest(BaseModel):

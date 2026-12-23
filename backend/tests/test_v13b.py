@@ -121,13 +121,17 @@ def test_lyrics_endpoints_validation_conflict_and_romanize_cache(monkeypatch) ->
             )
             db.commit()
 
+        # 1b. Unknown language code rejected with 422; new South Asian / Global codes accepted
+        r_bad_lang = client.post(f"/api/tracks/{track_id}/lyrics", json={"language": "xx"})
+        assert r_bad_lang.status_code == 422
+
         # 2. 202 queued + 409 duplicate active job
         with patch("app.api.routes.tracks._enqueue_lyrics_job"):
-            r_ok = client.post(f"/api/tracks/{track_id}/lyrics", json={"language": "hi"})
+            r_ok = client.post(f"/api/tracks/{track_id}/lyrics", json={"language": "mr"})
             assert r_ok.status_code == 202
             assert r_ok.json()["status"] == "pending"
 
-            r_dup = client.post(f"/api/tracks/{track_id}/lyrics", json={"language": "hi"})
+            r_dup = client.post(f"/api/tracks/{track_id}/lyrics", json={"language": "ja"})
             assert r_dup.status_code == 409
 
         # 3. Romanize cache hit after mocked Groq call
