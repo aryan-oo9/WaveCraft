@@ -145,6 +145,7 @@ export function App() {
     currentTime: 0,
     duration: 0,
     volume: 0.85,
+    muted: false,
     effectiveMode: "original",
     loudnessLabel: null,
   });
@@ -1020,6 +1021,7 @@ export function App() {
         currentTime={playbackState.currentTime}
         duration={playbackState.duration}
         volume={playbackState.volume}
+        muted={playbackState.muted}
         effectiveMode={playbackState.effectiveMode}
         mood={vinylMood}
         tempoRatio={activeTempoRatio}
@@ -1030,7 +1032,11 @@ export function App() {
         onTogglePlay={() => playerRef.current?.togglePlay()}
         onSeek={(timeSec) => playerRef.current?.seekTo(timeSec)}
         onSetAbMode={(mode) => playerRef.current?.setMode(mode)}
-        onVolumeChange={(vol) => playerRef.current?.setVolume(vol)}
+        onVolumeChange={(vol) => {
+          playerRef.current?.setVolume(vol);
+          if (playbackState.muted) playerRef.current?.setMuted(false);
+        }}
+        onToggleMute={() => playerRef.current?.toggleMute()}
       />
 
       {/* Upload Modal */}

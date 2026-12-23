@@ -15,6 +15,7 @@ export interface PlaybackStateSnapshot {
   currentTime: number;
   duration: number;
   volume: number;
+  muted: boolean;
   effectiveMode: "original" | "remix";
   loudnessLabel: string | null;
 }
@@ -26,6 +27,8 @@ export interface WaveformPlayerHandle {
   toggleAbMode: () => void;
   setMode: (mode: "original" | "remix") => void;
   setVolume: (vol: number) => void;
+  setMuted: (muted: boolean) => void;
+  toggleMute: () => void;
 }
 
 interface WaveformPlayerProps {
@@ -61,6 +64,7 @@ export const WaveformPlayer = forwardRef<WaveformPlayerHandle, WaveformPlayerPro
     const [currentTime, setCurrentTime] = useState(0);
     const [duration, setDuration] = useState(track.song_dna?.duration_sec ?? 0);
     const [volume, setVolume] = useState(0.85);
+    const [muted, setMuted] = useState(false);
 
     const remixReady = activeRemix?.render.status === "completed";
     const effectiveMode: "original" | "remix" =
@@ -110,9 +114,10 @@ export const WaveformPlayer = forwardRef<WaveformPlayerHandle, WaveformPlayerPro
       };
     }, [activeRemix, remixReady, track.song_dna?.integrated_lufs]);
 
-    const effectiveVolume =
-      volume *
-      (effectiveMode === "original" ? loudnessMatch.originalScale : loudnessMatch.remixScale);
+    const effectiveVolume = muted
+      ? 0
+      : volume *
+        (effectiveMode === "original" ? loudnessMatch.originalScale : loudnessMatch.remixScale);
 
     const audioUrl =
       effectiveMode === "remix" && activeRemix
@@ -197,8 +202,14 @@ export const WaveformPlayer = forwardRef<WaveformPlayerHandle, WaveformPlayerPro
     }, [audioUrl, effectiveMode, track.id, hasPeaks]);
 
     useEffect(() => {
-      wsRef.current?.setVolume(effectiveVolume);
-    }, [effectiveVolume]);
+      const ws = wsRef.current;
+      if (!ws) return;
+      ws.setVolume(effectiveVolume);
+      const media = ws.getMediaElement();
+      if (media) {
+        media.muted = muted;
+      }
+    }, [effectiveVolume, muted]);
 
     useEffect(() => {
       if (!seekRequest || !wsRef.current) return;
@@ -215,10 +226,11 @@ export const WaveformPlayer = forwardRef<WaveformPlayerHandle, WaveformPlayerPro
         currentTime,
         duration,
         volume,
+        muted,
         effectiveMode,
         loudnessLabel: loudnessMatch.label,
       });
-    }, [playing, currentTime, duration, volume, effectiveMode, loudnessMatch.label]);
+    }, [playing, currentTime, duration, volume, muted, effectiveMode, loudnessMatch.label]);
 
     function switchMode(nextMode: "original" | "remix") {
       if (nextMode === effectiveMode) return;
@@ -265,6 +277,12 @@ export const WaveformPlayer = forwardRef<WaveformPlayerHandle, WaveformPlayerPro
         },
         setVolume: (vol: number) => {
           setVolume(Math.max(0, Math.min(1, vol)));
+        },
+        setMuted: (nextMuted: boolean) => {
+          setMuted(nextMuted);
+        },
+        toggleMute: () => {
+          setMuted((prev) => !prev);
         },
       }),
       [track.status, duration, estimatedDuration, currentTime, remixReady, effectiveMode],

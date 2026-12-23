@@ -1,6 +1,7 @@
-import { Pause, Play, SkipBack, SkipForward, Volume2 } from "lucide-react";
+import { Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { useMemo } from "react";
 import type { RemixItem, Track } from "../types/wavecraft";
+import LiquidVolumeBar from "./studio/LiquidVolumeBar";
 import SectionProgressBar from "./studio/SectionProgressBar";
 import type { VinylMood } from "./studio/VinylDock";
 
@@ -20,6 +21,7 @@ interface BottomTransportBarProps {
   currentTime: number;
   duration: number;
   volume: number;
+  muted: boolean;
   effectiveMode: "original" | "remix";
   mood: VinylMood;
   tempoRatio: number;
@@ -31,6 +33,7 @@ interface BottomTransportBarProps {
   onSeek: (timeSec: number) => void;
   onSetAbMode: (mode: "original" | "remix") => void;
   onVolumeChange: (vol: number) => void;
+  onToggleMute: () => void;
 }
 
 function formatTime(seconds: number): string {
@@ -47,6 +50,7 @@ export function BottomTransportBar({
   currentTime,
   duration,
   volume,
+  muted,
   effectiveMode,
   mood,
   tempoRatio,
@@ -58,6 +62,7 @@ export function BottomTransportBar({
   onSeek,
   onSetAbMode,
   onVolumeChange,
+  onToggleMute,
 }: BottomTransportBarProps) {
   const remixReady = activeRemix?.render.status === "completed";
   const remixLabel = activeRemix
@@ -192,20 +197,17 @@ export function BottomTransportBar({
         </div>
       </div>
 
-      {/* Right: Volume */}
+      {/* Right: LiquidVolumeBar */}
       <div className="flex items-center justify-end gap-3 w-1/4">
-        <label className="flex items-center gap-2 text-xs text-zinc-400">
-          <Volume2 className="h-4 w-4 shrink-0" />
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.01}
-            value={volume}
-            onChange={(e) => onVolumeChange(Number(e.target.value))}
-            className="w-24 accent-zinc-200"
-          />
-        </label>
+        <LiquidVolumeBar
+          volume={volume}
+          muted={muted}
+          mood={mood}
+          isPlaying={playing}
+          onChange={onVolumeChange}
+          onToggleMute={onToggleMute}
+          className="w-36"
+        />
       </div>
     </footer>
   );
