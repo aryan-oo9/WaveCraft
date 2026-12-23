@@ -1,7 +1,8 @@
 import { AlertTriangle, Download, Globe, Languages, Loader2, Sparkles } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { lyricsExportUrl } from "../api/client";
 import type { TrackLyrics } from "../types/wavecraft";
+import { SyncedLyricsBox } from "./SyncedLyricsBox";
 
 interface LyricsPanelProps {
   trackId: string;
@@ -18,13 +19,6 @@ interface LyricsPanelProps {
   onRomanize: () => void;
   onUpdateOffset: (nextOffsetSec: number) => void;
   onSeekTo: (originalTimeSec: number) => void;
-}
-
-function formatTs(sec: number): string {
-  const safe = Math.max(0, sec);
-  const m = Math.floor(safe / 60);
-  const s = Math.floor(safe % 60);
-  return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
 export function LyricsPanel({
@@ -45,7 +39,7 @@ export function LyricsPanel({
 }: LyricsPanelProps) {
   const [language, setLanguage] = useState<"auto" | "en" | "hi" | "ur" | "pa">("auto");
   const [displayMode, setDisplayMode] = useState<"original" | "romanized" | "english">("original");
-  const activeLineRef = useRef<HTMLButtonElement | null>(null);
+  const [autoScroll, setAutoScroll] = useState(true);
 
   const cues = lyrics?.cues ?? [];
   const hasRomanized = cues.some((c) => Boolean(c.text_romanized));
@@ -59,12 +53,6 @@ export function LyricsPanel({
   const activeCueId =
     cues.find((c) => effectiveOriginalTime >= c.start && effectiveOriginalTime <= c.end)?.id ??
     null;
-
-  useEffect(() => {
-    if (activeCueId !== null && activeLineRef.current) {
-      activeLineRef.current.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }
-  }, [activeCueId]);
 
   return (
     <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4 space-y-3">
@@ -240,36 +228,16 @@ export function LyricsPanel({
             </div>
           </div>
 
-          <div className="max-h-[220px] overflow-y-auto rounded border border-zinc-800 bg-zinc-950/70 p-2 space-y-1">
-            {cues.map((cue) => {
-              const isActive = cue.id === activeCueId;
-              const scaledStart = Math.max(0, (cue.start + syncOffset) / ratio);
-              const lineText =
-                displayMode === "romanized"
-                  ? (cue.text_romanized ?? cue.text)
-                  : displayMode === "english"
-                    ? (cue.text_english ?? cue.text)
-                    : cue.text;
-              return (
-                <button
-                  key={cue.id}
-                  ref={isActive ? activeLineRef : undefined}
-                  type="button"
-                  onClick={() => onSeekTo(Math.max(0, cue.start + syncOffset))}
-                  className={`flex w-full items-start gap-2.5 rounded px-2 py-1 text-left text-xs transition-colors ${
-                    isActive
-                      ? "bg-emerald-950/60 text-emerald-200 border border-emerald-700/60"
-                      : "text-zinc-300 hover:bg-zinc-900"
-                  }`}
-                >
-                  <span className="shrink-0 font-mono text-[10px] text-zinc-500 pt-0.5">
-                    {formatTs(scaledStart)}
-                  </span>
-                  <span className="leading-relaxed">{lineText}</span>
-                </button>
-              );
-            })}
-          </div>
+          <SyncedLyricsBox
+            cues={cues}
+            activeCueId={activeCueId}
+            displayMode={displayMode}
+            ratio={ratio}
+            syncOffset={syncOffset}
+            autoScroll={autoScroll}
+            onToggleAutoScroll={() => setAutoScroll((prev) => !prev)}
+            onSeekTo={onSeekTo}
+          />
         </>
       )}
     </div>
