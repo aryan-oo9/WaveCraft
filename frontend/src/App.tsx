@@ -9,6 +9,7 @@ import {
   deleteRemix,
   deleteTrack,
   fetchLrclibLyrics,
+  importLrcLyrics,
   listAmbience,
   listPresets,
   listTrackRemixes,
@@ -40,6 +41,7 @@ import type {
   Track,
   TrackUploadResponse,
   WhisperLanguage,
+  WhisperModel,
 } from "./types/wavecraft";
 
 export function App() {
@@ -51,6 +53,7 @@ export function App() {
   const [analyzingStructure, setAnalyzingStructure] = useState(false);
   const [fetchingLyrics, setFetchingLyrics] = useState(false);
   const [transcribingLyrics, setTranscribingLyrics] = useState(false);
+  const [importingLyrics, setImportingLyrics] = useState(false);
   const [romanizingLyrics, setRomanizingLyrics] = useState(false);
   const [playbackTimeSec, setPlaybackTimeSec] = useState(0);
   const [seekRequest, setSeekRequest] = useState<{ time: number; seq: number } | null>(null);
@@ -214,11 +217,12 @@ export function App() {
   async function handleTranscribeLyrics(
     track: Track,
     language: WhisperLanguage,
+    model: WhisperModel,
   ) {
     setTranscribingLyrics(true);
     setError(null);
     try {
-      const res = await transcribeLyrics(track.id, language);
+      const res = await transcribeLyrics(track.id, language, model);
       if (res.job_id) {
         setActiveJobId(res.job_id);
       }
@@ -226,6 +230,20 @@ export function App() {
       setError(err instanceof ApiError ? err.detail : "Failed to start lyrics transcription.");
     } finally {
       setTranscribingLyrics(false);
+    }
+  }
+
+  async function handleImportLrc(track: Track, lrcText: string) {
+    setImportingLyrics(true);
+    setError(null);
+    try {
+      await importLrcLyrics(track.id, lrcText);
+      await refreshTracks(track.id);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Failed to import .lrc lyrics.");
+      throw err;
+    } finally {
+      setImportingLyrics(false);
     }
   }
 
@@ -516,10 +534,12 @@ export function App() {
                     : 1.0
                 }
                 transcribing={transcribingLyrics}
+                importing={importingLyrics}
                 fetching={fetchingLyrics}
                 romanizing={romanizingLyrics}
                 onFetchOfficial={() => void handleFetchLyrics(selectedTrack)}
-                onTranscribe={(lang) => void handleTranscribeLyrics(selectedTrack, lang)}
+                onTranscribe={(lang, model) => void handleTranscribeLyrics(selectedTrack, lang, model)}
+                onImportLrc={(lrcText) => handleImportLrc(selectedTrack, lrcText)}
                 onRomanize={() => void handleRomanizeLyrics(selectedTrack)}
                 onUpdateOffset={(nextOffset) => void handleOffsetLyrics(selectedTrack, nextOffset)}
                 onSeekTo={(time) => setSeekRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))}

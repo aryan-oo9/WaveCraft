@@ -121,18 +121,44 @@ def test_lyrics_endpoints_validation_conflict_and_romanize_cache(monkeypatch) ->
             )
             db.commit()
 
-        # 1b. Unknown language code rejected with 422; new South Asian / Global codes accepted
+        # 1b. Unknown language/model rejected with 422; new codes + large-v3 accepted
         r_bad_lang = client.post(f"/api/tracks/{track_id}/lyrics", json={"language": "xx"})
         assert r_bad_lang.status_code == 422
 
-        # 2. 202 queued + 409 duplicate active job
-        with patch("app.api.routes.tracks._enqueue_lyrics_job"):
-            r_ok = client.post(f"/api/tracks/{track_id}/lyrics", json={"language": "mr"})
+        r_bad_model = client.post(
+            f"/api/tracks/{track_id}/lyrics",
+            json={"language": "mr", "model": "bad-model"},
+        )
+        assert r_bad_model.status_code == 422
+
+        # 2. 202 queued + 409 duplicate active job (testing large-v3)
+        with patch("app.api.routes.tracks._enqueue_lyrics_job") as mock_enqueue:
+            r_ok = client.post(
+                f"/api/tracks/{track_id}/lyrics",
+                json={"language": "mr", "model": "large-v3"},
+            )
             assert r_ok.status_code == 202
             assert r_ok.json()["status"] == "pending"
+            assert mock_enqueue.call_args.args[2] == "mr"
+            assert mock_enqueue.call_args.args[3] == "large-v3"
 
             r_dup = client.post(f"/api/tracks/{track_id}/lyrics", json={"language": "ja"})
             assert r_dup.status_code == 409
+
+        # 2b. Custom .lrc import (invalid 422 + valid 200)
+        r_bad_lrc = client.post(
+            f"/api/tracks/{track_id}/lyrics/import",
+            json={"lrc_text": "no timestamps here"},
+        )
+        assert r_bad_lrc.status_code == 422
+
+        r_good_lrc = client.post(
+            f"/api/tracks/{track_id}/lyrics/import",
+            json={"lrc_text": "[00:05.00]First line\n[00:12.50]Second line"},
+        )
+        assert r_good_lrc.status_code == 200
+        assert r_good_lrc.json()["source"] == "imported_lrc"
+        assert len(r_good_lrc.json()["lyrics"]["cues"]) == 2
 
         # 3. Romanize cache hit after mocked Groq call
         with SessionLocal() as db:
@@ -197,8 +223,15 @@ def test_lyrics_endpoints_validation_conflict_and_romanize_cache(monkeypatch) ->
 
 def test_lrclib_title_cleaner_parser_and_duration_guard() -> None:
     assert clean_track_title("Jhol (128kbit_Opus) ft. Annural [320kbps].opus") == "Jhol"
+    assert clean_track_title("Aasa Kooda (From _Think Indie_)") == "Aasa Kooda"
+
+    seen_params: list[dict[str, str]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
+        seen_params.append(dict(request.url.params))
+        # First call (track_name + artist_name) returns empty; retry with q= returns hit
+        if "track_name" in request.url.params:
+            return httpx.Response(200, json=[])
         return httpx.Response(
             200,
             json=[
@@ -218,9 +251,15 @@ def test_lrclib_title_cleaner_parser_and_duration_guard() -> None:
 
     client_http = httpx.Client(transport=httpx.MockTransport(handler))
     res = fetch_lrclib_synced_lyrics(
-        "Right Song (Official Video).mp3", duration_sec=200.0, http_client=client_http
+        "Right Song (Official Video).mp3",
+        artist="Some Artist",
+        duration_sec=200.0,
+        http_client=client_http,
     )
     assert res is not None
+    assert len(seen_params) == 2
+    assert seen_params[0]["track_name"] == "Right Song"
+    assert seen_params[1]["q"] == "Right Song"
     assert res["source"] == "lrclib"
     assert len(res["cues"]) == 2
     assert res["cues"][0]["start"] == 12.5

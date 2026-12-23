@@ -36,6 +36,7 @@ from app.audio.lyrics import (
     fetch_lrclib_synced_lyrics,
     format_lrc,
     format_srt,
+    parse_lrc_to_cues,
     romanize_and_translate_cues,
 )
 from app.audio.metadata import extract_audio_metadata
@@ -75,13 +76,16 @@ def _enqueue_structure_job(settings: Settings, job_id: UUID) -> None:
     queue.enqueue("app.workers.tasks.analyze_structure_job", str(job_id), job_timeout=600)
 
 
-def _enqueue_lyrics_job(settings: Settings, job_id: UUID, language: str) -> None:
+def _enqueue_lyrics_job(
+    settings: Settings, job_id: UUID, language: str, model: str = "large-v3-turbo"
+) -> None:
     conn = redis.Redis.from_url(settings.redis_url)
     queue = Queue("gpu", connection=conn)
     queue.enqueue(
         "app.workers.tasks.transcribe_lyrics_job",
         str(job_id),
         language,
+        model,
         job_timeout=600,
     )
 
@@ -90,6 +94,7 @@ class LyricsTranscribeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     language: str = "auto"
+    model: Literal["large-v3-turbo", "large-v3"] = "large-v3-turbo"
 
     @field_validator("language")
     @classmethod
@@ -101,6 +106,12 @@ class LyricsTranscribeRequest(BaseModel):
                 f"Allowed: {sorted(SUPPORTED_WHISPER_LANGUAGES)}"
             )
         return normalized
+
+
+class LyricsImportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lrc_text: str
 
 
 class LyricsOffsetRequest(BaseModel):
@@ -538,6 +549,7 @@ def transcribe_track_lyrics(
         )
 
     req_lang = body.language if body is not None else "auto"
+    req_model = body.model if body is not None else "large-v3-turbo"
     job = Job(
         id=uuid.uuid4(),
         job_type="transcribe_lyrics",
@@ -549,7 +561,7 @@ def transcribe_track_lyrics(
     db.add(job)
     db.commit()
 
-    _enqueue_lyrics_job(settings, job.id, req_lang)
+    _enqueue_lyrics_job(settings, job.id, req_lang, req_model)
     return JSONResponse(
         status_code=status.HTTP_202_ACCEPTED,
         content={"track_id": str(track_id), "job_id": str(job.id), "status": "pending"},
@@ -595,6 +607,43 @@ def fetch_official_lyrics(
     flag_modified(track, "song_dna")
     db.commit()
     return {"source": "lrclib", "lyrics": lyrics_payload}
+
+
+@router.post("/{track_id}/lyrics/import")
+def import_custom_lrc_lyrics(
+    track_id: UUID,
+    body: LyricsImportRequest,
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, Any]:
+    track = db.get(Track, track_id)
+    if track is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Track not found")
+
+    dna = dict(track.song_dna or {})
+    duration_sec = float(dna["duration_sec"]) if dna.get("duration_sec") else None
+    cues = parse_lrc_to_cues(body.lrc_text, duration_sec=duration_sec)
+    if not cues:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="No valid [mm:ss] LRC timestamped lines found.",
+        )
+
+    lyrics_payload = {
+        "version": "imported-lrc-v1",
+        "source": "imported_lrc",
+        "model": "manual",
+        "requested_language": "auto",
+        "detected_language": "auto",
+        "language_probability": 1.0,
+        "low_confidence": False,
+        "sync_offset_sec": 0.0,
+        "cues": cues,
+    }
+    dna["lyrics"] = lyrics_payload
+    track.song_dna = dna
+    flag_modified(track, "song_dna")
+    db.commit()
+    return {"source": "imported_lrc", "lyrics": lyrics_payload}
 
 
 @router.patch("/{track_id}/lyrics/offset")

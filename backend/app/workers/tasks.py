@@ -394,7 +394,11 @@ def analyze_structure_job(job_id_str: str) -> None:
                 publish_job_event(redis_client, job)
 
 
-def transcribe_lyrics_job(job_id_str: str, language: str = "auto") -> None:
+def transcribe_lyrics_job(
+    job_id_str: str,
+    language: str = "auto",
+    model: str = "large-v3-turbo",
+) -> None:
     """RQ gpu task: run isolated faster-whisper on cached vocals.flac and store cues."""
     settings = get_settings()
     storage = LocalDiskStorage(settings.storage_path)
@@ -460,6 +464,7 @@ def transcribe_lyrics_job(job_id_str: str, language: str = "auto") -> None:
                 vocals_path=vocals_path,
                 output_json_path=out_json,
                 language=language,
+                model=model,
                 vocal_hint_sec=hint_sec,
                 lyrics_python_path=settings.resolved_lyrics_python_path,
             )

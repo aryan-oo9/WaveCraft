@@ -93,14 +93,31 @@ export async function analyzeStructure(
 export async function transcribeLyrics(
   trackId: string,
   language: import("../types/wavecraft").WhisperLanguage = "auto",
+  model: import("../types/wavecraft").WhisperModel = "large-v3-turbo",
 ): Promise<{ track_id: string; job_id: string; status: string }> {
   const res = await fetch(`/api/tracks/${encodeURIComponent(trackId)}/lyrics`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ language }),
+    body: JSON.stringify({ language, model }),
   });
   if (!res.ok) throw await parseError(res);
   return (await res.json()) as { track_id: string; job_id: string; status: string };
+}
+
+export async function importLrcLyrics(
+  trackId: string,
+  lrcText: string,
+): Promise<{ source: string; lyrics: import("../types/wavecraft").TrackLyrics }> {
+  const res = await fetch(`/api/tracks/${encodeURIComponent(trackId)}/lyrics/import`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ lrc_text: lrcText }),
+  });
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()) as {
+    source: string;
+    lyrics: import("../types/wavecraft").TrackLyrics;
+  };
 }
 
 export async function romanizeLyrics(

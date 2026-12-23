@@ -88,7 +88,8 @@ def main() -> int:
     vram_before = _query_vram_mb()
     t0 = time.perf_counter()
 
-    model = WhisperModel(args.model, device="cuda", compute_type="float16")
+    compute_type = "int8_float16" if args.model == "large-v3" else "float16"
+    model = WhisperModel(args.model, device="cuda", compute_type=compute_type)
     lang_arg: str | None = None if args.language == "auto" else args.language
     pre_detected_prob: float | None = None
 

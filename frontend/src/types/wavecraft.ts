@@ -43,9 +43,11 @@ export type WhisperLanguage =
   | "id"
   | "fa";
 
+export type WhisperModel = "large-v3-turbo" | "large-v3";
+
 export interface TrackLyrics {
   version: string;
-  source?: "lrclib" | "whisper" | string;
+  source?: "lrclib" | "whisper" | "imported_lrc" | string;
   model: string;
   requested_language: string;
   detected_language: string;

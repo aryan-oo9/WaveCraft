@@ -55,12 +55,15 @@ _FEAT_RE = re.compile(r"\b(?:ft\.?|feat\.?)\b.*$", re.IGNORECASE)
 
 
 def clean_track_title(title: str) -> str:
-    """Strip file extensions, bitrate/video tags, feat. clauses, and extra separators."""
+    """Strip file extensions, bitrate/video/source tags, feat. clauses, and extra separators."""
     cleaned = _EXT_RE.sub("", title.strip())
     cleaned = _NOISE_BRACKETS_RE.sub(" ", cleaned)
     cleaned = _FEAT_RE.sub("", cleaned)
     cleaned = re.sub(r"[_|]+", " ", cleaned)
     cleaned = re.sub(r"\s+-\s+", " ", cleaned)
+    cleaned = re.sub(
+        r"\s+(?:official|lyric|lyrics|audio|video)\s*$", "", cleaned, flags=re.IGNORECASE
+    )
     return " ".join(cleaned.split()).strip()
 
 
@@ -106,21 +109,13 @@ def parse_lrc_to_cues(
     return cues
 
 
-def fetch_lrclib_synced_lyrics(
-    title: str,
-    artist: str | None = None,
-    duration_sec: float | None = None,
-    timeout_sec: float = 8.0,
-    http_client: httpx.Client | None = None,
+def _query_lrclib(
+    params: dict[str, str],
+    duration_sec: float | None,
+    timeout_sec: float,
+    http_client: httpx.Client | None,
 ) -> dict[str, Any] | None:
-    """Query LRCLIB for duration-matched synced lyrics; returns None on miss/error."""
-    cleaned_title = clean_track_title(title)
-    if not cleaned_title:
-        return None
-    query = f"{cleaned_title} {artist.strip()}" if artist and artist.strip() else cleaned_title
     headers = {"User-Agent": LRCLIB_USER_AGENT}
-    params = {"q": query}
-
     try:
         if http_client is not None:
             resp = http_client.get(
@@ -161,6 +156,37 @@ def fetch_lrclib_synced_lyrics(
             "cues": cues,
         }
     return None
+
+
+def fetch_lrclib_synced_lyrics(
+    title: str,
+    artist: str | None = None,
+    duration_sec: float | None = None,
+    timeout_sec: float = 8.0,
+    http_client: httpx.Client | None = None,
+) -> dict[str, Any] | None:
+    """Query LRCLIB with track+artist first, then title-only fallback."""
+    cleaned_title = clean_track_title(title)
+    if not cleaned_title:
+        return None
+
+    clean_artist = artist.strip() if artist else ""
+    if clean_artist and clean_artist.lower() not in {"unknown", "unknown artist"}:
+        hit = _query_lrclib(
+            {"track_name": cleaned_title, "artist_name": clean_artist},
+            duration_sec=duration_sec,
+            timeout_sec=timeout_sec,
+            http_client=http_client,
+        )
+        if hit is not None:
+            return hit
+
+    return _query_lrclib(
+        {"q": cleaned_title},
+        duration_sec=duration_sec,
+        timeout_sec=timeout_sec,
+        http_client=http_client,
+    )
 
 
 def transcribe_vocals_from_stems(

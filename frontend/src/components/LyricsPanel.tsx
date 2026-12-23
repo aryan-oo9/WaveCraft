@@ -1,7 +1,7 @@
-import { AlertTriangle, Download, Globe, Languages, Loader2, Sparkles } from "lucide-react";
+import { AlertTriangle, Download, FileText, Globe, Languages, Loader2, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { lyricsExportUrl } from "../api/client";
-import type { TrackLyrics, WhisperLanguage } from "../types/wavecraft";
+import type { TrackLyrics, WhisperLanguage, WhisperModel } from "../types/wavecraft";
 import { SyncedLyricsBox } from "./SyncedLyricsBox";
 
 const SOUTH_ASIAN_LANGUAGES: Array<{ code: WhisperLanguage; label: string }> = [
@@ -46,9 +46,11 @@ interface LyricsPanelProps {
   activeTempoRatio: number;
   fetching: boolean;
   transcribing: boolean;
+  importing: boolean;
   romanizing: boolean;
   onFetchOfficial: () => void;
-  onTranscribe: (language: WhisperLanguage) => void;
+  onTranscribe: (language: WhisperLanguage, model: WhisperModel) => void;
+  onImportLrc: (lrcText: string) => Promise<void>;
   onRomanize: () => void;
   onUpdateOffset: (nextOffsetSec: number) => void;
   onSeekTo: (originalTimeSec: number) => void;
@@ -63,16 +65,21 @@ export function LyricsPanel({
   activeTempoRatio,
   fetching,
   transcribing,
+  importing,
   romanizing,
   onFetchOfficial,
   onTranscribe,
+  onImportLrc,
   onRomanize,
   onUpdateOffset,
   onSeekTo,
 }: LyricsPanelProps) {
   const [language, setLanguage] = useState<WhisperLanguage>("auto");
+  const [whisperModel, setWhisperModel] = useState<WhisperModel>("large-v3-turbo");
   const [displayMode, setDisplayMode] = useState<"original" | "romanized" | "english">("original");
   const [autoScroll, setAutoScroll] = useState(true);
+  const [showImport, setShowImport] = useState(false);
+  const [lrcInput, setLrcInput] = useState("");
 
   const cues = lyrics?.cues ?? [];
   const hasRomanized = cues.some((c) => Boolean(c.text_romanized));
@@ -80,6 +87,7 @@ export function LyricsPanel({
   const ratio = activeTempoRatio > 0 ? activeTempoRatio : 1.0;
   const syncOffset = lyrics?.sync_offset_sec ?? 0.0;
   const isLrclib = lyrics?.source === "lrclib";
+  const isImportedLrc = lyrics?.source === "imported_lrc";
 
   // Map current playback time back to original stem timeline, accounting for syncOffset
   const effectiveOriginalTime = currentTimeSec * ratio - syncOffset;
@@ -99,12 +107,14 @@ export function LyricsPanel({
                 className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase ${
                   isLrclib
                     ? "border-emerald-700/70 bg-emerald-950/50 text-emerald-300"
-                    : "border-sky-700/70 bg-sky-950/50 text-sky-300"
+                    : isImportedLrc
+                      ? "border-amber-700/70 bg-amber-950/50 text-amber-300"
+                      : "border-sky-700/70 bg-sky-950/50 text-sky-300"
                 }`}
               >
-                {isLrclib ? "LRCLIB" : "Whisper"}
+                {isLrclib ? "LRCLIB" : isImportedLrc ? "Imported .lrc" : "Whisper"}
               </span>
-              {!isLrclib && (
+              {!isLrclib && !isImportedLrc && (
                 <span className="rounded border border-zinc-700 bg-zinc-950 px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-300">
                   {lyrics.detected_language} ({Math.round(lyrics.language_probability * 100)}%)
                 </span>
@@ -150,18 +160,74 @@ export function LyricsPanel({
               ))}
             </optgroup>
           </select>
+          <select
+            value={whisperModel}
+            onChange={(e) => setWhisperModel(e.target.value as WhisperModel)}
+            aria-label="Whisper model quality"
+            className="rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-200"
+          >
+            <option value="large-v3-turbo">Fast (Turbo)</option>
+            <option value="large-v3">Accurate (v3)</option>
+          </select>
           <button
             type="button"
             disabled={!trackReady || !stemsCached || transcribing}
             title={!stemsCached ? "Separate Stems first to transcribe vocals with Whisper" : ""}
-            onClick={() => onTranscribe(language)}
+            onClick={() => onTranscribe(language, whisperModel)}
             className="inline-flex items-center gap-1.5 rounded border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-100 hover:bg-zinc-700 disabled:opacity-40"
           >
             {transcribing && <Loader2 className="h-3 w-3 animate-spin" />}
             Transcribe (Whisper)
           </button>
+          <button
+            type="button"
+            disabled={!trackReady}
+            onClick={() => setShowImport((prev) => !prev)}
+            className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-800 disabled:opacity-40"
+          >
+            <FileText className="h-3 w-3" />
+            Import .lrc
+          </button>
         </div>
       </div>
+
+      {showImport && (
+        <div className="rounded border border-zinc-800 bg-zinc-950/70 p-3 space-y-2">
+          <textarea
+            value={lrcInput}
+            onChange={(e) => setLrcInput(e.target.value)}
+            rows={4}
+            placeholder={"[00:12.50] First lyric line\n[00:18.00] Second lyric line"}
+            className="w-full rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 placeholder:text-zinc-500"
+          />
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setShowImport(false)}
+              className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-800"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={!lrcInput.trim() || importing}
+              onClick={async () => {
+                try {
+                  await onImportLrc(lrcInput);
+                  setShowImport(false);
+                  setLrcInput("");
+                } catch {
+                  // error banner handled by App
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded bg-emerald-500 px-3 py-1 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
+            >
+              {importing && <Loader2 className="h-3 w-3 animate-spin" />}
+              Save .lrc
+            </button>
+          </div>
+        </div>
+      )}
 
       {lyrics?.low_confidence && (
         <div className="flex items-center gap-2 rounded border border-amber-800/70 bg-amber-950/40 px-3 py-1.5 text-[11px] text-amber-300">
