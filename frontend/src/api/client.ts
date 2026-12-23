@@ -271,6 +271,32 @@ export async function deleteRemix(remixId: string): Promise<void> {
   if (!res.ok) throw await parseError(res);
 }
 
+export function trackCoverUrl(trackId: string): string {
+  return `/api/tracks/${encodeURIComponent(trackId)}/cover`;
+}
+
+export function remixRecipeUrl(remixId: string): string {
+  return `/api/remixes/${encodeURIComponent(remixId)}/recipe`;
+}
+
+export async function validateRecipe(recipe: unknown): Promise<{
+  valid: boolean;
+  plan: import("../types/wavecraft").RemixPlan;
+  warnings: string[];
+}> {
+  const res = await fetch("/api/recipes/validate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(recipe),
+  });
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()) as {
+    valid: boolean;
+    plan: import("../types/wavecraft").RemixPlan;
+    warnings: string[];
+  };
+}
+
 export function trackAudioUrl(trackId: string): string {
   return `/api/tracks/${encodeURIComponent(trackId)}/audio`;
 }

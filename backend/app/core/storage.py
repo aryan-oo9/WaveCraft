@@ -63,6 +63,11 @@ class LocalDiskStorage(StorageBackend):
     def remix_key(track_id: UUID, render_hash: str) -> str:
         return f"remixes/{track_id}/{render_hash}.flac"
 
+    @staticmethod
+    def cover_key(track_id: UUID, ext: str) -> str:
+        clean_ext = ext.lstrip(".").lower()
+        return f"covers/{track_id}.{clean_ext}"
+
     def save_bytes(self, key: str, data: bytes) -> str:
         target = self.resolve_key(key)
         target.parent.mkdir(parents=True, exist_ok=True)

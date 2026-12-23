@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { trackCoverUrl } from "../api/client";
 import type { SongDNA, TrackStem } from "../types/wavecraft";
 import { InfoTip } from "./InfoTip";
 
@@ -14,6 +15,7 @@ const DNA_TOOLTIPS: Record<string, string> = {
 };
 
 interface SongDnaPanelProps {
+  trackId: string;
   dna: SongDNA | null;
   status: string;
   stemsCached: boolean;
@@ -33,6 +35,7 @@ function formatSec(sec: number): string {
 }
 
 export function SongDnaPanel({
+  trackId,
   dna,
   status,
   stemsCached,
@@ -145,6 +148,32 @@ export function SongDnaPanel({
           </div>
         </div>
       )}
+
+      {dna.metadata &&
+        (dna.metadata.has_cover ||
+          dna.metadata.artist ||
+          dna.metadata.album ||
+          dna.metadata.year) && (
+          <div className="flex items-center gap-3 rounded border border-zinc-800/80 bg-zinc-950/50 p-2.5 text-xs">
+            {dna.metadata.has_cover && (
+              <img
+                src={trackCoverUrl(trackId)}
+                alt="Track cover"
+                className="h-11 w-11 rounded object-cover border border-zinc-800 shrink-0"
+              />
+            )}
+            <div className="min-w-0">
+              <p className="truncate font-medium text-zinc-200">
+                {[dna.metadata.artist, dna.metadata.album, dna.metadata.year]
+                  .filter(Boolean)
+                  .join(" · ") || "Embedded Tags"}
+              </p>
+              {dna.metadata.genre && (
+                <p className="truncate text-[11px] text-zinc-500">{dna.metadata.genre}</p>
+              )}
+            </div>
+          </div>
+        )}
 
       <div className="flex flex-wrap items-center gap-2 rounded border border-zinc-800/80 bg-zinc-950/50 px-3 py-2 text-xs">
         <span className="text-zinc-400">BPM Override:</span>

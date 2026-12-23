@@ -108,6 +108,9 @@ def analyze_track_job(job_id_str: str) -> None:
                 _mark_cancelled(db, redis_client, job, track)
                 return
 
+            existing_meta = (track.song_dna or {}).get("metadata")
+            if existing_meta is not None and "metadata" not in song_dna:
+                song_dna["metadata"] = existing_meta
             track.song_dna = song_dna
             track.waveform_peaks = {"peaks": peaks, "count": len(peaks)}
             track.sample_rate = sr

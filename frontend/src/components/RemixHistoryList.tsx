@@ -1,6 +1,6 @@
-import { ChevronDown, Download, Play, Trash2 } from "lucide-react";
+import { ChevronDown, Download, FileJson, Play, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { remixAudioUrl } from "../api/client";
+import { remixAudioUrl, remixRecipeUrl } from "../api/client";
 import type { RemixItem, RemixPlan } from "../types/wavecraft";
 
 function formatFxSummary(plan: RemixPlan): string {
@@ -216,6 +216,14 @@ export function RemixHistoryList({
                             </div>
                           )}
                         </div>
+                        <a
+                          href={remixRecipeUrl(remix.id)}
+                          title="Export shareable Recipe JSON"
+                          className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] font-medium text-zinc-200 hover:bg-zinc-800"
+                        >
+                          <FileJson className="h-3 w-3" />
+                          Recipe
+                        </a>
                       </>
                     )}
                     <button

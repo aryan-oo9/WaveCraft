@@ -2,13 +2,16 @@ import { Pause, Play, Volume2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import WaveSurfer from "wavesurfer.js";
 import { remixAudioUrl, trackAudioUrl } from "../api/client";
-import type { RemixItem, Track } from "../types/wavecraft";
+import { applyLiveWebAudioPreview } from "../audio/livePreview";
+import type { RemixItem, RemixPlan, Track } from "../types/wavecraft";
 
 interface WaveformPlayerProps {
   track: Track;
   activeRemix: RemixItem | null;
   seekRequest?: { time: number; seq: number } | null;
   onTimeUpdate?: (timeSec: number) => void;
+  livePreviewEnabled?: boolean;
+  livePreviewPlan?: RemixPlan | null;
 }
 
 function formatTime(seconds: number): string {
@@ -23,6 +26,8 @@ export function WaveformPlayer({
   activeRemix,
   seekRequest,
   onTimeUpdate,
+  livePreviewEnabled = false,
+  livePreviewPlan = null,
 }: WaveformPlayerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const wsRef = useRef<WaveSurfer | null>(null);
@@ -104,6 +109,8 @@ export function WaveformPlayer({
     setDuration(estimatedDuration);
 
     const peaks = track.waveform_peaks?.peaks;
+    const mediaEl = document.createElement("audio");
+    mediaEl.crossOrigin = "anonymous";
     const ws = WaveSurfer.create({
       container,
       height: 84,
@@ -114,6 +121,7 @@ export function WaveformPlayer({
       barGap: 1,
       barRadius: 2,
       backend: "MediaElement",
+      media: mediaEl,
       url: audioUrl,
       peaks: effectiveMode === "original" && peaks ? [peaks] : undefined,
       duration: estimatedDuration > 0 ? estimatedDuration : undefined,
@@ -151,6 +159,15 @@ export function WaveformPlayer({
   useEffect(() => {
     wsRef.current?.setVolume(effectiveVolume);
   }, [effectiveVolume]);
+
+  useEffect(() => {
+    const mediaEl = wsRef.current?.getMediaElement() ?? null;
+    applyLiveWebAudioPreview(
+      mediaEl,
+      effectiveMode === "original" && livePreviewEnabled,
+      livePreviewPlan,
+    );
+  }, [effectiveMode, livePreviewEnabled, livePreviewPlan, audioUrl]);
 
   useEffect(() => {
     if (!seekRequest || !wsRef.current) return;

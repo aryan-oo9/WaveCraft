@@ -26,6 +26,16 @@ export interface TrackLyrics {
   cues: LyricCue[];
 }
 
+export interface TrackMetadata {
+  title?: string | null;
+  artist?: string | null;
+  album?: string | null;
+  year?: string | null;
+  genre?: string | null;
+  has_cover?: boolean;
+  cover_mime?: string | null;
+}
+
 export interface SongDNA {
   analysis_version: string;
   bpm: number;
@@ -48,6 +58,7 @@ export interface SongDNA {
   segments?: SongSegment[];
   downbeats?: number[];
   lyrics?: TrackLyrics;
+  metadata?: TrackMetadata;
 }
 
 export interface WaveformPeaks {

@@ -37,6 +37,7 @@ from app.audio.lyrics import (
     format_srt,
     romanize_and_translate_cues,
 )
+from app.audio.metadata import extract_audio_metadata
 from app.core.config import Settings, get_settings
 from app.core.storage import LocalDiskStorage
 from app.db.models import Job, JobStage, Track, TrackStem
@@ -141,6 +142,7 @@ async def upload_track(
 
     try:
         duration_sec = probe_audio_duration_sec(tmp_path)
+        meta = extract_audio_metadata(tmp_path)
     except Exception as exc:
         tmp_path.unlink(missing_ok=True)
         raise HTTPException(
@@ -164,8 +166,35 @@ async def upload_track(
     file_key = storage.track_original_key(track_id, ext)
     storage.save_bytes(file_key, raw_bytes)
 
-    clean_title = (title or Path(original_name).stem or "Untitled").strip()[:255]
-    clean_artist = artist.strip()[:255] if artist else None
+    cover_storage_key: str | None = None
+    cover_mime = meta.get("cover_mime")
+    cover_bytes = meta.get("cover_bytes")
+    if cover_bytes and cover_mime:
+        cover_ext = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}.get(
+            cover_mime, "jpg"
+        )
+        cover_storage_key = storage.cover_key(track_id, cover_ext)
+        storage.save_bytes(cover_storage_key, cover_bytes)
+
+    clean_title = (
+        title or meta.get("title") or Path(original_name).stem or "Untitled"
+    ).strip()[:255]
+    clean_artist = (
+        artist.strip()[:255]
+        if artist and artist.strip()
+        else (meta.get("artist") or None)
+    )
+
+    metadata_payload = {
+        "title": meta.get("title"),
+        "artist": meta.get("artist"),
+        "album": meta.get("album"),
+        "year": meta.get("year"),
+        "genre": meta.get("genre"),
+        "has_cover": cover_storage_key is not None,
+        "cover_storage_key": cover_storage_key,
+        "cover_mime": cover_mime if cover_storage_key else None,
+    }
 
     track = Track(
         id=track_id,
@@ -176,6 +205,7 @@ async def upload_track(
         file_key=file_key,
         file_size_bytes=len(raw_bytes),
         content_hash=content_hash,
+        song_dna={"metadata": metadata_payload},
     )
     job = Job(
         id=uuid.uuid4(),
@@ -358,6 +388,37 @@ def analyze_track_structure(
     )
 
 
+@router.get("/{track_id}/cover")
+def get_track_cover(
+    track_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> Response:
+    track = db.get(Track, track_id)
+    if track is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Track not found")
+
+    meta = (track.song_dna or {}).get("metadata") or {}
+    cover_key = meta.get("cover_storage_key")
+    cover_mime = meta.get("cover_mime") or "image/jpeg"
+    if not meta.get("has_cover") or not cover_key:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No cover art")
+
+    storage = _get_storage(settings)
+    try:
+        cover_path = storage.resolve_key(cover_key)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No cover art") from exc
+    if not cover_path.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cover art missing")
+
+    return Response(
+        content=cover_path.read_bytes(),
+        media_type=cover_mime,
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
 @router.get("/{track_id}/audio")
 def stream_track_audio(
     track_id: UUID,
@@ -410,6 +471,7 @@ def delete_track(
         )
 
     file_key = track.file_key
+    cover_key = ((track.song_dna or {}).get("metadata") or {}).get("cover_storage_key")
     stem_keys = [
         s.file_key
         for s in db.scalars(select(TrackStem).where(TrackStem.track_id == track_id)).all()
@@ -419,6 +481,8 @@ def delete_track(
 
     storage = _get_storage(settings)
     storage.delete(file_key)
+    if cover_key:
+        storage.delete(cover_key)
     for stem_key in stem_keys:
         storage.delete(stem_key)
     return {"deleted": True, "track_id": str(track_id)}
@@ -490,10 +554,11 @@ def fetch_official_lyrics(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Track not found")
 
     dna = dict(track.song_dna or {})
+    meta = dna.get("metadata") or {}
     duration_sec = float(dna["duration_sec"]) if dna.get("duration_sec") else None
     result = fetch_lrclib_synced_lyrics(
-        title=track.title,
-        artist=track.artist,
+        title=meta.get("title") or track.title,
+        artist=meta.get("artist") or track.artist,
         duration_sec=duration_sec,
     )
     if result is None:

@@ -1,5 +1,6 @@
-import { Loader2, RotateCcw, Sliders, Sparkles, Trash2, VolumeX } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Loader2, RotateCcw, Sliders, Sparkles, Trash2, Upload, VolumeX } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ApiError, validateRecipe } from "../api/client";
 import type {
   AmbienceItem,
   IntentPayload,
@@ -141,6 +142,9 @@ interface RemixStudioPanelProps {
   onDeletePreset: (preset: Preset) => void;
   onSavePreset: (name: string, plan: RemixPlan) => Promise<void>;
   onSaveAdaptivePreset: (name: string, intent: IntentPayload, description: string) => Promise<void>;
+  livePreviewEnabled: boolean;
+  onToggleLivePreview: (enabled: boolean) => void;
+  onKnobPlanChange: (plan: RemixPlan) => void;
   onRenderPlan: (
     plan: RemixPlan,
     mode: "preset" | "knobs" | "prompt",
@@ -168,6 +172,9 @@ export function RemixStudioPanel({
   onDeletePreset,
   onSavePreset,
   onSaveAdaptivePreset,
+  livePreviewEnabled,
+  onToggleLivePreview,
+  onKnobPlanChange,
   onRenderPlan,
 }: RemixStudioPanelProps) {
   const [tab, setTab] = useState<"presets" | "prompt" | "knobs">("presets");
@@ -182,8 +189,34 @@ export function RemixStudioPanel({
   const [knobPlan, setKnobPlan] = useState<RemixPlan>(() => createDefaultKnobPlan());
   const [presetName, setPresetName] = useState("");
   const [savingPreset, setSavingPreset] = useState(false);
+  const [recipeWarnings, setRecipeWarnings] = useState<string[]>([]);
+  const [recipeError, setRecipeError] = useState<string | null>(null);
+  const recipeInputRef = useRef<HTMLInputElement | null>(null);
 
   const activePreset = presets.find((p) => p.id === selectedPresetId) ?? null;
+
+  useEffect(() => {
+    onKnobPlanChange(knobPlan);
+  }, [knobPlan, onKnobPlanChange]);
+
+  async function handleImportRecipe(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setRecipeError(null);
+    setRecipeWarnings([]);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as unknown;
+      const res = await validateRecipe(parsed);
+      setKnobPlan(hydrateKnobPlan(res.plan));
+      setRecipeWarnings(res.warnings);
+    } catch (err) {
+      setRecipeError(
+        err instanceof ApiError ? err.detail : "Invalid recipe JSON file.",
+      );
+    }
+  }
 
   useEffect(() => {
     if (currentPlan) {
@@ -1657,6 +1690,54 @@ export function RemixStudioPanel({
                   </span>
                 </label>
               )}
+            </div>
+          )}
+
+          {/* Live Preview & Recipe Import bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-zinc-800 bg-zinc-950/60 px-3 py-2">
+            <label className="inline-flex items-center gap-1.5 font-medium text-zinc-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={livePreviewEnabled}
+                onChange={(e) => onToggleLivePreview(e.target.checked)}
+                className="accent-emerald-400"
+              />
+              Live Preview (approx.)
+              <InfoTip
+                text="Applies real-time Web Audio tempo, bass shelf, and low-pass filter to Original playback while dragging knobs. Automatically bypassed when playing a rendered Remix."
+                label="Live Preview info"
+              />
+            </label>
+
+            <div className="flex items-center gap-2">
+              <input
+                ref={recipeInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={(e) => void handleImportRecipe(e)}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => recipeInputRef.current?.click()}
+                className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:bg-zinc-800"
+              >
+                <Upload className="h-3 w-3" />
+                Import Recipe (.json)
+              </button>
+            </div>
+          </div>
+
+          {recipeError && (
+            <div className="rounded border border-red-900 bg-red-950/50 px-3 py-1.5 text-[11px] text-red-300">
+              {recipeError}
+            </div>
+          )}
+          {recipeWarnings.length > 0 && (
+            <div className="rounded border border-amber-800/70 bg-amber-950/40 px-3 py-1.5 text-[11px] text-amber-300 space-y-0.5">
+              {recipeWarnings.map((w, idx) => (
+                <p key={`rec-warn-${idx}`}>{w}</p>
+              ))}
             </div>
           )}
 
