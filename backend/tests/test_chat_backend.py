@@ -277,7 +277,17 @@ def test_chat_turns_sse_idempotency_and_conflict(
         assert replay_events[-1][0] == "done"
         assert replay_events[-1][1]["replayed"] is True
 
-        # 5. Health endpoint
+        # 5. Reload thread: EVERY assistant message has its recipe & user precedes assistant
+        r_reload = client.get(f"/api/tracks/{track_id}/thread")
+        assert r_reload.status_code == 200
+        msgs = r_reload.json()["messages"]
+        assert [m["role"] for m in msgs] == ["user", "assistant", "user", "assistant"]
+        assert msgs[1]["recipe"] is not None
+        assert msgs[3]["recipe"] is not None
+        assert msgs[1]["recipe"]["id"] != msgs[3]["recipe"]["id"]
+        assert msgs[3]["recipe"]["ops"]
+
+        # 6. Health endpoint
         r_health = client.get("/api/llm/health")
         assert r_health.status_code == 200
         assert r_health.json()["reachable"] is True

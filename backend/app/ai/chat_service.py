@@ -256,6 +256,8 @@ def build_plan_messages(
         "- Use intent='tweak' when adjusting the active mix (preset_id=null).\n"
         "- Use intent='undo' to revert, intent='reset' to clear all FX.\n"
         "- Only use action='set' with a numeric value if the user gave a number.\n"
+        "- Never change or turn off settings the user says to keep "
+        "(e.g. 'reverb nhi [hatana]').\n"
         f"Presets:\n{preset_lines}\n"
         "Examples:\n"
         f'User: "slowed reverb banao" -> '
@@ -276,6 +278,12 @@ def build_plan_messages(
         '{"intent":"tweak","preset_id":null,"ops":['
         '{"target":"tempo_ratio","action":"decrease","amount":"medium","value":null}],'
         '"modes":[{"target":"time_mode","value":"varispeed"}]}\n'
+        'User: "4d hata do" -> '
+        '{"intent":"tweak","preset_id":null,"ops":[],"modes":['
+        '{"target":"spatial_mode","value":"off"}]}\n'
+        'User: "bro 4d spatial hatana hai, reverb nhi" -> '
+        '{"intent":"tweak","preset_id":null,"ops":[],"modes":['
+        '{"target":"spatial_mode","value":"off"}]}\n'
         'User: "wapas pehle jaisa" -> {"intent":"undo","preset_id":null,"ops":[],"modes":[]}'
     )
 
@@ -383,6 +391,8 @@ def build_reply_messages(
     system_prompt = (
         "/no_think\n"
         "Reply directly to the listener in 1-2 short, warm sentences (max 35 words). "
+        "Describe ONLY the exact items listed in Changes applied. "
+        "Do NOT claim any unchanged setting was turned off or changed. "
         "Mirror their language (Hinglish in Latin script if they used Hinglish). "
         "Never explain your reasoning, never list steps, no raw numbers.\n"
         "Examples:\n"

@@ -3,13 +3,14 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete, select
+from sqlalchemy import case, delete, select
 from sqlalchemy.orm import Session
 
 from app.ai.chat_service import (
@@ -78,13 +79,22 @@ def _serialize_version(v: RecipeVersion | None) -> dict[str, Any] | None:
     }
 
 
-def _serialize_message(m: ChatMessage) -> dict[str, Any]:
+def _serialize_message(
+    m: ChatMessage,
+    versions_by_id: dict[UUID, RecipeVersion] | None = None,
+) -> dict[str, Any]:
+    recipe_ver = (
+        versions_by_id.get(m.recipe_version_id)
+        if versions_by_id and m.role == "assistant" and m.recipe_version_id
+        else None
+    )
     return {
         "id": str(m.id),
         "thread_id": str(m.thread_id),
         "role": m.role,
         "content": m.content,
         "recipe_version_id": str(m.recipe_version_id) if m.recipe_version_id else None,
+        "recipe": _serialize_version(recipe_ver),
         "client_msg_id": m.client_msg_id,
         "status": m.status,
         "created_at": m.created_at.isoformat(),
@@ -115,11 +125,19 @@ def get_track_thread(
         db.scalars(
             select(ChatMessage)
             .where(ChatMessage.thread_id == thread.id)
-            .order_by(ChatMessage.created_at.asc())
+            .order_by(
+                ChatMessage.created_at.asc(),
+                case((ChatMessage.role == "user", 0), else_=1),
+                ChatMessage.id.asc(),
+            )
         ).all()
     )
+    versions = list(
+        db.scalars(select(RecipeVersion).where(RecipeVersion.thread_id == thread.id)).all()
+    )
+    versions_by_id = {v.id: v for v in versions}
     active_version = (
-        db.get(RecipeVersion, thread.active_version_id)
+        versions_by_id.get(thread.active_version_id)
         if thread.active_version_id is not None
         else None
     )
@@ -128,7 +146,8 @@ def get_track_thread(
         "track_id": str(thread.track_id),
         "active_version_id": str(thread.active_version_id) if thread.active_version_id else None,
         "active_version": _serialize_version(active_version),
-        "messages": [_serialize_message(m) for m in messages],
+        "versions": {str(vid): _serialize_version(v) for vid, v in versions_by_id.items()},
+        "messages": [_serialize_message(m, versions_by_id) for m in messages],
     }
 
 
@@ -343,6 +362,7 @@ async def post_chat_turn(
                 pdb.add(new_ver)
                 pdb.flush()
 
+                now = datetime.now(UTC)
                 user_msg = ChatMessage(
                     thread_id=db_thread.id,
                     role="user",
@@ -350,6 +370,7 @@ async def post_chat_turn(
                     recipe_version_id=new_ver.id,
                     client_msg_id=payload.client_msg_id,
                     status="complete",
+                    created_at=now,
                 )
                 assistant_msg = ChatMessage(
                     thread_id=db_thread.id,
@@ -358,6 +379,7 @@ async def post_chat_turn(
                     recipe_version_id=new_ver.id,
                     client_msg_id=None,
                     status="streaming",
+                    created_at=now + timedelta(microseconds=1),
                 )
                 pdb.add(user_msg)
                 pdb.add(assistant_msg)

@@ -39,6 +39,7 @@ export interface BackendChatMessage {
   role: "user" | "assistant";
   content: string;
   recipe_version_id: string | null;
+  recipe?: BackendRecipeVersion | null;
   client_msg_id: string | null;
   status: "streaming" | "complete" | "error";
   created_at: string;
@@ -49,6 +50,7 @@ export interface ThreadResponse {
   track_id: string;
   active_version_id: string | null;
   active_version: BackendRecipeVersion | null;
+  versions?: Record<string, BackendRecipeVersion>;
   messages: BackendChatMessage[];
 }
 
@@ -118,15 +120,18 @@ export function mapThreadMessages(
 ): ChatMessage[] {
   const activeVer = thread.active_version;
   return thread.messages.map((m) => {
-    const matchedVer =
-      m.role === "assistant" &&
-      activeVer &&
-      m.recipe_version_id === activeVer.id
-        ? mapBackendRecipe(
-            activeVer,
-            activeVer.preset_id ? presetNamesById?.get(activeVer.preset_id) : undefined,
-          )
+    const rawVer =
+      m.role === "assistant"
+        ? (m.recipe ??
+          (m.recipe_version_id ? thread.versions?.[m.recipe_version_id] : null) ??
+          (activeVer && m.recipe_version_id === activeVer.id ? activeVer : null))
         : null;
+    const matchedVer = rawVer
+      ? mapBackendRecipe(
+          rawVer,
+          rawVer.preset_id ? presetNamesById?.get(rawVer.preset_id) : undefined,
+        )
+      : null;
     return {
       id: m.id,
       role: m.role,
