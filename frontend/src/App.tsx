@@ -22,6 +22,8 @@ import {
   listTrackRemixes,
   listTracks,
   planFromPrompt,
+  remixAudioUrl,
+  remixRecipeUrl,
   romanizeLyrics,
   separateTrack,
   trackCoverUrl,
@@ -33,12 +35,12 @@ import { getTrackInitials } from "./components/CoverArt";
 import { ItunesEnrichModal } from "./components/ItunesEnrichModal";
 import { JobStatusBar } from "./components/JobStatusBar";
 import { LyricsPanel } from "./components/LyricsPanel";
-import { RemixHistoryList } from "./components/RemixHistoryList";
 import { RemixStudioPanel } from "./components/RemixStudioPanel";
 import { SongDnaPanel } from "./components/SongDnaPanel";
 import FloatingTransportDock from "./components/studio/FloatingTransportDock";
 import LibrarySidebar, { type LibraryTrackItem } from "./components/studio/LibrarySidebar";
 import MarqueeText from "./components/studio/MarqueeText";
+import RemixSleeveDeck, { type RemixSleeveItem } from "./components/studio/RemixSleeveDeck";
 import SectionProgressBar from "./components/studio/SectionProgressBar";
 import VinylDock, { type VinylMood } from "./components/studio/VinylDock";
 import WaveVolumeBar from "./components/studio/WaveVolumeBar";
@@ -81,15 +83,9 @@ function formatTime(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
-function resolveVinylMood(
-  effectiveMode: "original" | "remix",
-  activeRemix: RemixItem | null,
-): VinylMood {
-  if (effectiveMode !== "remix" || !activeRemix || activeRemix.render.status !== "completed") {
-    return "original";
-  }
-  const plan = activeRemix.render.remix_plan;
-  const style = activeRemix.intent?.style ?? "";
+function resolveRemixMood(remix: RemixItem): VinylMood {
+  const plan = remix.render.remix_plan;
+  const style = remix.intent?.style ?? "";
   const spatialMode = plan.spatial_8d.mode ?? (plan.spatial_8d.enabled ? "8d" : "off");
   if (
     spatialMode === "4d" ||
@@ -123,6 +119,33 @@ function resolveVinylMood(
     return "energy";
   }
   return "custom";
+}
+
+function resolveVinylMood(
+  effectiveMode: "original" | "remix",
+  activeRemix: RemixItem | null,
+): VinylMood {
+  if (effectiveMode !== "remix" || !activeRemix || activeRemix.render.status !== "completed") {
+    return "original";
+  }
+  return resolveRemixMood(activeRemix);
+}
+
+function humanizeStyle(style: string): string {
+  return style
+    .split("_")
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
+}
+
+function triggerFileDownload(url: string): void {
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
 }
 
 export function App() {
@@ -162,7 +185,10 @@ export function App() {
 
   const [remixes, setRemixes] = useState<RemixItem[]>([]);
   const [activeRemixId, setActiveRemixId] = useState<string | null>(null);
-  const [deletingRemixId, setDeletingRemixId] = useState<string | null>(null);
+  const [studioTabRequest, setStudioTabRequest] = useState<{
+    tab: "presets" | "prompt" | "knobs" | "info";
+    seq: number;
+  } | null>(null);
 
   const playerRef = useRef<WaveformPlayerHandle | null>(null);
   const [playbackState, setPlaybackState] = useState<PlaybackStateSnapshot>({
@@ -572,15 +598,12 @@ export function App() {
 
   async function handleDeleteRemix(remix: RemixItem) {
     if (!selectedTrack) return;
-    setDeletingRemixId(remix.id);
     setError(null);
     try {
       await deleteRemix(remix.id);
       await refreshRemixes(selectedTrack.id);
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : "Failed to delete remix.");
-    } finally {
-      setDeletingRemixId(null);
     }
   }
 
@@ -656,6 +679,77 @@ export function App() {
         ready: t.status === "ready",
       })),
     [tracks],
+  );
+
+  const sleeveItems = useMemo<RemixSleeveItem[]>(
+    () =>
+      remixes.map((r) => {
+        const plan = r.render.remix_plan;
+        const rawStatus = r.render.status;
+        const mappedStatus: RemixSleeveItem["status"] =
+          rawStatus === "completed"
+            ? "completed"
+            : rawStatus === "failed"
+              ? "failed"
+              : rawStatus === "running" || rawStatus === "processing"
+                ? "running"
+                : "queued";
+        const presetLabel = r.intent?.style ? humanizeStyle(r.intent.style) : undefined;
+        const name =
+          presetLabel ??
+          (r.mode === "prompt" && r.prompt_text ? r.prompt_text : "Custom Remix");
+        const spatialMode = plan.spatial_8d.mode ?? (plan.spatial_8d.enabled ? "8d" : "off");
+        const summaryTag =
+          plan.reverb.enabled && plan.reverb.profile !== "none"
+            ? `Reverb ${Math.round((plan.reverb.wet_level ?? 0) * 100)}%`
+            : spatialMode !== "off"
+              ? spatialMode.toUpperCase()
+              : plan.delay?.enabled
+                ? `Delay ${Math.round(plan.delay.delay_ms)} ms`
+                : undefined;
+        const metrics: RemixSleeveItem["metrics"] = [
+          { label: "Tempo", value: `${plan.time_pitch.tempo_ratio.toFixed(2)}×` },
+        ];
+        if (plan.reverb.enabled && plan.reverb.profile !== "none") {
+          metrics.push({
+            label: "Reverb",
+            value: `${plan.reverb.profile} ${Math.round((plan.reverb.wet_level ?? 0) * 100)}%`,
+          });
+        }
+        if (plan.delay?.enabled) {
+          metrics.push({ label: "Delay", value: `${Math.round(plan.delay.delay_ms)} ms` });
+        }
+        if (plan.tone_lofi.lowpass_hz) {
+          metrics.push({ label: "LPF", value: `${Math.round(plan.tone_lofi.lowpass_hz)} Hz` });
+        }
+        if (Math.abs(plan.tone_lofi.bass_boost_db) >= 0.5) {
+          const sign = plan.tone_lofi.bass_boost_db > 0 ? "+" : "";
+          metrics.push({
+            label: "Bass",
+            value: `${sign}${plan.tone_lofi.bass_boost_db.toFixed(1)} dB`,
+          });
+        }
+        if (plan.ambience.length > 0) {
+          metrics.push({
+            label: "Ambience",
+            value: plan.ambience.map((a) => a.name).join(", "),
+          });
+        }
+        return {
+          id: r.id,
+          name,
+          presetLabel,
+          mood: resolveRemixMood(r),
+          status: mappedStatus,
+          tempoRatio: plan.time_pitch.tempo_ratio,
+          summaryTag,
+          artworkUrl: null,
+          metrics,
+          rationale: r.rule_traces,
+          isLoaded: r.id === activeRemixId && playbackState.effectiveMode === "remix",
+        };
+      }),
+    [remixes, activeRemixId, playbackState.effectiveMode],
   );
 
   return (
@@ -1055,13 +1149,30 @@ export function App() {
               onRenderPlan={(plan, mode, preview, promptText) =>
                 void handleRenderPlan(plan, mode, preview, promptText)
               }
+              requestedTab={studioTabRequest}
               presetsFooter={
-                <RemixHistoryList
-                  remixes={remixes}
+                <RemixSleeveDeck
+                  remixes={sleeveItems}
                   activeRemixId={activeRemixId}
-                  deletingId={deletingRemixId}
-                  onSelectRemix={(r) => setActiveRemixId(r.id)}
-                  onDeleteRemix={(r) => void handleDeleteRemix(r)}
+                  onCreateFirst={() =>
+                    setStudioTabRequest((prev) => ({ tab: "prompt", seq: (prev?.seq ?? 0) + 1 }))
+                  }
+                  onLoadRemix={(id) => {
+                    setActiveRemixId(id);
+                    requestAnimationFrame(() => playerRef.current?.setMode("remix"));
+                  }}
+                  onDownloadRemix={(id) =>
+                    triggerFileDownload(
+                      remixAudioUrl(id, { format: "mp3", bitrate: "320k", download: true }),
+                    )
+                  }
+                  onExportRecipe={(id) => triggerFileDownload(remixRecipeUrl(id))}
+                  onDeleteRemix={(id) => {
+                    const target = remixes.find((r) => r.id === id);
+                    if (target && window.confirm("Delete this remix?")) {
+                      void handleDeleteRemix(target);
+                    }
+                  }}
                 />
               }
               infoContent={

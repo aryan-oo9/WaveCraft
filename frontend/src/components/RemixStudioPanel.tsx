@@ -1,4 +1,18 @@
-import { Info, Loader2, RotateCcw, Sliders, Sparkles, Trash2, Upload, VolumeX } from "lucide-react";
+import {
+  Check,
+  Flame,
+  Headphones,
+  Info,
+  Loader2,
+  Radio,
+  RotateCcw,
+  Sliders,
+  Sparkles,
+  Trash2,
+  Upload,
+  VolumeX,
+  Waves,
+} from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ApiError, validateRecipe } from "../api/client";
 import type {
@@ -10,6 +24,87 @@ import type {
   SpatialMode,
 } from "../types/wavecraft";
 import { InfoTip } from "./InfoTip";
+import type { VinylMood } from "./studio/VinylDock";
+
+const PRESET_MOOD_STYLES: Record<VinylMood, { accent: string; deep: string }> = {
+  original: { accent: "#10b981", deep: "#064e3b" },
+  slowed: { accent: "#6366f1", deep: "#312e81" },
+  lofi: { accent: "#f59e0b", deep: "#78350f" },
+  energy: { accent: "#f43f5e", deep: "#881337" },
+  spatial: { accent: "#06b6d4", deep: "#164e63" },
+  custom: { accent: "#8b5cf6", deep: "#4c1d95" },
+};
+
+function resolvePresetMood(preset: Preset): VinylMood {
+  const style = (preset.intent?.style ?? "").toLowerCase();
+  const name = preset.name.toLowerCase();
+  if (style === "club_dj" || style === "vocal_focus" || name.includes("club") || name.includes("vocal")) {
+    return "original";
+  }
+  if (
+    style === "slowed_reverb" ||
+    style === "sad_heartbreak" ||
+    style === "ambient_chill" ||
+    name.includes("slowed") ||
+    name.includes("sad") ||
+    name.includes("heartbreak")
+  ) {
+    return "slowed";
+  }
+  if (
+    style === "lofi" ||
+    style === "old_radio" ||
+    style === "late_night_drive" ||
+    name.includes("lo-fi") ||
+    name.includes("lofi") ||
+    name.includes("radio") ||
+    name.includes("late night")
+  ) {
+    return "lofi";
+  }
+  if (
+    style === "gym_bass" ||
+    style === "phonk_drift" ||
+    style === "nightcore" ||
+    style === "speed_up" ||
+    name.includes("gym") ||
+    name.includes("phonk") ||
+    name.includes("nightcore") ||
+    name.includes("speed up")
+  ) {
+    return "energy";
+  }
+  if (
+    style === "underwater" ||
+    style === "another_room" ||
+    style === "in_another_room" ||
+    style === "spatial_8d" ||
+    name.includes("underwater") ||
+    name.includes("room") ||
+    name.includes("headphone")
+  ) {
+    return "spatial";
+  }
+  return "custom";
+}
+
+function PresetMoodIcon({ mood }: { mood: VinylMood }) {
+  const cls = "h-3.5 w-3.5 shrink-0";
+  switch (mood) {
+    case "original":
+      return <Sparkles className={cls} />;
+    case "slowed":
+      return <Waves className={cls} />;
+    case "lofi":
+      return <Radio className={cls} />;
+    case "energy":
+      return <Flame className={cls} />;
+    case "spatial":
+      return <Headphones className={cls} />;
+    case "custom":
+      return <Sliders className={cls} />;
+  }
+}
 
 const PROMPT_STARTERS = [
   "Late night baarish vibe, awaz soft kar aur dreamy echo",
@@ -150,6 +245,7 @@ interface RemixStudioPanelProps {
   ) => void;
   presetsFooter?: ReactNode;
   infoContent?: ReactNode;
+  requestedTab?: { tab: "presets" | "prompt" | "knobs" | "info"; seq: number } | null;
 }
 
 export function RemixStudioPanel({
@@ -174,8 +270,15 @@ export function RemixStudioPanel({
   onRenderPlan,
   presetsFooter,
   infoContent,
+  requestedTab,
 }: RemixStudioPanelProps) {
   const [tab, setTab] = useState<"presets" | "prompt" | "knobs" | "info">("presets");
+
+  useEffect(() => {
+    if (requestedTab) {
+      setTab(requestedTab.tab);
+    }
+  }, [requestedTab]);
   const [spatialMode, setSpatialMode] = useState<SpatialMode>("off");
   const [ambienceName, setAmbienceName] = useState("");
   const [ambienceLevel, setAmbienceLevel] = useState<"subtle" | "medium" | "present">("medium");
@@ -346,8 +449,8 @@ export function RemixStudioPanel({
         </div>
 
         {tab === "presets" && (
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <div className="inline-flex items-center rounded border border-zinc-800 bg-zinc-950 p-0.5">
+          <div className="flex flex-wrap items-center gap-2 text-xs w-full">
+            <div className="inline-flex items-center rounded-full border border-white/10 bg-black/30 p-0.5">
               {SPATIAL_OPTIONS.map((opt) => (
                 <button
                   key={opt.value}
@@ -358,7 +461,7 @@ export function RemixStudioPanel({
                       triggerPreset(activePreset, opt.value, ambienceName, ambienceLevel);
                     }
                   }}
-                  className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
                     spatialMode === opt.value
                       ? "bg-zinc-100 text-zinc-950"
                       : "text-zinc-400 hover:text-zinc-200"
@@ -370,7 +473,7 @@ export function RemixStudioPanel({
             </div>
 
             {ambienceItems.length > 0 && (
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1 ml-auto">
                 <select
                   value={ambienceName}
                   onChange={(e) => {
@@ -378,7 +481,7 @@ export function RemixStudioPanel({
                     setAmbienceName(next);
                     if (activePreset) triggerPreset(activePreset, spatialMode, next, ambienceLevel);
                   }}
-                  className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-200"
+                  className="rounded-full border border-white/10 bg-black/30 px-2.5 py-1 text-[11px] text-zinc-200 outline-none focus:border-white/25"
                 >
                   <option value="">No ambience</option>
                   {ambienceItems.map((item) => (
@@ -395,7 +498,7 @@ export function RemixStudioPanel({
                       setAmbienceLevel(next);
                       if (activePreset) triggerPreset(activePreset, spatialMode, ambienceName, next);
                     }}
-                    className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-200"
+                    className="rounded-full border border-white/10 bg-black/30 px-2.5 py-1 text-[11px] text-zinc-200 outline-none focus:border-white/25"
                   >
                     <option value="subtle">subtle</option>
                     <option value="medium">medium</option>
@@ -410,34 +513,43 @@ export function RemixStudioPanel({
 
       {tab === "presets" ? (
         <>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-2 gap-2 max-h-[260px] overflow-y-auto pr-1">
             {presets.map((preset) => {
               const isSelected = preset.id === selectedPresetId;
+              const mood = resolvePresetMood(preset);
+              const { accent, deep } = PRESET_MOOD_STYLES[mood];
               return (
-                <div key={preset.id} className="inline-flex items-center">
+                <div key={preset.id} className="group relative">
                   <button
                     type="button"
                     disabled={!trackReady || planning}
                     title={preset.description}
                     onClick={() => triggerPreset(preset)}
-                    className={`border px-3 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                      !preset.is_system ? "rounded-l" : "rounded"
-                    } ${
-                      isSelected
-                        ? "border-zinc-200 bg-zinc-100 text-zinc-950"
-                        : "border-zinc-700 bg-zinc-950 text-zinc-200 hover:border-zinc-500"
-                    }`}
+                    style={{
+                      background: isSelected
+                        ? `linear-gradient(145deg, ${accent}33, ${deep}66 75%, #0d1118)`
+                        : `linear-gradient(145deg, ${accent}1a, rgba(13, 17, 24, 0.85))`,
+                      borderColor: isSelected ? `${accent}cc` : `${accent}3d`,
+                      boxShadow: isSelected ? `0 0 14px ${accent}33` : undefined,
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-medium text-zinc-100 transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    {preset.name}
+                    <span
+                      className="grid size-6 shrink-0 place-items-center rounded-lg"
+                      style={{ backgroundColor: `${accent}24`, color: accent }}
+                    >
+                      {isSelected ? <Check className="h-3.5 w-3.5" /> : <PresetMoodIcon mood={mood} />}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">{preset.name}</span>
                   </button>
                   {!preset.is_system && (
                     <button
                       type="button"
                       title="Delete custom preset"
                       onClick={() => onDeletePreset(preset)}
-                      className="rounded-r border border-l-0 border-zinc-700 bg-zinc-950 px-1.5 py-1.5 text-zinc-500 hover:text-red-400"
+                      className="absolute right-1.5 top-1.5 rounded-md bg-black/60 p-1 text-zinc-400 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-rose-400 transition-opacity"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-3 w-3" />
                     </button>
                   )}
                 </div>
