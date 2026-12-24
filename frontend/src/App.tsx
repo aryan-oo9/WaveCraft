@@ -1,4 +1,5 @@
 import {
+  Activity,
   Disc3,
   Globe,
   Languages,
@@ -65,7 +66,7 @@ import type {
   WhisperModel,
 } from "./types/wavecraft";
 
-type StudioView = "studio" | "lyrics";
+type StudioView = "studio" | "lyrics" | "visualizer";
 
 const MOOD_GLOW_RGBA: Record<VinylMood, string> = {
   original: "rgba(16, 185, 129, 0.14)",
@@ -624,16 +625,6 @@ export function App() {
       typeof selectedTrack.song_dna.bpm === "number",
   );
 
-  const selectedLyrics = selectedTrack?.song_dna?.lyrics;
-  const lyricsCues = selectedLyrics?.cues ?? [];
-  const lyricsSyncOffset = selectedLyrics?.sync_offset_sec ?? 0.0;
-  const effectiveLyricsTime = playbackTimeSec * (activeTempoRatio > 0 ? activeTempoRatio : 1.0) - lyricsSyncOffset;
-  const activeCueIndex = lyricsCues.findIndex(
-    (c) => effectiveLyricsTime >= c.start && effectiveLyricsTime <= c.end,
-  );
-  const previewSliceStart = Math.max(0, activeCueIndex > 0 ? activeCueIndex - 1 : 0);
-  const previewCues = lyricsCues.slice(previewSliceStart, previewSliceStart + 4);
-
   const hasRemixCompleted = activeRemix?.render.status === "completed";
   const scaledSegments = useMemo(() => {
     const raw = selectedTrack?.song_dna?.segments;
@@ -800,6 +791,18 @@ export function App() {
             <Languages className="h-3.5 w-3.5" />
             Lyrics
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveView("visualizer")}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 font-medium transition-colors ${
+              activeView === "visualizer"
+                ? "bg-zinc-100 text-zinc-950"
+                : "text-zinc-400 hover:text-zinc-100"
+            }`}
+          >
+            <Activity className="h-3.5 w-3.5" />
+            Visualizer
+          </button>
         </nav>
 
         {/* Right: Studio status */}
@@ -826,7 +829,7 @@ export function App() {
         <LibrarySidebar
           tracks={libraryTracks}
           activeTrackId={selectedId}
-          activeTab={activeView}
+          activeTab={activeView === "lyrics" ? "lyrics" : "studio"}
           mood={vinylMood}
           isPlaying={playbackState.playing}
           collapsed={sidebarCollapsed}
@@ -840,7 +843,7 @@ export function App() {
 
         {/* Center Workspace Column (flex-1, hosts scrollable content + contained FloatingTransportDock) */}
         <div className="relative flex min-w-0 flex-1 flex-col">
-          <main className="flex-1 min-h-0 overflow-y-auto bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.06),_transparent_55%)] pl-7 pr-5 pt-5 pb-52 space-y-4">
+          <main className="flex-1 min-h-0 overflow-y-auto bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.06),_transparent_55%)] pl-7 pr-5 pt-5 pb-56 space-y-4">
           {activeJobId && (
             <JobStatusBar jobId={activeJobId} onFinished={handleJobFinished} />
           )}
@@ -944,74 +947,88 @@ export function App() {
               </div>
 
               {activeView === "studio" && (
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setActiveView("lyrics")}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      setActiveView("lyrics");
+                <div className="rounded-2xl border border-white/[0.10] bg-[#0d1118]/70 p-4 backdrop-blur-xl">
+                  <RemixStudioPanel
+                    trackReady={selectedTrack.status === "ready"}
+                    trackBpm={selectedTrack.song_dna?.bpm ?? null}
+                    stemsCached={selectedTrack.stems_cached}
+                    separating={separating}
+                    presets={presets}
+                    ambienceItems={ambienceItems}
+                    selectedPresetId={selectedPresetId}
+                    currentPlan={currentPlan}
+                    promptPlan={promptPlan}
+                    planning={planning}
+                    promptPlanning={promptPlanning}
+                    rendering={rendering}
+                    mood={vinylMood}
+                    onSeparate={() => void handleSeparate(selectedTrack)}
+                    onSelectPreset={(p, opts) => void handleSelectPreset(p, opts)}
+                    onPlanPrompt={(p) => void handlePlanPrompt(p)}
+                    onDeletePreset={(p) => void handleDeletePreset(p)}
+                    onSavePreset={handleSavePreset}
+                    onSaveAdaptivePreset={handleSaveAdaptivePreset}
+                    onRenderPlan={(plan, mode, preview, promptText) =>
+                      void handleRenderPlan(plan, mode, preview, promptText)
                     }
-                  }}
-                  className="rounded-xl border border-white/10 bg-[#11141b] p-4 space-y-3 cursor-pointer hover:border-white/20 transition-colors"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Languages className="h-4 w-4 text-zinc-400" />
-                      <h2 className="text-sm font-semibold text-zinc-200">Lyrics Preview</h2>
-                      {selectedLyrics && (
-                        <span className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-400">
-                          {selectedLyrics.source ?? "synced"}
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-[11px] text-zinc-500">Click to expand</span>
-                  </div>
+                    requestedTab={studioTabRequest}
+                    infoContent={
+                      <>
+                        <SongDnaPanel
+                          trackId={selectedTrack.id}
+                          dna={selectedTrack.song_dna}
+                          status={selectedTrack.status}
+                          stemsCached={selectedTrack.stems_cached}
+                          stems={selectedTrack.stems}
+                          separating={separating}
+                          analyzingStructure={analyzingStructure}
+                          onSeparate={() => void handleSeparate(selectedTrack)}
+                          onAnalyzeStructure={() => void handleAnalyzeStructure(selectedTrack)}
+                          onSeekTo={(time) =>
+                            setSeekRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))
+                          }
+                          onUpdateBpm={(bpm) => void handleUpdateBpm(selectedTrack.id, bpm)}
+                        />
+                        <LyricsPanel
+                          trackId={selectedTrack.id}
+                          trackReady={selectedTrack.status === "ready"}
+                          stemsCached={selectedTrack.stems_cached}
+                          lyrics={selectedTrack.song_dna?.lyrics}
+                          currentTimeSec={playbackTimeSec}
+                          activeTempoRatio={activeTempoRatio}
+                          hideLyricsBox
+                          transcribing={transcribingLyrics}
+                          importing={importingLyrics}
+                          fetching={fetchingLyrics}
+                          romanizing={romanizingLyrics}
+                          onFetchOfficial={() => void handleFetchLyrics(selectedTrack)}
+                          onTranscribe={(lang, model) =>
+                            void handleTranscribeLyrics(selectedTrack, lang, model)
+                          }
+                          onImportLrc={(lrcText) => handleImportLrc(selectedTrack, lrcText)}
+                          onRomanize={() => void handleRomanizeLyrics(selectedTrack)}
+                          onUpdateOffset={(nextOffset) =>
+                            void handleOffsetLyrics(selectedTrack, nextOffset)
+                          }
+                          onSeekTo={(time) =>
+                            setSeekRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))
+                          }
+                        />
+                      </>
+                    }
+                  />
+                </div>
+              )}
 
-                  {lyricsCues.length > 0 ? (
-                    <div className="space-y-1">
-                      {previewCues.map((cue) => {
-                        const isActive = activeCueIndex >= 0 && lyricsCues[activeCueIndex]?.id === cue.id;
-                        return (
-                          <button
-                            key={cue.id}
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSeekRequest((prev) => ({
-                                time: Math.max(0, cue.start + lyricsSyncOffset),
-                                seq: (prev?.seq ?? 0) + 1,
-                              }));
-                            }}
-                            className={`block w-full truncate rounded px-2.5 py-1.5 text-left text-xs transition-colors ${
-                              isActive
-                                ? "bg-emerald-950/60 text-emerald-200 border border-emerald-700/50 font-medium"
-                                : "text-zinc-400 hover:bg-white/5 hover:text-zinc-200"
-                            }`}
-                          >
-                            {cue.text_romanized ?? cue.text}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <div className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs text-zinc-500">
-                      <span>No synced lyrics loaded for this track yet.</span>
-                      <button
-                        type="button"
-                        disabled={selectedTrack.status !== "ready" || fetchingLyrics}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void handleFetchLyrics(selectedTrack);
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-emerald-700/70 bg-emerald-950/40 px-2.5 py-1 text-xs font-medium text-emerald-200 hover:bg-emerald-900/50 disabled:opacity-40"
-                      >
-                        <Globe className="h-3.5 w-3.5" />
-                        {fetchingLyrics ? "Searching..." : "Fetch Official Lyrics"}
-                      </button>
-                    </div>
-                  )}
+              {activeView === "visualizer" && (
+                <div className="flex flex-col items-center justify-center rounded-2xl border border-white/[0.10] bg-[#0d1118]/70 p-16 text-center backdrop-blur-xl space-y-2">
+                  <Activity className="h-7 w-7 text-zinc-400" />
+                  <h2 className="text-sm font-semibold text-zinc-200">
+                    Visualizer & Spatial Orbit — coming next
+                  </h2>
+                  <p className="text-xs text-zinc-500">
+                    Real-time frequency spectrum and 4D/8D spatial orbit stage.
+                  </p>
                 </div>
               )}
 
@@ -1124,105 +1141,36 @@ export function App() {
           />
         </div>
 
-        {/* Right Studio Panel (w-[420px] xl:w-[440px], independently scrollable, 4 tabs) */}
-        <aside className="hidden lg:flex w-[420px] xl:w-[440px] shrink-0 flex-col border-l border-white/10 bg-[#11141b] overflow-y-auto p-4 pb-6">
+        {/* Right Column: Dedicated RemixSleeveDeck (340px-360px, independently scrollable) */}
+        <aside className="hidden lg:flex w-[340px] xl:w-[360px] shrink-0 flex-col overflow-y-auto py-3 pr-3">
           {selectedTrack ? (
-            <RemixStudioPanel
-              trackReady={selectedTrack.status === "ready"}
-              trackBpm={selectedTrack.song_dna?.bpm ?? null}
-              stemsCached={selectedTrack.stems_cached}
-              separating={separating}
-              presets={presets}
-              ambienceItems={ambienceItems}
-              selectedPresetId={selectedPresetId}
-              currentPlan={currentPlan}
-              promptPlan={promptPlan}
-              planning={planning}
-              promptPlanning={promptPlanning}
-              rendering={rendering}
-              onSeparate={() => void handleSeparate(selectedTrack)}
-              onSelectPreset={(p, opts) => void handleSelectPreset(p, opts)}
-              onPlanPrompt={(p) => void handlePlanPrompt(p)}
-              onDeletePreset={(p) => void handleDeletePreset(p)}
-              onSavePreset={handleSavePreset}
-              onSaveAdaptivePreset={handleSaveAdaptivePreset}
-              onRenderPlan={(plan, mode, preview, promptText) =>
-                void handleRenderPlan(plan, mode, preview, promptText)
+            <RemixSleeveDeck
+              remixes={sleeveItems}
+              activeRemixId={activeRemixId}
+              onCreateFirst={() => {
+                setActiveView("studio");
+                setStudioTabRequest((prev) => ({ tab: "prompt", seq: (prev?.seq ?? 0) + 1 }));
+              }}
+              onLoadRemix={(id) => {
+                setActiveRemixId(id);
+                requestAnimationFrame(() => playerRef.current?.setMode("remix"));
+              }}
+              onDownloadRemix={(id) =>
+                triggerFileDownload(
+                  remixAudioUrl(id, { format: "mp3", bitrate: "320k", download: true }),
+                )
               }
-              requestedTab={studioTabRequest}
-              presetsFooter={
-                <RemixSleeveDeck
-                  remixes={sleeveItems}
-                  activeRemixId={activeRemixId}
-                  onCreateFirst={() =>
-                    setStudioTabRequest((prev) => ({ tab: "prompt", seq: (prev?.seq ?? 0) + 1 }))
-                  }
-                  onLoadRemix={(id) => {
-                    setActiveRemixId(id);
-                    requestAnimationFrame(() => playerRef.current?.setMode("remix"));
-                  }}
-                  onDownloadRemix={(id) =>
-                    triggerFileDownload(
-                      remixAudioUrl(id, { format: "mp3", bitrate: "320k", download: true }),
-                    )
-                  }
-                  onExportRecipe={(id) => triggerFileDownload(remixRecipeUrl(id))}
-                  onDeleteRemix={(id) => {
-                    const target = remixes.find((r) => r.id === id);
-                    if (target && window.confirm("Delete this remix?")) {
-                      void handleDeleteRemix(target);
-                    }
-                  }}
-                />
-              }
-              infoContent={
-                <>
-                  <SongDnaPanel
-                    trackId={selectedTrack.id}
-                    dna={selectedTrack.song_dna}
-                    status={selectedTrack.status}
-                    stemsCached={selectedTrack.stems_cached}
-                    stems={selectedTrack.stems}
-                    separating={separating}
-                    analyzingStructure={analyzingStructure}
-                    onSeparate={() => void handleSeparate(selectedTrack)}
-                    onAnalyzeStructure={() => void handleAnalyzeStructure(selectedTrack)}
-                    onSeekTo={(time) =>
-                      setSeekRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))
-                    }
-                    onUpdateBpm={(bpm) => void handleUpdateBpm(selectedTrack.id, bpm)}
-                  />
-                  <LyricsPanel
-                    trackId={selectedTrack.id}
-                    trackReady={selectedTrack.status === "ready"}
-                    stemsCached={selectedTrack.stems_cached}
-                    lyrics={selectedTrack.song_dna?.lyrics}
-                    currentTimeSec={playbackTimeSec}
-                    activeTempoRatio={activeTempoRatio}
-                    hideLyricsBox
-                    transcribing={transcribingLyrics}
-                    importing={importingLyrics}
-                    fetching={fetchingLyrics}
-                    romanizing={romanizingLyrics}
-                    onFetchOfficial={() => void handleFetchLyrics(selectedTrack)}
-                    onTranscribe={(lang, model) =>
-                      void handleTranscribeLyrics(selectedTrack, lang, model)
-                    }
-                    onImportLrc={(lrcText) => handleImportLrc(selectedTrack, lrcText)}
-                    onRomanize={() => void handleRomanizeLyrics(selectedTrack)}
-                    onUpdateOffset={(nextOffset) =>
-                      void handleOffsetLyrics(selectedTrack, nextOffset)
-                    }
-                    onSeekTo={(time) =>
-                      setSeekRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))
-                    }
-                  />
-                </>
-              }
+              onExportRecipe={(id) => triggerFileDownload(remixRecipeUrl(id))}
+              onDeleteRemix={(id) => {
+                const target = remixes.find((r) => r.id === id);
+                if (target && window.confirm("Delete this remix?")) {
+                  void handleDeleteRemix(target);
+                }
+              }}
             />
           ) : (
-            <div className="flex flex-1 items-center justify-center text-center text-xs text-zinc-500 px-6">
-              Select a track from Your Library to configure presets, AI prompts, knobs, and Song DNA.
+            <div className="flex flex-1 items-center justify-center rounded-3xl border border-white/10 bg-[#0d1118]/75 p-6 text-center text-xs text-zinc-500">
+              Select a track from Your Library to view or generate remixes.
             </div>
           )}
         </aside>

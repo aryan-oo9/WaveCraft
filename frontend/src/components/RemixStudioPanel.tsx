@@ -1,9 +1,18 @@
 import {
+  Box,
   Check,
+  Coffee,
+  Disc3,
+  Droplets,
+  Dumbbell,
   Flame,
   Headphones,
+  Heart,
   Info,
   Loader2,
+  Mic,
+  Moon,
+  Music,
   Radio,
   RotateCcw,
   Sliders,
@@ -12,6 +21,7 @@ import {
   Upload,
   VolumeX,
   Waves,
+  Zap,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ApiError, validateRecipe } from "../api/client";
@@ -88,8 +98,40 @@ function resolvePresetMood(preset: Preset): VinylMood {
   return "custom";
 }
 
-function PresetMoodIcon({ mood }: { mood: VinylMood }) {
-  const cls = "h-3.5 w-3.5 shrink-0";
+const WAVE_PATHS = [
+  "M0 40 C 35 16, 65 54, 110 26 C 145 4, 175 44, 210 18",
+  "M0 32 C 40 52, 75 10, 120 34 C 155 50, 180 14, 210 28",
+  "M0 24 C 30 44, 70 46, 105 20 C 140 2, 175 38, 210 22",
+  "M0 44 C 45 26, 80 12, 125 38 C 160 54, 185 18, 210 30",
+];
+
+function PresetIcon({ preset, mood }: { preset: Preset; mood: VinylMood }) {
+  const cls = "h-4 w-4 shrink-0";
+  const style = (preset.intent?.style ?? "").toLowerCase();
+  const name = preset.name.toLowerCase();
+
+  if (style === "club_dj" || name.includes("club")) return <Disc3 className={cls} />;
+  if (name.includes("headphone")) return <Headphones className={cls} />;
+  if (style === "gym_bass" || name.includes("gym")) return <Dumbbell className={cls} />;
+  if (style === "another_room" || style === "in_another_room" || name.includes("room")) {
+    return <Box className={cls} />;
+  }
+  if (style === "instrumental" || name.includes("instrumental")) return <Music className={cls} />;
+  if (style === "late_night_drive" || name.includes("late night")) return <Moon className={cls} />;
+  if (style === "lofi" || name.includes("lo-fi") || name.includes("lofi")) {
+    return <Coffee className={cls} />;
+  }
+  if (style === "nightcore" || name.includes("nightcore")) return <Sparkles className={cls} />;
+  if (style === "old_radio" || name.includes("radio")) return <Radio className={cls} />;
+  if (style === "phonk_drift" || name.includes("phonk")) return <Flame className={cls} />;
+  if (style === "sad_heartbreak" || name.includes("sad") || name.includes("heartbreak")) {
+    return <Heart className={cls} />;
+  }
+  if (style === "slowed_reverb" || name.includes("slowed")) return <Waves className={cls} />;
+  if (style === "speed_up" || name.includes("speed up")) return <Zap className={cls} />;
+  if (style === "underwater" || name.includes("underwater")) return <Droplets className={cls} />;
+  if (style === "vocal_focus" || name.includes("vocal")) return <Mic className={cls} />;
+
   switch (mood) {
     case "original":
       return <Sparkles className={cls} />;
@@ -243,7 +285,7 @@ interface RemixStudioPanelProps {
     preview: boolean,
     promptText?: string,
   ) => void;
-  presetsFooter?: ReactNode;
+  mood?: VinylMood;
   infoContent?: ReactNode;
   requestedTab?: { tab: "presets" | "prompt" | "knobs" | "info"; seq: number } | null;
 }
@@ -268,10 +310,11 @@ export function RemixStudioPanel({
   onSavePreset,
   onSaveAdaptivePreset,
   onRenderPlan,
-  presetsFooter,
+  mood = "original",
   infoContent,
   requestedTab,
 }: RemixStudioPanelProps) {
+  const moodAccent = PRESET_MOOD_STYLES[mood].accent;
   const [tab, setTab] = useState<"presets" | "prompt" | "knobs" | "info">("presets");
 
   useEffect(() => {
@@ -403,77 +446,85 @@ export function RemixStudioPanel({
     }));
   }
 
+  const activeTabStyle = {
+    backgroundColor: `${moodAccent}30`,
+    borderColor: `${moodAccent}80`,
+    boxShadow: `0 0 16px ${moodAccent}2e`,
+  };
+
   return (
-    <div className="space-y-3">
-      <div className="sticky top-0 z-10 -mx-4 -mt-4 px-4 pt-4 pb-2.5 bg-[#11141b]/95 backdrop-blur-md border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex w-full rounded-lg border border-white/10 bg-zinc-950 p-0.5 text-xs">
-          <button
-            type="button"
-            onClick={() => setTab("presets")}
-            className={`flex-1 rounded-md px-2.5 py-1.5 font-medium transition-colors ${
-              tab === "presets" ? "bg-zinc-100 text-zinc-950" : "text-zinc-400 hover:text-zinc-200"
-            }`}
-          >
-            Presets
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("prompt")}
-            className={`flex-1 inline-flex items-center justify-center gap-1 rounded-md px-2.5 py-1.5 font-medium transition-colors ${
-              tab === "prompt" ? "bg-zinc-100 text-zinc-950" : "text-zinc-400 hover:text-zinc-200"
-            }`}
-          >
-            <Sparkles className="h-3 w-3" />
-            AI
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("knobs")}
-            className={`flex-1 inline-flex items-center justify-center gap-1 rounded-md px-2.5 py-1.5 font-medium transition-colors ${
-              tab === "knobs" ? "bg-zinc-100 text-zinc-950" : "text-zinc-400 hover:text-zinc-200"
-            }`}
-          >
-            <Sliders className="h-3 w-3" />
-            Knobs
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("info")}
-            className={`flex-1 inline-flex items-center justify-center gap-1 rounded-md px-2.5 py-1.5 font-medium transition-colors ${
-              tab === "info" ? "bg-zinc-100 text-zinc-950" : "text-zinc-400 hover:text-zinc-200"
-            }`}
-          >
-            <Info className="h-3 w-3" />
-            Info
-          </button>
+    <div className="space-y-3.5">
+      <div className="flex flex-col gap-2.5">
+        <div className="inline-flex w-full rounded-xl border border-white/10 bg-black/30 p-1 text-xs">
+          {(
+            [
+              { id: "presets", label: "Presets", icon: null },
+              { id: "prompt", label: "AI", icon: <Sparkles className="h-3.5 w-3.5" /> },
+              { id: "knobs", label: "Knobs", icon: <Sliders className="h-3.5 w-3.5" /> },
+              { id: "info", label: "Info", icon: <Info className="h-3.5 w-3.5" /> },
+            ] as const
+          ).map((item) => {
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                style={active ? activeTabStyle : undefined}
+                className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 font-medium transition-all duration-250 ${
+                  active
+                    ? "text-white"
+                    : "border-transparent text-white/55 hover:text-white/90"
+                }`}
+              >
+                {item.icon}
+                {item.label}
+              </button>
+            );
+          })}
         </div>
 
         {tab === "presets" && (
-          <div className="flex flex-wrap items-center gap-2 text-xs w-full">
-            <div className="inline-flex items-center rounded-full border border-white/10 bg-black/30 p-0.5">
-              {SPATIAL_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => {
-                    setSpatialMode(opt.value);
-                    if (activePreset) {
-                      triggerPreset(activePreset, opt.value, ambienceName, ambienceLevel);
-                    }
-                  }}
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
-                    spatialMode === opt.value
-                      ? "bg-zinc-100 text-zinc-950"
-                      : "text-zinc-400 hover:text-zinc-200"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs w-full">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-medium text-white/50">Spatial</span>
+              <div className="inline-flex items-center rounded-full border border-white/10 bg-black/30 p-0.5">
+                {SPATIAL_OPTIONS.map((opt) => {
+                  const active = spatialMode === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        setSpatialMode(opt.value);
+                        if (activePreset) {
+                          triggerPreset(activePreset, opt.value, ambienceName, ambienceLevel);
+                        }
+                      }}
+                      style={
+                        active
+                          ? {
+                              backgroundColor: `${moodAccent}30`,
+                              borderColor: `${moodAccent}80`,
+                            }
+                          : undefined
+                      }
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-all duration-200 ${
+                        active
+                          ? "text-white"
+                          : "border-transparent text-white/55 hover:text-white/90"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {ambienceItems.length > 0 && (
-              <div className="flex items-center gap-1 ml-auto">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-medium text-white/50">Ambience</span>
                 <select
                   value={ambienceName}
                   onChange={(e) => {
@@ -483,7 +534,7 @@ export function RemixStudioPanel({
                   }}
                   className="rounded-full border border-white/10 bg-black/30 px-2.5 py-1 text-[11px] text-zinc-200 outline-none focus:border-white/25"
                 >
-                  <option value="">No ambience</option>
+                  <option value="">None</option>
                   {ambienceItems.map((item) => (
                     <option key={item.name} value={item.name}>
                       {item.name}
@@ -513,11 +564,12 @@ export function RemixStudioPanel({
 
       {tab === "presets" ? (
         <>
-          <div className="grid grid-cols-2 gap-2 max-h-[260px] overflow-y-auto pr-1">
-            {presets.map((preset) => {
+          <div className="grid grid-cols-2 min-[1100px]:grid-cols-3 gap-2.5">
+            {presets.map((preset, idx) => {
               const isSelected = preset.id === selectedPresetId;
-              const mood = resolvePresetMood(preset);
-              const { accent, deep } = PRESET_MOOD_STYLES[mood];
+              const pMood = resolvePresetMood(preset);
+              const { accent } = PRESET_MOOD_STYLES[pMood];
+              const wavePath = WAVE_PATHS[idx % WAVE_PATHS.length];
               return (
                 <div key={preset.id} className="group relative">
                   <button
@@ -526,28 +578,53 @@ export function RemixStudioPanel({
                     title={preset.description}
                     onClick={() => triggerPreset(preset)}
                     style={{
-                      background: isSelected
-                        ? `linear-gradient(145deg, ${accent}33, ${deep}66 75%, #0d1118)`
-                        : `linear-gradient(145deg, ${accent}1a, rgba(13, 17, 24, 0.85))`,
-                      borderColor: isSelected ? `${accent}cc` : `${accent}3d`,
-                      boxShadow: isSelected ? `0 0 14px ${accent}33` : undefined,
+                      backgroundImage: `radial-gradient(85% 95% at 88% 55%, ${accent}${
+                        isSelected ? "42" : "2e"
+                      }, transparent 70%)`,
+                      borderColor: isSelected ? `${accent}cc` : undefined,
+                      boxShadow: isSelected ? `0 0 18px ${accent}38` : undefined,
                     }}
-                    className="flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-medium text-zinc-100 transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+                    className={`relative flex min-h-[54px] w-full items-center gap-2.5 overflow-hidden rounded-xl border bg-[#0d1118]/80 px-3 py-2.5 text-left text-xs font-medium text-zinc-100 transition-all duration-200 hover:-translate-y-px disabled:cursor-not-allowed disabled:opacity-40 ${
+                      isSelected ? "" : "border-white/[0.08] hover:border-white/20"
+                    }`}
                   >
-                    <span
-                      className="grid size-6 shrink-0 place-items-center rounded-lg"
-                      style={{ backgroundColor: `${accent}24`, color: accent }}
+                    {/* Flowing SVG silk wave across the right half */}
+                    <svg
+                      aria-hidden
+                      viewBox="0 0 210 56"
+                      preserveAspectRatio="none"
+                      className="pointer-events-none absolute inset-y-0 right-0 h-full w-3/4 opacity-45"
+                      fill="none"
                     >
-                      {isSelected ? <Check className="h-3.5 w-3.5" /> : <PresetMoodIcon mood={mood} />}
+                      <path
+                        d={wavePath}
+                        stroke={accent}
+                        strokeOpacity={isSelected ? "0.85" : "0.55"}
+                        strokeWidth="1.5"
+                      />
+                    </svg>
+
+                    <span className="relative z-10 shrink-0" style={{ color: accent }}>
+                      <PresetIcon preset={preset} mood={pMood} />
                     </span>
-                    <span className="min-w-0 flex-1 truncate">{preset.name}</span>
+                    <span className="relative z-10 min-w-0 flex-1 leading-snug text-zinc-100">
+                      {preset.name}
+                    </span>
+                    {isSelected && (
+                      <span
+                        className="relative z-10 grid size-4 shrink-0 place-items-center rounded-full text-[#05070a]"
+                        style={{ backgroundColor: accent }}
+                      >
+                        <Check className="h-2.5 w-2.5 stroke-[3]" />
+                      </span>
+                    )}
                   </button>
                   {!preset.is_system && (
                     <button
                       type="button"
                       title="Delete custom preset"
                       onClick={() => onDeletePreset(preset)}
-                      className="absolute right-1.5 top-1.5 rounded-md bg-black/60 p-1 text-zinc-400 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-rose-400 transition-opacity"
+                      className="absolute right-1.5 top-1.5 z-20 rounded-md bg-black/70 p-1 text-zinc-400 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-rose-400 transition-opacity"
                     >
                       <Trash2 className="h-3 w-3" />
                     </button>
@@ -558,14 +635,26 @@ export function RemixStudioPanel({
           </div>
 
           {currentPlan && (
-            <div className="rounded border border-zinc-800 bg-zinc-950/70 p-3 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-medium text-zinc-300">
-                  Tempo {currentPlan.remix_plan.time_pitch.tempo_ratio}x · Reverb{" "}
-                  {currentPlan.remix_plan.reverb.enabled
-                    ? `${currentPlan.remix_plan.reverb.profile} (wet ${currentPlan.remix_plan.reverb.wet_level}, ${currentPlan.remix_plan.reverb.highpass_hz ?? 250}–${currentPlan.remix_plan.reverb.lowpass_hz ?? 9000} Hz)`
-                    : "off"}
-                </span>
+            <div className="rounded-xl border border-white/10 bg-black/30 px-3.5 py-2.5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2 min-w-0 text-xs">
+                  <span
+                    className="size-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: moodAccent }}
+                  />
+                  {activePreset && (
+                    <span className="font-semibold text-white truncate">{activePreset.name}</span>
+                  )}
+                  <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono text-[11px] text-zinc-300">
+                    Tempo {currentPlan.remix_plan.time_pitch.tempo_ratio}x
+                  </span>
+                  <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono text-[11px] text-zinc-300">
+                    Reverb{" "}
+                    {currentPlan.remix_plan.reverb.enabled
+                      ? `${currentPlan.remix_plan.reverb.profile} ${Math.round((currentPlan.remix_plan.reverb.wet_level ?? 0) * 100)}%`
+                      : "off"}
+                  </span>
+                </div>
 
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -574,7 +663,7 @@ export function RemixStudioPanel({
                       setKnobPlan(hydrateKnobPlan(currentPlan.remix_plan));
                       setTab("knobs");
                     }}
-                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+                    className="rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-white/10 transition-colors"
                   >
                     Tweak in Knobs
                   </button>
@@ -582,7 +671,7 @@ export function RemixStudioPanel({
                     type="button"
                     disabled={!trackReady || rendering}
                     onClick={() => onRenderPlan(currentPlan.remix_plan, "preset", true)}
-                    className="rounded border border-emerald-700 bg-emerald-950/60 px-2.5 py-1 text-xs font-medium text-emerald-300 hover:bg-emerald-900/60 disabled:opacity-40"
+                    className="rounded-lg border border-white/15 bg-white/[0.06] px-2.5 py-1 text-xs font-medium text-zinc-100 hover:bg-white/10 disabled:opacity-40 transition-colors"
                   >
                     Preview 30s
                   </button>
@@ -590,7 +679,11 @@ export function RemixStudioPanel({
                     type="button"
                     disabled={!trackReady || rendering}
                     onClick={() => onRenderPlan(currentPlan.remix_plan, "preset", false)}
-                    className="rounded bg-emerald-400 px-3 py-1 text-xs font-semibold text-zinc-950 hover:bg-emerald-300 disabled:opacity-40"
+                    style={{
+                      backgroundColor: moodAccent,
+                      boxShadow: `0 0 16px ${moodAccent}44`,
+                    }}
+                    className="rounded-lg px-3.5 py-1 text-xs font-semibold text-[#05070a] hover:brightness-110 disabled:opacity-40 transition-all"
                   >
                     {rendering ? "Queuing..." : "Render Full"}
                   </button>
@@ -602,7 +695,7 @@ export function RemixStudioPanel({
                   {currentPlan.rule_traces.map((chip, idx) => (
                     <span
                       key={`${chip}-${idx}`}
-                      className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-[11px] text-zinc-300"
+                      className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono text-[10px] text-zinc-300"
                     >
                       {chip}
                     </span>
@@ -611,7 +704,6 @@ export function RemixStudioPanel({
               )}
             </div>
           )}
-          {presetsFooter}
         </>
       ) : tab === "info" ? (
         <div className="space-y-4">{infoContent}</div>
