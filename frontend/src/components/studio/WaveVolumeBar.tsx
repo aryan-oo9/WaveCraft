@@ -37,7 +37,7 @@ const ACCENT = "var(--wc-wave-accent)";
 const RAIL_HEIGHT = 20;
 const MID = RAIL_HEIGHT / 2;
 const INSET = 7; // px kept free at both ends so the knob never overhangs
-const WAVELENGTH = 24;
+const WAVELENGTH = 38;
 const TAPER = 9; // px over which the wave eases into each anchor
 
 // React 19 hoists this into <head> and de-duplicates it by `href`.
@@ -93,7 +93,7 @@ function createWaveEngine() {
 
   const targetAmp = () =>
     input && input.playing && !input.reduced && input.target > 0
-      ? clamp(1.2 + input.target * 3.8, 0, 5)
+      ? clamp(0.7 + input.target * 1.6, 0, 2.3)
       : 0;
 
   function draw() {
@@ -102,7 +102,7 @@ function createWaveEngine() {
 
     const end = width - INSET;
     const knobX = INSET + clamp01(level) * (end - INSET);
-    const height = clamp(amp + ripple, 0, 5);
+    const height = clamp(amp + ripple, 0, 3);
     const length = knobX - INSET;
 
     let d = "";
@@ -140,7 +140,7 @@ function createWaveEngine() {
     amp += ampSpeed * dt;
     burst *= Math.exp(-7 * dt);
     ripple += (burst - ripple) * (1 - Math.exp(-10 * dt));
-    phase = (phase + dt * 7) % (Math.PI * 2);
+    phase = (phase + dt * 4.5) % (Math.PI * 2);
   }
 
   function tick(now: number) {
@@ -200,7 +200,7 @@ function createWaveEngine() {
       }
       // Volume changes add a small ripple, but muting and unmuting do not.
       if (!next.muted && !previous.muted) {
-        burst = Math.min(burst + Math.abs(next.target - previous.target) * 16, 2.6);
+        burst = Math.min(burst + Math.abs(next.target - previous.target) * 8, 1.1);
       }
       wake();
     },
