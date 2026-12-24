@@ -259,6 +259,31 @@ def apply_plan_to_params(
     return final_params, diff, None, summary
 
 
+def _summarize_changes(
+    diff: list[dict[str, Any]],
+    intent_name: str,
+    preset_name: str | None,
+) -> str:
+    if intent_name == "reset":
+        return "reset mix to neutral"
+    if intent_name == "undo":
+        return "reverted to previous mix"
+    if intent_name == "unclear":
+        return "no changes yet"
+    parts: list[str] = []
+    if preset_name:
+        parts.append(f"applied {preset_name}")
+    for item in diff[:4]:
+        param = str(item.get("param", ""))
+        delta = float(item.get("delta", 0.0))
+        label = _FRIENDLY_LABELS.get(param, param.replace("_", " "))
+        action = "boosted" if delta > 0 else "lowered"
+        if param == "lowpass_hz":
+            action = "opened" if delta > 0 else "warmed"
+        parts.append(f"{action} {label}")
+    return ", ".join(parts) if parts else "kept current settings"
+
+
 def build_reply_messages(
     user_message: str,
     diff: list[dict[str, Any]],
@@ -266,20 +291,21 @@ def build_reply_messages(
     preset_name: str | None = None,
 ) -> list[dict[str, str]]:
     system_prompt = (
-        "You are WaveCraft's studio assistant. "
-        "Write 1-2 short sentences describing ONLY these changes. "
-        "Mirror the user's language (if Hinglish, write Hinglish in Latin script). "
-        "Do not mention raw numbers."
+        "/no_think\n"
+        "Reply directly to the listener in 1-2 short, warm sentences (max 35 words). "
+        "Mirror their language (Hinglish in Latin script if they used Hinglish). "
+        "Never explain your reasoning, never list steps, no raw numbers.\n"
+        "Examples:\n"
+        'Listener: "slowed reverb banao" | Changes applied: applied Slowed + Reverb -> '
+        '{"reply": "Slowed the tempo and wrapped your track in warm, dreamy reverb."}\n'
+        'Listener: "thoda aur bass badha" | Changes applied: boosted bass -> '
+        '{"reply": "Thoda aur deep bass badha diya hai, sun ke dekho!"}'
     )
-    payload = {
-        "user_message": user_message,
-        "intent": intent_name,
-        "preset": preset_name,
-        "diff": diff,
-    }
+    changes = _summarize_changes(diff, intent_name, preset_name)
+    user_prompt = f"/no_think\nListener: {user_message}\nChanges applied: {changes}"
     return [
         {"role": "system", "content": system_prompt},
-        {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+        {"role": "user", "content": user_prompt},
     ]
 
 

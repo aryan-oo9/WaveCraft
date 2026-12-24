@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.ai.ollama_provider import ThinkFilter
+from app.ai.ollama_provider import ThinkFilter, _JsonReplyExtractor
 from app.ai.starters import generate_starters
 from app.db.models import Track
 from app.db.session import SessionLocal
@@ -51,6 +51,16 @@ def test_think_filter_handles_split_chunks_and_flush() -> None:
     out2 = tf2.feed("Clean <ti") + tf2.feed("tle>ok") + tf2.flush()
     assert out2 == "Clean <title>ok"
 
+    # </think> without prior <think> discards everything prior in buffer
+    tf3 = ThinkFilter()
+    out3 = tf3.feed("internal reasoning</think>Final reply!") + tf3.flush()
+    assert out3 == "Final reply!"
+
+    # Incremental JSON reply extractor
+    ext = _JsonReplyExtractor()
+    parts = [ext.feed('{\n  "reply": "Warm '), ext.feed('reverb\\nready!"\n}')]
+    assert "".join(parts) == "Warm reverb\nready!"
+
 
 def test_starters_dna_based_ranking() -> None:
     upbeat_vocal_bright = generate_starters(
@@ -70,7 +80,7 @@ def test_starters_dna_based_ranking() -> None:
     assert "starter_lofi_dark_tone" in ids
 
     empty_dna = generate_starters(None)
-    assert len(empty_dna) == 3
+    assert len(empty_dna) == 4
 
 
 @pytest.mark.anyio

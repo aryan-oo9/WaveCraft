@@ -10,7 +10,7 @@ PRESET_GYM_BASS = "00000000-0000-4000-8000-000000000112"
 
 
 def generate_starters(song_dna: dict[str, Any] | None) -> list[dict[str, Any]]:
-    """Return 3-4 song-adaptive starter cards purely from song_dna (0 ms, no LLM)."""
+    """Return 4 song-adaptive starter cards purely from song_dna (0 ms, no LLM)."""
     dna = song_dna or {}
     cards: list[dict[str, Any]] = []
 
@@ -27,7 +27,7 @@ def generate_starters(song_dna: dict[str, Any] | None) -> list[dict[str, Any]]:
             {
                 "id": "starter_slowed_reverb",
                 "title": "Slowed + Reverb",
-                "subtitle": "Upbeat groove — pull back tempo into a dreamy pocket",
+                "subtitle": "Dreamy slowed pocket with space",
                 "preset_id": PRESET_SLOWED_REVERB,
                 "ops": [],
             }
@@ -38,7 +38,7 @@ def generate_starters(song_dna: dict[str, Any] | None) -> list[dict[str, Any]]:
             {
                 "id": "starter_soft_dreamy_vocals",
                 "title": "Soft Dreamy Vocals",
-                "subtitle": "Vocal-forward mix — tuck vocals gently into warm reverb",
+                "subtitle": "Tuck vocals into warm reverb",
                 "preset_id": PRESET_SLOWED_REVERB,
                 "ops": [
                     {"target": "vocals_gain", "action": "decrease", "amount": "slight"},
@@ -52,7 +52,7 @@ def generate_starters(song_dna: dict[str, Any] | None) -> list[dict[str, Any]]:
             {
                 "id": "starter_warm_bass_lift",
                 "title": "Warm Bass Lift",
-                "subtitle": "Lighter low-end — add clean sub warmth without mud",
+                "subtitle": "Clean sub warmth, zero mud",
                 "preset_id": PRESET_GYM_BASS,
                 "ops": [
                     {"target": "bass_boost_db", "action": "increase", "amount": "medium"},
@@ -65,7 +65,7 @@ def generate_starters(song_dna: dict[str, Any] | None) -> list[dict[str, Any]]:
             {
                 "id": "starter_lofi_dark_tone",
                 "title": "Lo-Fi Dark Tone",
-                "subtitle": "Bright top-end — soften highs for late-night tape warmth",
+                "subtitle": "Soften highs for tape warmth",
                 "preset_id": PRESET_LOFI_CHILL,
                 "ops": [
                     {"target": "lowpass_hz", "action": "decrease", "amount": "medium"},
@@ -78,7 +78,7 @@ def generate_starters(song_dna: dict[str, Any] | None) -> list[dict[str, Any]]:
             {
                 "id": "starter_late_night_wide",
                 "title": "Late Night Wide",
-                "subtitle": "Relaxed tempo — open stereo width for a cruising vibe",
+                "subtitle": "Open stereo for cruising",
                 "preset_id": PRESET_LATE_NIGHT_DRIVE,
                 "ops": [
                     {"target": "stereo_width", "action": "increase", "amount": "slight"},
@@ -86,37 +86,46 @@ def generate_starters(song_dna: dict[str, Any] | None) -> list[dict[str, Any]]:
             }
         )
 
-    # Always include safe default(s) so at least 3 cards are returned
-    if len(cards) < 3:
+    # Always pad to 4 cards so the 2x2 grid is balanced
+    if len(cards) < 4:
         existing_ids = {c["id"] for c in cards}
         defaults = [
             {
                 "id": "starter_gentle_reverb",
                 "title": "Gentle Headphone Reverb",
-                "subtitle": "Clean, balanced space that preserves the original groove",
+                "subtitle": "Balanced space for headphones",
                 "preset_id": PRESET_GENTLE_REVERB,
                 "ops": [],
             },
             {
                 "id": "starter_lofi_chill",
                 "title": "Lo-Fi Chill",
-                "subtitle": "Cozy filtered warmth with subtle room ambience",
+                "subtitle": "Cozy warmth with soft room",
                 "preset_id": PRESET_LOFI_CHILL,
                 "ops": [],
             },
             {
                 "id": "starter_slowed_reverb",
                 "title": "Slowed + Reverb",
-                "subtitle": "Classic slowed atmosphere with bass-safe reverb",
+                "subtitle": "Dreamy slowed pocket with space",
                 "preset_id": PRESET_SLOWED_REVERB,
                 "ops": [],
+            },
+            {
+                "id": "starter_late_night_wide",
+                "title": "Late Night Wide",
+                "subtitle": "Open stereo for cruising",
+                "preset_id": PRESET_LATE_NIGHT_DRIVE,
+                "ops": [
+                    {"target": "stereo_width", "action": "increase", "amount": "slight"},
+                ],
             },
         ]
         for card in defaults:
             if card["id"] not in existing_ids:
                 cards.append(card)
                 existing_ids.add(card["id"])
-            if len(cards) >= 3:
+            if len(cards) >= 4:
                 break
 
     return cards[:4]
