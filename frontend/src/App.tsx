@@ -825,8 +825,14 @@ export function App() {
         />
 
         {/* Center Workspace Column (flex-1, hosts scrollable content + contained FloatingTransportDock) */}
-        <div className="relative flex min-w-0 flex-1 flex-col">
-          <main className="flex-1 min-h-0 overflow-y-auto pl-7 pr-5 pt-5 pb-40 space-y-4">
+        <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+          <main
+            className={
+              activeView === "studio" && selectedTrack
+                ? "flex-1 min-h-0 flex flex-col overflow-hidden pl-7 pr-5 pt-4 pb-[128px] gap-3"
+                : "flex-1 min-h-0 overflow-y-auto pl-7 pr-5 pt-5 pb-40 space-y-4"
+            }
+          >
           {activeJobId && (
             <JobStatusBar jobId={activeJobId} onFinished={handleJobFinished} />
           )}
@@ -847,7 +853,7 @@ export function App() {
           {selectedTrack ? (
             <>
               {activeView === "studio" && (
-                <div className="rounded-xl border border-white/[0.06] bg-[#0a0b0f] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+                <div className="shrink-0 rounded-xl border border-white/[0.06] bg-[#0a0b0f] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] min-w-0">
                     {selectedHasDna ? (
                       <>
@@ -932,7 +938,7 @@ export function App() {
               />
 
               {activeView === "studio" && (
-                <div className="rounded-2xl border border-white/[0.06] bg-[#0a0b0f] p-4">
+                <div className="flex-1 min-h-0 flex flex-col overflow-hidden rounded-2xl border border-white/[0.06] bg-[#0a0b0f] p-3.5">
                   <RemixStudioPanel
                     trackId={selectedTrack.id}
                     trackTitle={selectedTrack.title}

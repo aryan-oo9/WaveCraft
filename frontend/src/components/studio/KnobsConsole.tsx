@@ -334,6 +334,12 @@ export function RotaryKnob({
   const [x1, y1] = polar(c, arcR, START + SWEEP);
   const arcPath = `M ${x0} ${y0 - bevel} A ${arcR} ${arcR} 0 1 1 ${x1} ${y1 - bevel}`;
   const text = formatValue(value);
+  const widestText = [
+    formatValue(min),
+    formatValue(max),
+    formatValue(defaultValue),
+    ...(scale === "log" ? [formatValue(Math.min(max - step, 999)), formatValue(Math.max(min, max - step))] : []),
+  ].reduce((a, b) => (b.length > a.length ? b : a), text);
 
   return (
     <div
@@ -524,7 +530,17 @@ export function RotaryKnob({
       <span className="mt-0.5 flex items-center justify-center whitespace-nowrap">
         <span className="text-[11px] text-zinc-400">{label}</span>
         <span className="mx-1 text-zinc-600">·</span>
-        <span className="text-[11.5px] font-medium tabular-nums text-white">{text}</span>
+        <span className="inline-grid items-center">
+          <span
+            aria-hidden="true"
+            className="invisible pointer-events-none col-start-1 row-start-1 select-none whitespace-nowrap text-[11.5px] font-medium tabular-nums"
+          >
+            {widestText}
+          </span>
+          <span className="col-start-1 row-start-1 text-left whitespace-nowrap text-[11.5px] font-medium tabular-nums text-white">
+            {text}
+          </span>
+        </span>
       </span>
     </div>
   );

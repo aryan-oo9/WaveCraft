@@ -869,8 +869,8 @@ export function RemixStudioPanel({
   };
 
   return (
-    <div className="space-y-3.5">
-      <div className="flex flex-col gap-2.5">
+    <div className="flex h-full min-h-0 flex-col gap-3">
+      <div className="flex shrink-0 flex-col gap-2.5">
         <div className="inline-flex w-full rounded-xl border border-white/[0.06] bg-[#0a0b0f] p-1 text-xs">
           {(
             [
@@ -979,8 +979,9 @@ export function RemixStudioPanel({
       </div>
 
       {tab === "presets" ? (
-        <>
-          <div className="grid grid-cols-2 min-[1100px]:grid-cols-3 gap-2.5">
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+          <div className="min-h-0 flex-1 overflow-y-auto pr-1 [scrollbar-width:thin]">
+            <div className="grid grid-cols-2 min-[1100px]:grid-cols-3 gap-2.5">
             {presets.map((preset, idx) => {
               const isSelected = preset.id === selectedPresetId;
               const pMood = resolvePresetMood(preset);
@@ -1050,6 +1051,8 @@ export function RemixStudioPanel({
             })}
           </div>
 
+          </div>
+
           {/* Selected Preset Action Dock + Collapsible DSP Rationale */}
           {(() => {
             const dockMood = activePreset ? resolvePresetMood(activePreset) : mood;
@@ -1057,14 +1060,14 @@ export function RemixStudioPanel({
 
             if (!currentPlan) {
               return (
-                <div className="flex min-h-[54px] items-center justify-between rounded-xl border border-white/[0.08] bg-black/30 px-3.5 py-2.5 text-xs text-white/45">
+                <div className="shrink-0 flex min-h-[54px] items-center justify-between rounded-xl border border-white/[0.08] bg-black/30 px-3.5 py-2.5 text-xs text-white/45">
                   <span>Select a preset above to preview or render</span>
                 </div>
               );
             }
 
             return (
-              <div className="rounded-xl border border-white/10 bg-black/30 overflow-hidden">
+              <div className="shrink-0 rounded-xl border border-white/10 bg-black/30 overflow-hidden">
                 <div className="flex min-h-[54px] flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5">
                   <div className="flex flex-wrap items-center gap-2 min-w-0 text-xs">
                     {activePreset && (
@@ -1164,11 +1167,11 @@ export function RemixStudioPanel({
               </div>
             );
           })()}
-        </>
+        </div>
       ) : tab === "info" ? (
-        <div className="space-y-4">{infoContent}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto space-y-4 pr-1 [scrollbar-width:thin]">{infoContent}</div>
       ) : tab === "prompt" ? (
-        <div className="h-[calc(100vh-280px)] min-h-[460px]">
+        <div className="min-h-0 flex-1 flex flex-col overflow-hidden">
           <ChatStudio
             trackTitle={trackTitle}
             trackArtist={trackArtist}
@@ -1201,11 +1204,11 @@ export function RemixStudioPanel({
                 }
               });
             }}
-            bottomInset={12}
+            bottomInset={10}
           />
         </div>
       ) : (
-        <div className="space-y-2">
+        <div className="min-h-0 flex-1 flex flex-col gap-2 overflow-hidden">
           <input
             ref={recipeInputRef}
             type="file"
@@ -1214,7 +1217,7 @@ export function RemixStudioPanel({
             onChange={(e) => void handleImportRecipe(e)}
           />
           {needsStemsWarning && (
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-950/40 px-3 py-1.5 text-[11px] text-amber-200">
+            <div className="shrink-0 flex items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-950/40 px-3 py-1.5 text-[11px] text-amber-200">
               <span>Stem gains were adjusted — separate stems first to render.</span>
               <button
                 type="button"
@@ -1227,23 +1230,23 @@ export function RemixStudioPanel({
             </div>
           )}
           {recipeError && (
-            <div className="rounded-lg border border-rose-500/30 bg-rose-950/40 px-3 py-1.5 text-[11px] text-rose-200">
+            <div className="shrink-0 rounded-lg border border-rose-500/30 bg-rose-950/40 px-3 py-1.5 text-[11px] text-rose-200">
               {recipeError}
             </div>
           )}
           {recipeWarnings.length > 0 && (
-            <div className="rounded-lg border border-amber-500/30 bg-amber-950/40 px-3 py-1.5 text-[11px] text-amber-200">
+            <div className="shrink-0 rounded-lg border border-amber-500/30 bg-amber-950/40 px-3 py-1.5 text-[11px] text-amber-200">
               {recipeWarnings.join(" · ")}
             </div>
           )}
-          <div className="h-[calc(100vh-280px)] min-h-[480px]">
+          <div className="min-h-0 flex-1 overflow-hidden">
             <KnobsConsole
               mood={mood}
               value={knobsState}
               isDirty={isKnobsDirty}
               isBusy={!trackReady || rendering || needsStemsWarning}
               trackBpm={trackBpm}
-              bottomInset={12}
+              bottomInset={10}
               onChange={(patch) => {
                 if (patch.delay_division !== undefined) {
                   setDelayDivision(patch.delay_division);
