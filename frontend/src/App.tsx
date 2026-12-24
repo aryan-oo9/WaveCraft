@@ -32,7 +32,7 @@ import {
   updateTrackBpm,
 } from "./api/client";
 import { BottomTransportBar } from "./components/BottomTransportBar";
-import { CoverArt, getTrackInitials } from "./components/CoverArt";
+import { getTrackInitials } from "./components/CoverArt";
 import { ItunesEnrichModal } from "./components/ItunesEnrichModal";
 import { JobStatusBar } from "./components/JobStatusBar";
 import { LyricsPanel } from "./components/LyricsPanel";
@@ -730,58 +730,32 @@ export function App() {
           {selectedTrack ? (
             <>
               {activeView === "studio" && (
-                <div className="rounded-xl border border-white/10 bg-[#11141b] p-4 flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex items-center gap-4 min-w-0">
-                    <CoverArt
-                      trackId={selectedTrack.id}
-                      title={selectedTrack.title}
-                      hasCover={selectedTrack.song_dna?.metadata?.has_cover}
-                      coverVersion={selectedTrack.song_dna?.metadata?.cover_version}
-                      className="h-16 w-16 rounded-lg"
-                      textClassName="text-lg"
-                    />
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-2">
-                        <h1 className="truncate text-lg font-semibold tracking-tight text-zinc-50">
-                          {selectedTrack.title}
-                        </h1>
+                <div className="rounded-xl border border-white/10 bg-[#11141b] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] min-w-0">
+                    {selectedHasDna ? (
+                      <>
+                        <span className="rounded border border-white/10 bg-white/5 px-2 py-0.5 text-zinc-200">
+                          {selectedTrack.song_dna?.bpm} BPM
+                        </span>
+                        <span className="rounded border border-white/10 bg-white/5 px-2 py-0.5 text-zinc-200">
+                          {selectedTrack.song_dna?.musical_key}
+                        </span>
+                        {selectedTrack.song_dna?.metadata?.genre && (
+                          <span className="rounded border border-white/10 bg-white/5 px-2 py-0.5 text-zinc-300">
+                            {selectedTrack.song_dna.metadata.genre}
+                          </span>
+                        )}
                         {selectedTrack.song_dna?.metadata?.explicit && (
-                          <span className="shrink-0 rounded border border-zinc-600 bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-zinc-200">
-                            E
+                          <span className="rounded border border-zinc-600 bg-zinc-800 px-1.5 py-0.5 text-[10px] font-bold uppercase text-zinc-200">
+                            Explicit
                           </span>
                         )}
-                      </div>
-                      <p className="truncate text-xs text-zinc-400">
-                        {[
-                          selectedTrack.artist || selectedTrack.song_dna?.metadata?.artist || "Unknown artist",
-                          selectedTrack.song_dna?.metadata?.album,
-                          selectedTrack.song_dna?.metadata?.year,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </p>
-                      <div className="flex flex-wrap items-center gap-2 pt-0.5 font-mono text-[11px]">
-                        {selectedHasDna ? (
-                          <>
-                            <span className="rounded border border-white/10 bg-white/5 px-2 py-0.5 text-zinc-200">
-                              {selectedTrack.song_dna?.bpm} BPM
-                            </span>
-                            <span className="rounded border border-white/10 bg-white/5 px-2 py-0.5 text-zinc-200">
-                              {selectedTrack.song_dna?.musical_key}
-                            </span>
-                            {selectedTrack.song_dna?.metadata?.genre && (
-                              <span className="rounded border border-white/10 bg-white/5 px-2 py-0.5 text-zinc-300">
-                                {selectedTrack.song_dna.metadata.genre}
-                              </span>
-                            )}
-                          </>
-                        ) : (
-                          <span className="rounded border border-amber-700/60 bg-amber-950/40 px-2 py-0.5 text-amber-300">
-                            {selectedTrack.status}
-                          </span>
-                        )}
-                      </div>
-                    </div>
+                      </>
+                    ) : (
+                      <span className="rounded border border-amber-700/60 bg-amber-950/40 px-2 py-0.5 text-amber-300">
+                        {selectedTrack.status}
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -789,7 +763,7 @@ export function App() {
                       type="button"
                       onClick={() => setEnrichModalOpen(true)}
                       title="Fetch metadata and cover art from iTunes"
-                      className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:bg-white/10 transition-colors"
+                      className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-white/10 transition-colors"
                     >
                       <Globe className="h-3.5 w-3.5" />
                       Fetch Info
@@ -799,7 +773,7 @@ export function App() {
                         type="button"
                         disabled={selectedTrack.status !== "ready" || separating}
                         onClick={() => void handleSeparate(selectedTrack)}
-                        className="rounded-md border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-zinc-100 hover:bg-white/15 disabled:opacity-40 transition-colors"
+                        className="rounded-md border border-white/15 bg-white/10 px-2.5 py-1 text-xs font-medium text-zinc-100 hover:bg-white/15 disabled:opacity-40 transition-colors"
                       >
                         {separating ? "Starting..." : "Separate Stems"}
                       </button>
@@ -812,7 +786,7 @@ export function App() {
                           type="button"
                           disabled={selectedTrack.status !== "ready" || analyzingStructure}
                           onClick={() => void handleAnalyzeStructure(selectedTrack)}
-                          className="inline-flex items-center gap-1.5 rounded-md border border-sky-700/60 bg-sky-950/40 px-3 py-1.5 text-xs font-medium text-sky-200 hover:bg-sky-900/50 disabled:opacity-40 transition-colors"
+                          className="inline-flex items-center gap-1.5 rounded-md border border-sky-700/60 bg-sky-950/40 px-2.5 py-1 text-xs font-medium text-sky-200 hover:bg-sky-900/50 disabled:opacity-40 transition-colors"
                         >
                           <Sparkles className="h-3.5 w-3.5" />
                           {analyzingStructure

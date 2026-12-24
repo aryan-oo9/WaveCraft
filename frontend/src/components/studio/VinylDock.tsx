@@ -114,7 +114,12 @@ export default function VinylDock({
             className="vd-spin absolute inset-0 block rounded-full"
             style={{ animationPlayState: isPlaying ? "running" : "paused" }}
           >
-            <VinylFace accent={accent} deep={deep} initials={initials} />
+            <VinylFace
+              accent={accent}
+              deep={deep}
+              initials={initials}
+              coverUrl={coverUrl}
+            />
           </span>
 
           {/* Specular sheen */}
@@ -238,9 +243,21 @@ function Artwork({
 }
 
 /** The rotating face of the record: grooves and mood-colored center label. */
-function VinylFace({ accent, deep, initials }: { accent: string; deep: string; initials: string }) {
+function VinylFace({
+  accent,
+  deep,
+  initials,
+  coverUrl,
+}: {
+  accent: string;
+  deep: string;
+  initials: string;
+  coverUrl: string | null;
+}) {
   const id = useId();
-  const colorFade = { transition: "fill 700ms, stop-color 700ms" };
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const showCover = Boolean(coverUrl) && failedUrl !== coverUrl;
+  const colorFade = { transition: "fill 700ms, stop-color 700ms, stroke 700ms" };
 
   return (
     <svg viewBox="0 0 156 156" className="block size-full">
@@ -254,6 +271,9 @@ function VinylFace({ accent, deep, initials }: { accent: string; deep: string; i
           <stop offset="0%" style={{ stopColor: accent, ...colorFade }} />
           <stop offset="100%" style={{ stopColor: deep, ...colorFade }} />
         </linearGradient>
+        <clipPath id={`${id}-label-clip`}>
+          <circle cx="78" cy="78" r="27" />
+        </clipPath>
       </defs>
 
       <circle cx="78" cy="78" r="78" fill={`url(#${id}-body)`} />
@@ -279,14 +299,51 @@ function VinylFace({ accent, deep, initials }: { accent: string; deep: string; i
         <path d="M 78 128 A 50 50 0 0 1 42.6 113.4" />
       </g>
 
-      {/* Center label. Details sit near its rim so they show past the sleeve. */}
+      {/* Center label fallback (mood gradient + monogram) */}
       <circle cx="78" cy="78" r="30" fill={`url(#${id}-label)`} />
-      <circle cx="78" cy="78" r="26" fill="none" stroke="#fff" strokeOpacity="0.25" strokeWidth="0.6" />
-      <text x="78" y="61" textAnchor="middle" fill="#fff" fontSize="9" fontWeight="700" letterSpacing="1">
-        {initials.slice(0, 2).toUpperCase()}
-      </text>
-      <rect x="68" y="96" width="20" height="2" rx="1" fill="#fff" fillOpacity="0.55" />
-      <rect x="72" y="100.5" width="12" height="1.5" rx="0.75" fill="#fff" fillOpacity="0.3" />
+      {!showCover && (
+        <>
+          <text
+            x="78"
+            y="61"
+            textAnchor="middle"
+            fill="#fff"
+            fontSize="9"
+            fontWeight="700"
+            letterSpacing="1"
+          >
+            {initials.slice(0, 2).toUpperCase()}
+          </text>
+          <rect x="68" y="96" width="20" height="2" rx="1" fill="#fff" fillOpacity="0.55" />
+          <rect x="72" y="100.5" width="12" height="1.5" rx="0.75" fill="#fff" fillOpacity="0.3" />
+        </>
+      )}
+
+      {/* Real cover art cropped into rotating center label */}
+      {showCover && coverUrl && (
+        <image
+          href={coverUrl}
+          x="51"
+          y="51"
+          width="54"
+          height="54"
+          preserveAspectRatio="xMidYMid slice"
+          clipPath={`url(#${id}-label-clip)`}
+          onError={() => setFailedUrl(coverUrl)}
+        />
+      )}
+
+      {/* Crisp mood accent ring + subtle inner rim */}
+      <circle
+        cx="78"
+        cy="78"
+        r="28.75"
+        fill="none"
+        stroke={accent}
+        strokeWidth="2.5"
+        style={colorFade}
+      />
+      <circle cx="78" cy="78" r="26.5" fill="none" stroke="#fff" strokeOpacity="0.25" strokeWidth="0.6" />
     </svg>
   );
 }
