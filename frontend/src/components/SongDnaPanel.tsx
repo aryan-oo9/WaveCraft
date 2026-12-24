@@ -56,19 +56,33 @@ export function SongDnaPanel({
   const metadataCard =
     dna?.metadata &&
     (dna.metadata.has_cover ||
+      dna.metadata.title ||
       dna.metadata.artist ||
       dna.metadata.album ||
       dna.metadata.year) ? (
       <div className="flex items-center gap-3 rounded border border-zinc-800/80 bg-zinc-950/50 p-2.5 text-xs">
         {dna.metadata.has_cover && (
           <img
-            src={trackCoverUrl(trackId)}
+            src={trackCoverUrl(trackId, dna.metadata.cover_version)}
             alt="Track cover"
-            className="h-11 w-11 rounded object-cover border border-zinc-800 shrink-0"
+            className="h-12 w-12 rounded object-cover border border-zinc-800 shrink-0"
           />
         )}
-        <div className="min-w-0">
-          <p className="truncate font-medium text-zinc-200">
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="flex items-center gap-1.5">
+            {dna.metadata.title && (
+              <p className="truncate font-semibold text-zinc-100">{dna.metadata.title}</p>
+            )}
+            {dna.metadata.explicit && (
+              <span className="shrink-0 rounded border border-zinc-600 bg-zinc-800 px-1 py-0.2 font-mono text-[9px] font-bold uppercase text-zinc-300">
+                E
+              </span>
+            )}
+            <span className="ml-auto shrink-0 rounded border border-white/10 bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+              {dna.metadata.metadata_source === "itunes" ? "iTunes" : "Embedded"}
+            </span>
+          </div>
+          <p className="truncate text-zinc-300">
             {[dna.metadata.artist, dna.metadata.album, dna.metadata.year]
               .filter(Boolean)
               .join(" · ") || "Embedded Tags"}

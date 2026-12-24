@@ -64,8 +64,25 @@ export interface TrackMetadata {
   album?: string | null;
   year?: string | null;
   genre?: string | null;
+  explicit?: boolean;
+  metadata_source?: string | null;
+  itunes_track_id?: number | null;
+  cover_version?: number | null;
   has_cover?: boolean;
   cover_mime?: string | null;
+}
+
+export interface ItunesCandidate {
+  itunes_track_id: number;
+  title: string;
+  artist: string | null;
+  album: string | null;
+  year: string | null;
+  genre: string | null;
+  explicit: boolean;
+  duration_sec: number | null;
+  artwork_url: string | null;
+  score: number;
 }
 
 export interface SongDNA {

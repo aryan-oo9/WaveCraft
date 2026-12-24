@@ -5,6 +5,7 @@ interface CoverArtProps {
   trackId: string;
   title: string;
   hasCover?: boolean;
+  coverVersion?: number | null;
   className?: string;
   textClassName?: string;
 }
@@ -28,6 +29,7 @@ export function CoverArt({
   trackId,
   title,
   hasCover,
+  coverVersion,
   className = "h-10 w-10 rounded-md",
   textClassName = "text-xs",
 }: CoverArtProps) {
@@ -35,14 +37,14 @@ export function CoverArt({
 
   useEffect(() => {
     setImgFailed(false);
-  }, [trackId, hasCover]);
+  }, [trackId, hasCover, coverVersion]);
 
   const initials = getTrackInitials(title);
 
   if (hasCover && !imgFailed) {
     return (
       <img
-        src={trackCoverUrl(trackId)}
+        src={trackCoverUrl(trackId, coverVersion)}
         alt={`${title} cover`}
         onError={() => setImgFailed(true)}
         className={`${className} object-cover border border-white/10 shrink-0 bg-zinc-900`}

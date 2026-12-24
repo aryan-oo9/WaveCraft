@@ -47,6 +47,7 @@ export function TrackList({
               trackId={track.id}
               title={track.title}
               hasCover={track.song_dna?.metadata?.has_cover}
+              coverVersion={track.song_dna?.metadata?.cover_version}
               className="h-9 w-9 rounded"
               textClassName="text-[11px]"
             />

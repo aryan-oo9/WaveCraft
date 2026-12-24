@@ -288,8 +288,38 @@ export async function deleteRemix(remixId: string): Promise<void> {
   if (!res.ok) throw await parseError(res);
 }
 
-export function trackCoverUrl(trackId: string): string {
-  return `/api/tracks/${encodeURIComponent(trackId)}/cover`;
+export function trackCoverUrl(trackId: string, version?: number | null): string {
+  const base = `/api/tracks/${encodeURIComponent(trackId)}/cover`;
+  return version ? `${base}?v=${encodeURIComponent(String(version))}` : base;
+}
+
+export async function getItunesCandidates(
+  trackId: string,
+  q?: string,
+): Promise<{
+  query: string;
+  candidates: import("../types/wavecraft").ItunesCandidate[];
+}> {
+  const qs = q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
+  const res = await fetch(`/api/tracks/${encodeURIComponent(trackId)}/itunes-candidates${qs}`);
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()) as {
+    query: string;
+    candidates: import("../types/wavecraft").ItunesCandidate[];
+  };
+}
+
+export async function enrichTrack(
+  trackId: string,
+  body?: { force?: boolean; query?: string; itunes_track_id?: number },
+): Promise<{ track: Track; matched: boolean; message: string }> {
+  const res = await fetch(`/api/tracks/${encodeURIComponent(trackId)}/enrich`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body ?? {}),
+  });
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()) as { track: Track; matched: boolean; message: string };
 }
 
 export function remixRecipeUrl(remixId: string): string {

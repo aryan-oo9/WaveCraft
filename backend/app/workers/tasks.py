@@ -21,6 +21,7 @@ from app.core.storage import LocalDiskStorage
 from app.db.models import Job, JobStage, Render, Track, TrackStem
 from app.db.session import SessionLocal
 from app.schemas.remix import RemixPlan
+from app.services.itunes_metadata import enrich_track_metadata
 
 logger = logging.getLogger("wavecraft.worker.cpu")
 
@@ -126,6 +127,14 @@ def analyze_track_job(job_id_str: str) -> None:
             job.progress_pct = 100
             job.finished_at = datetime.now(UTC)
             db.commit()
+
+            try:
+                meta = (track.song_dna or {}).get("metadata") or {}
+                if not meta.get("has_cover") or not meta.get("album") or not meta.get("year"):
+                    enrich_track_metadata(db, track, storage, force=False)
+            except Exception:
+                logger.debug("Background iTunes enrichment skipped for %s", track.id, exc_info=True)
+
             publish_job_event(redis_client, job)
             logger.info("Analyzed track %s in %.2fs", track.id, analyze_sec)
         except Exception as exc:
@@ -250,6 +259,14 @@ def separate_stems_job(job_id_str: str, model_name: str = DEFAULT_STEM_MODEL) ->
             job.progress_pct = 100
             job.finished_at = datetime.now(UTC)
             db.commit()
+
+            try:
+                meta = (track.song_dna or {}).get("metadata") or {}
+                if not meta.get("has_cover") or not meta.get("album") or not meta.get("year"):
+                    enrich_track_metadata(db, track, storage, force=False)
+            except Exception:
+                logger.debug("Background iTunes enrichment skipped for %s", track.id, exc_info=True)
+
             publish_job_event(redis_client, job)
             logger.info(
                 "Separated stems for track %s in %.2fs (vram=%.2f GB, vocal_ratio=%.3f)",
@@ -374,6 +391,14 @@ def analyze_structure_job(job_id_str: str) -> None:
             job.progress_pct = 100
             job.finished_at = datetime.now(UTC)
             db.commit()
+
+            try:
+                meta = (track.song_dna or {}).get("metadata") or {}
+                if not meta.get("has_cover") or not meta.get("album") or not meta.get("year"):
+                    enrich_track_metadata(db, track, storage, force=False)
+            except Exception:
+                logger.debug("Background iTunes enrichment skipped for %s", track.id, exc_info=True)
+
             publish_job_event(redis_client, job)
             logger.info(
                 "Analyzed structure for track %s in %.2fs (%d segments)",
@@ -500,6 +525,14 @@ def transcribe_lyrics_job(
             job.progress_pct = 100
             job.finished_at = datetime.now(UTC)
             db.commit()
+
+            try:
+                meta = (track.song_dna or {}).get("metadata") or {}
+                if not meta.get("has_cover") or not meta.get("album") or not meta.get("year"):
+                    enrich_track_metadata(db, track, storage, force=False)
+            except Exception:
+                logger.debug("Background iTunes enrichment skipped for %s", track.id, exc_info=True)
+
             publish_job_event(redis_client, job)
             logger.info(
                 "Transcribed %d lyric cues for track %s (lang=%s, p=%.3f)",
@@ -657,6 +690,14 @@ def render_remix_job(job_id_str: str, preview: bool = False) -> None:
             job.progress_pct = 100
             job.finished_at = datetime.now(UTC)
             db.commit()
+
+            try:
+                meta = (track.song_dna or {}).get("metadata") or {}
+                if not meta.get("has_cover") or not meta.get("album") or not meta.get("year"):
+                    enrich_track_metadata(db, track, storage, force=False)
+            except Exception:
+                logger.debug("Background iTunes enrichment skipped for %s", track.id, exc_info=True)
+
             publish_job_event(redis_client, job)
             logger.info(
                 "Rendered remix %s (LUFS=%.2f, peak=%.2f dBTP)",

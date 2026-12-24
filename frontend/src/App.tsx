@@ -33,6 +33,7 @@ import {
 } from "./api/client";
 import { BottomTransportBar } from "./components/BottomTransportBar";
 import { CoverArt, getTrackInitials } from "./components/CoverArt";
+import { ItunesEnrichModal } from "./components/ItunesEnrichModal";
 import { JobStatusBar } from "./components/JobStatusBar";
 import { LyricsPanel } from "./components/LyricsPanel";
 import { RemixHistoryList } from "./components/RemixHistoryList";
@@ -112,6 +113,7 @@ export function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<StudioView>("studio");
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
+  const [enrichModalOpen, setEnrichModalOpen] = useState(false);
 
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -690,7 +692,10 @@ export function App() {
                 initials={getTrackInitials(selectedTrack.title)}
                 coverUrl={
                   selectedTrack.song_dna?.metadata?.has_cover
-                    ? trackCoverUrl(selectedTrack.id)
+                    ? trackCoverUrl(
+                        selectedTrack.id,
+                        selectedTrack.song_dna?.metadata?.cover_version,
+                      )
                     : null
                 }
                 mood={vinylMood}
@@ -731,13 +736,21 @@ export function App() {
                       trackId={selectedTrack.id}
                       title={selectedTrack.title}
                       hasCover={selectedTrack.song_dna?.metadata?.has_cover}
+                      coverVersion={selectedTrack.song_dna?.metadata?.cover_version}
                       className="h-16 w-16 rounded-lg"
                       textClassName="text-lg"
                     />
                     <div className="min-w-0 space-y-1">
-                      <h1 className="truncate text-lg font-semibold tracking-tight text-zinc-50">
-                        {selectedTrack.title}
-                      </h1>
+                      <div className="flex items-center gap-2">
+                        <h1 className="truncate text-lg font-semibold tracking-tight text-zinc-50">
+                          {selectedTrack.title}
+                        </h1>
+                        {selectedTrack.song_dna?.metadata?.explicit && (
+                          <span className="shrink-0 rounded border border-zinc-600 bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-zinc-200">
+                            E
+                          </span>
+                        )}
+                      </div>
                       <p className="truncate text-xs text-zinc-400">
                         {[
                           selectedTrack.artist || selectedTrack.song_dna?.metadata?.artist || "Unknown artist",
@@ -756,6 +769,11 @@ export function App() {
                             <span className="rounded border border-white/10 bg-white/5 px-2 py-0.5 text-zinc-200">
                               {selectedTrack.song_dna?.musical_key}
                             </span>
+                            {selectedTrack.song_dna?.metadata?.genre && (
+                              <span className="rounded border border-white/10 bg-white/5 px-2 py-0.5 text-zinc-300">
+                                {selectedTrack.song_dna.metadata.genre}
+                              </span>
+                            )}
                           </>
                         ) : (
                           <span className="rounded border border-amber-700/60 bg-amber-950/40 px-2 py-0.5 text-amber-300">
@@ -767,6 +785,15 @@ export function App() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEnrichModalOpen(true)}
+                      title="Fetch metadata and cover art from iTunes"
+                      className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:bg-white/10 transition-colors"
+                    >
+                      <Globe className="h-3.5 w-3.5" />
+                      Fetch Info
+                    </button>
                     {!selectedTrack.stems_cached ? (
                       <button
                         type="button"
@@ -1063,6 +1090,17 @@ export function App() {
             <UploadForm onUploaded={handleUploaded} clearNoticeSignal={clearNoticeSignal} />
           </div>
         </div>
+      )}
+      {/* iTunes Metadata & Cover Art Enrichment Modal */}
+      {enrichModalOpen && selectedTrack && (
+        <ItunesEnrichModal
+          track={selectedTrack}
+          onClose={() => setEnrichModalOpen(false)}
+          onEnriched={(updated) => {
+            setTracks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+            void refreshTracks(updated.id);
+          }}
+        />
       )}
     </div>
   );

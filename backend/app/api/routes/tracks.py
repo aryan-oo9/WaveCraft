@@ -46,6 +46,11 @@ from app.db.models import Job, JobStage, Track, TrackStem
 from app.db.session import get_db
 from app.schemas.remix_api import TrackBpmUpdateRequest
 from app.schemas.tracks import SeparateStemsResponse, TrackRead, TrackUploadResponse
+from app.services.itunes_metadata import (
+    clean_itunes_query,
+    enrich_track_metadata,
+    search_itunes_candidates,
+)
 
 router = APIRouter(prefix="/api/tracks", tags=["tracks"])
 
@@ -118,6 +123,14 @@ class LyricsOffsetRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     sync_offset_sec: float
+
+
+class EnrichTrackRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    force: bool = False
+    query: str | None = None
+    itunes_track_id: int | None = None
 
 
 @router.post("/upload", status_code=status.HTTP_202_ACCEPTED)
@@ -766,3 +779,54 @@ def export_track_lyrics(
             )
         },
     )
+
+
+@router.get("/{track_id}/itunes-candidates")
+def get_itunes_candidates(
+    track_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    q: Annotated[str | None, Query()] = None,
+) -> dict[str, Any]:
+    track = db.get(Track, track_id)
+    if track is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Track not found")
+
+    dna = dict(track.song_dna or {})
+    duration_sec = float(dna["duration_sec"]) if dna.get("duration_sec") else None
+    search_query = (q or "").strip() or clean_itunes_query(track.title, track.artist)
+    candidates = search_itunes_candidates(
+        search_query,
+        ref_title=track.title,
+        ref_artist=track.artist,
+        duration_sec=duration_sec,
+        limit=5,
+    )
+    return {"query": search_query, "candidates": candidates}
+
+
+@router.post("/{track_id}/enrich")
+def enrich_track_endpoint(
+    track_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    body: EnrichTrackRequest | None = None,
+) -> dict[str, Any]:
+    track = db.get(Track, track_id)
+    if track is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Track not found")
+
+    req = body or EnrichTrackRequest()
+    storage = _get_storage(settings)
+    matched, message = enrich_track_metadata(
+        db,
+        track,
+        storage,
+        force=req.force,
+        query=req.query,
+        itunes_track_id=req.itunes_track_id,
+    )
+    return {
+        "track": TrackRead.model_validate(track),
+        "matched": matched,
+        "message": message,
+    }
