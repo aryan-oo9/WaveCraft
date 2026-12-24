@@ -39,10 +39,10 @@ import { RemixHistoryList } from "./components/RemixHistoryList";
 import { RemixStudioPanel } from "./components/RemixStudioPanel";
 import { SongDnaPanel } from "./components/SongDnaPanel";
 import FloatingTransportDock from "./components/studio/FloatingTransportDock";
-import LiquidVolumeBar from "./components/studio/LiquidVolumeBar";
 import MarqueeText from "./components/studio/MarqueeText";
 import SectionProgressBar from "./components/studio/SectionProgressBar";
 import VinylDock, { type VinylMood } from "./components/studio/VinylDock";
+import WaveVolumeBar from "./components/studio/WaveVolumeBar";
 import { TrackList } from "./components/TrackList";
 import { UploadForm } from "./components/UploadForm";
 import {
@@ -1096,7 +1096,7 @@ export function App() {
           />
         }
         volumeSlot={
-          <LiquidVolumeBar
+          <WaveVolumeBar
             volume={playbackState.volume}
             muted={playbackState.muted}
             mood={vinylMood}
