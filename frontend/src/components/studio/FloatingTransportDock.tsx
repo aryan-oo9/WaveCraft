@@ -36,6 +36,8 @@ export interface FloatingTransportDockProps {
   onChangeSource: (source: PlaybackSource) => void;
   /** Disables transport buttons when no track is loaded. */
   disabled?: boolean;
+  /** Positioning mode: "fixed" (viewport) or "contained" (inside center column). */
+  positioning?: "fixed" | "contained";
   /** Extra classes for the pill element. */
   className?: string;
 }
@@ -82,6 +84,7 @@ export default function FloatingTransportDock({
   onNext,
   onChangeSource,
   disabled = false,
+  positioning = "fixed",
   className = "",
 }: FloatingTransportDockProps) {
   const { accent, deep } = MOODS[mood];
@@ -102,12 +105,22 @@ export default function FloatingTransportDock({
 
   return (
     // Clicks pass through everywhere except the vinyl and the pill.
-    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 px-4 max-[900px]:px-2">
+    <div
+      className={
+        positioning === "contained"
+          ? "pointer-events-none absolute inset-x-0 bottom-4 z-40 pl-7 pr-4 max-[900px]:px-2"
+          : "pointer-events-none fixed inset-x-0 bottom-4 z-40 px-4 max-[900px]:px-2"
+      }
+    >
       <style href="wavecraft-floating-dock" precedence="default">
         {CSS}
       </style>
 
-      <div className="mx-auto flex w-full max-w-[1180px] flex-col items-start">
+      <div
+        className={`mx-auto flex w-full flex-col items-start ${
+          positioning === "contained" ? "max-w-none" : "max-w-[1180px]"
+        }`}
+      >
         {/* Row 1: levitating vinyl. Stays mounted when hidden, so the disc keeps its angle. */}
         {hasVinyl && (
           <div

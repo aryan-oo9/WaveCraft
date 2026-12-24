@@ -741,11 +741,12 @@ export function App() {
           onPlayPause={() => playerRef.current?.togglePlay()}
           onChangeTab={(tab) => setActiveView(tab)}
           onUploadClick={() => setUploadModalOpen(true)}
-          className="hidden md:block [--wc-sidebar-clearance:6.5rem]"
+          className="hidden md:block"
         />
 
-        {/* Center Stage (flex-1, independently scrollable; extra pl-6 clears the sidebar popout button) */}
-        <main className="flex-1 min-w-0 overflow-y-auto bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.06),_transparent_55%)] pl-6 pr-5 pt-5 pb-40 space-y-4">
+        {/* Center Workspace Column (flex-1, hosts scrollable content + contained FloatingTransportDock) */}
+        <div className="relative flex min-w-0 flex-1 flex-col">
+          <main className="flex-1 min-h-0 overflow-y-auto bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.06),_transparent_55%)] pl-7 pr-5 pt-5 pb-52 space-y-4">
           {activeJobId && (
             <JobStatusBar jobId={activeJobId} onFinished={handleJobFinished} />
           )}
@@ -961,10 +962,76 @@ export function App() {
               </button>
             </div>
           )}
-        </main>
+          </main>
+
+          {/* Floating Translucent Transport Dock + Levitating Vinyl (contained inside center workspace) */}
+          <FloatingTransportDock
+            positioning="contained"
+            mood={vinylMood}
+            isPlaying={playbackState.playing}
+            hasRemix={Boolean(hasRemixCompleted)}
+            source={playbackState.effectiveMode}
+            title={selectedTrack?.title ?? "No track selected"}
+            subtitle={dockSubtitle}
+            elapsedLabel={formatTime(playbackState.currentTime)}
+            durationLabel={formatTime(playbackState.duration)}
+            showVinyl={Boolean(selectedTrack)}
+            disabled={!selectedTrack || selectedTrack.status !== "ready"}
+            onPlayPause={() => playerRef.current?.togglePlay()}
+            onPrev={handlePrevTrack}
+            onNext={handleNextTrack}
+            onChangeSource={(src) => playerRef.current?.setMode(src)}
+            renderText={(text, cls) => <MarqueeText text={text} className={cls} />}
+            vinylSlot={
+              selectedTrack ? (
+                <VinylDock
+                  title={selectedTrack.title}
+                  initials={getTrackInitials(selectedTrack.title)}
+                  coverUrl={
+                    selectedTrack.song_dna?.metadata?.has_cover
+                      ? trackCoverUrl(
+                          selectedTrack.id,
+                          selectedTrack.song_dna?.metadata?.cover_version,
+                        )
+                      : null
+                  }
+                  mood={vinylMood}
+                  modeLabel={vinylModeLabel}
+                  isPlaying={playbackState.playing}
+                  tempoRatio={activeTempoRatio}
+                  onTogglePlay={() => playerRef.current?.togglePlay()}
+                />
+              ) : undefined
+            }
+            progressSlot={
+              <SectionProgressBar
+                currentTime={playbackState.currentTime}
+                duration={playbackState.duration}
+                segments={scaledSegments}
+                mood={vinylMood}
+                isPlaying={playbackState.playing}
+                onSeek={(timeSec) => playerRef.current?.seekTo(timeSec)}
+              />
+            }
+            volumeSlot={
+              <WaveVolumeBar
+                volume={playbackState.volume}
+                muted={playbackState.muted}
+                mood={vinylMood}
+                isPlaying={playbackState.playing}
+                onChange={(vol) => {
+                  playerRef.current?.setVolume(vol);
+                  if (playbackState.muted) playerRef.current?.setMuted(false);
+                }}
+                onToggleMute={() => playerRef.current?.toggleMute()}
+                className="w-36"
+              />
+            }
+          />
+        </div>
 
         {/* Right Studio Panel (w-[420px] xl:w-[440px], independently scrollable, 4 tabs) */}
-        <aside className="hidden lg:flex w-[420px] xl:w-[440px] shrink-0 flex-col border-l border-white/10 bg-[#11141b] overflow-y-auto p-4 pb-40">
+        <aside className="hidden lg:flex w-[420px] xl:w-[440px] shrink-0 flex-col border-l border-white/10 bg-[#11141b] overflow-y-auto p-4 pb-6">
           {selectedTrack ? (
             <RemixStudioPanel
               trackReady={selectedTrack.status === "ready"}
@@ -1049,70 +1116,6 @@ export function App() {
           )}
         </aside>
       </div>
-
-      {/* Floating Translucent Transport Dock + Levitating Vinyl */}
-      <FloatingTransportDock
-        mood={vinylMood}
-        isPlaying={playbackState.playing}
-        hasRemix={Boolean(hasRemixCompleted)}
-        source={playbackState.effectiveMode}
-        title={selectedTrack?.title ?? "No track selected"}
-        subtitle={dockSubtitle}
-        elapsedLabel={formatTime(playbackState.currentTime)}
-        durationLabel={formatTime(playbackState.duration)}
-        showVinyl={Boolean(selectedTrack)}
-        disabled={!selectedTrack || selectedTrack.status !== "ready"}
-        onPlayPause={() => playerRef.current?.togglePlay()}
-        onPrev={handlePrevTrack}
-        onNext={handleNextTrack}
-        onChangeSource={(src) => playerRef.current?.setMode(src)}
-        renderText={(text, cls) => <MarqueeText text={text} className={cls} />}
-        vinylSlot={
-          selectedTrack ? (
-            <VinylDock
-              title={selectedTrack.title}
-              initials={getTrackInitials(selectedTrack.title)}
-              coverUrl={
-                selectedTrack.song_dna?.metadata?.has_cover
-                  ? trackCoverUrl(
-                      selectedTrack.id,
-                      selectedTrack.song_dna?.metadata?.cover_version,
-                    )
-                  : null
-              }
-              mood={vinylMood}
-              modeLabel={vinylModeLabel}
-              isPlaying={playbackState.playing}
-              tempoRatio={activeTempoRatio}
-              onTogglePlay={() => playerRef.current?.togglePlay()}
-            />
-          ) : undefined
-        }
-        progressSlot={
-          <SectionProgressBar
-            currentTime={playbackState.currentTime}
-            duration={playbackState.duration}
-            segments={scaledSegments}
-            mood={vinylMood}
-            isPlaying={playbackState.playing}
-            onSeek={(timeSec) => playerRef.current?.seekTo(timeSec)}
-          />
-        }
-        volumeSlot={
-          <WaveVolumeBar
-            volume={playbackState.volume}
-            muted={playbackState.muted}
-            mood={vinylMood}
-            isPlaying={playbackState.playing}
-            onChange={(vol) => {
-              playerRef.current?.setVolume(vol);
-              if (playbackState.muted) playerRef.current?.setMuted(false);
-            }}
-            onToggleMute={() => playerRef.current?.toggleMute()}
-            className="w-36"
-          />
-        }
-      />
 
       {/* Upload Modal */}
       {uploadModalOpen && (
