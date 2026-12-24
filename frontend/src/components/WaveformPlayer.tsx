@@ -46,6 +46,7 @@ interface WaveformPlayerProps {
   activeRemix: RemixItem | null;
   mood?: VinylMood;
   segments?: SongSegment[];
+  headless?: boolean;
   seekRequest?: { time: number; seq: number } | null;
   onTimeUpdate?: (timeSec: number) => void;
   onPlaybackStateChange?: (state: PlaybackStateSnapshot) => void;
@@ -65,6 +66,7 @@ export const WaveformPlayer = forwardRef<WaveformPlayerHandle, WaveformPlayerPro
       activeRemix,
       mood = "original",
       segments,
+      headless = false,
       seekRequest,
       onTimeUpdate,
       onPlaybackStateChange,
@@ -343,6 +345,16 @@ export const WaveformPlayer = forwardRef<WaveformPlayerHandle, WaveformPlayerPro
       }
       return out;
     }, [segments, track.song_dna?.segments, effectiveMode, tempoRatio]);
+
+    if (headless) {
+      return (
+        <div
+          ref={containerRef}
+          aria-hidden="true"
+          className="pointer-events-none fixed -left-[9999px] top-0 h-10 w-40 opacity-0"
+        />
+      );
+    }
 
     return (
       <div className="rounded-xl border border-white/10 bg-[#11141b] px-4 py-3 space-y-2.5">

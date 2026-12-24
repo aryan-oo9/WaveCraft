@@ -932,18 +932,18 @@ export function App() {
                 </div>
               )}
 
-              <div className={activeView === "studio" ? "block" : "hidden"}>
-                <WaveformPlayer
-                  ref={playerRef}
-                  track={selectedTrack}
-                  activeRemix={activeRemix}
-                  mood={vinylMood}
-                  segments={selectedTrack.song_dna?.segments}
-                  seekRequest={seekRequest}
-                  onTimeUpdate={setPlaybackTimeSec}
-                  onPlaybackStateChange={setPlaybackState}
-                />
-              </div>
+              {/* Headless audio engine (keeps WaveSurfer MediaElement playback & A/B active without visual card) */}
+              <WaveformPlayer
+                ref={playerRef}
+                track={selectedTrack}
+                activeRemix={activeRemix}
+                mood={vinylMood}
+                segments={selectedTrack.song_dna?.segments}
+                headless
+                seekRequest={seekRequest}
+                onTimeUpdate={setPlaybackTimeSec}
+                onPlaybackStateChange={setPlaybackState}
+              />
 
               {activeView === "studio" && (
                 <div className="rounded-2xl border border-white/[0.10] bg-[#0d1118]/70 p-4 backdrop-blur-xl">
