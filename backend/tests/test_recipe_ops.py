@@ -3,7 +3,17 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from app.ai.recipe_ops import PARAMS, Op, Plan, apply_ops, has_number, resolve
+from app.ai.chat_service import apply_plan_to_params, neutral_params
+from app.ai.recipe_ops import (
+    PARAMS,
+    ModeOp,
+    Op,
+    Plan,
+    apply_mode_ops,
+    apply_ops,
+    has_number,
+    resolve,
+)
 
 
 def test_clamping_at_lo_and_hi() -> None:
@@ -74,3 +84,46 @@ def test_pydantic_extra_forbid_and_has_number() -> None:
     assert has_number("set tempo to 0.85x")
     assert has_number("drop bass -3 dB")
     assert not has_number("make it warmer and slower")
+
+
+def test_mode_ops_spatial_time_bitcrush_and_coupling() -> None:
+    base = neutral_params()
+    after_modes, m_diff = apply_mode_ops(
+        base,
+        [
+            ModeOp(target="spatial_mode", value="4d"),
+            ModeOp(target="time_mode", value="stretch"),
+            ModeOp(target="reverb_profile", value="hall"),
+            ModeOp(target="filter_sweep", value="on"),
+        ],
+    )
+    assert after_modes["spatial_mode"] == "4d"
+    assert after_modes["time_mode"] == "stretch"
+    assert after_modes["reverb_profile"] == "hall"
+    assert float(after_modes["reverb_wet"]) > 0.0
+    assert float(after_modes["filter_sweep_intro_sec"]) == 6.0
+    assert any(d["target"] == "spatial_mode" and d["to"] == "4d" for d in m_diff)
+
+    plan = Plan(
+        intent="tweak",
+        ops=[
+            Op(target="tempo_ratio", action="decrease", amount="slight"),
+            Op(target="bitcrush_bits", action="decrease", amount="slight"),
+        ],
+        modes=[
+            ModeOp(target="spatial_mode", value="8d"),
+            ModeOp(target="time_mode", value="varispeed"),
+        ],
+    )
+    final, diff, _, _ = apply_plan_to_params(
+        plan=plan,
+        user_message="8d headphone swirl lagao, bitcrush halka",
+        active_params=after_modes,
+        presets_by_id={},
+        song_dna=None,
+    )
+    assert final["spatial_mode"] == "8d"
+    assert final["time_mode"] == "varispeed"
+    assert float(final["bitcrush_bits"]) == 20.0
+    assert any(d["param"] == "spatial_mode" and d["after"] == "8d" for d in diff)
+    assert any(d["param"] == "bitcrush_bits" and d["after"] == 20.0 for d in diff)

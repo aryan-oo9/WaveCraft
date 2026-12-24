@@ -54,7 +54,7 @@ class RevertRequest(BaseModel):
 class SaveVersionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    params: dict[str, float]
+    params: dict[str, float | str]
     parent_version_id: UUID | None = None
 
 

@@ -44,12 +44,12 @@ import {
 export type VinylMood =
   | "original" | "slowed" | "lofi" | "energy" | "spatial" | "custom";
 
-export type Params = Record<string, number>;
+export type Params = Record<string, number | string>;
 
 export interface DiffChange {
   param: string;
-  from: number;
-  to: number;
+  from: number | string;
+  to: number | string;
   reason: "request" | "preset" | "taste";
 }
 
@@ -149,45 +149,78 @@ const QUICK_NUDGES = ["Bass aur heavy", "Echo kam kar", "Awaz soft rakh", "Slow 
 
 /* ─────────────────────────── Param formatting ────────────────────────── */
 
-type Unit = "ratio" | "st" | "pct" | "db" | "hz" | "ms" | "plain";
+type Unit = "ratio" | "st" | "pct" | "db" | "hz" | "ms" | "sec" | "bits" | "mode" | "plain";
 
 interface ParamSpec {
   label: string;
   unit: Unit;
   /** Returns true when the value has no audible effect. */
-  neutral: (v: number) => boolean;
+  neutral: (v: number | string) => boolean;
   /** Only meaningful while this other param is above zero. */
   needs?: string;
 }
 
-const near = (target: number) => (v: number) => Math.abs(v - target) < 0.001;
+const near = (target: number) => (v: number | string) =>
+  typeof v === "number" && Math.abs(v - target) < 0.001;
+const isMode = (neutralVal: string) => (v: number | string) =>
+  String(v).toLowerCase() === neutralVal;
 
 const PARAMS: Record<string, ParamSpec> = {
   // Listed in display priority order.
+  spatial_mode: { label: "Spatial", unit: "mode", neutral: isMode("off") },
+  time_mode: { label: "Time mode", unit: "mode", neutral: isMode("varispeed") },
   tempo_ratio: { label: "Tempo", unit: "ratio", neutral: near(1) },
+  pitch_semitones: { label: "Pitch", unit: "st", neutral: near(0) },
+  reverb_profile: { label: "Reverb mode", unit: "mode", neutral: isMode("none") },
   reverb_wet: { label: "Reverb", unit: "pct", neutral: near(0) },
   delay_mix: { label: "Delay", unit: "pct", neutral: near(0) },
   delay_ms: { label: "Delay time", unit: "ms", neutral: near(0), needs: "delay_mix" },
   bass_boost_db: { label: "Bass", unit: "db", neutral: near(0) },
   vocals_gain: { label: "Vocals", unit: "ratio", neutral: near(1) },
-  lowpass_hz: { label: "Low-pass", unit: "hz", neutral: (v) => v <= 0 || v >= 20000 },
+  lowpass_hz: { label: "Low-pass", unit: "hz", neutral: (v) => typeof v === "number" && (v <= 0 || v >= 20000) },
+  bitcrush_bits: { label: "Bitcrush", unit: "bits", neutral: (v) => typeof v === "number" && v >= 23.5 },
   stereo_width: { label: "Width", unit: "ratio", neutral: near(1) },
-  pitch_semitones: { label: "Pitch", unit: "st", neutral: near(0) },
+  ambience_name: { label: "Ambience", unit: "mode", neutral: isMode("none") },
+  ambience_db: { label: "Ambience vol", unit: "db", neutral: near(-18), needs: "ambience_name" },
+  section_aware: { label: "Section-aware", unit: "mode", neutral: isMode("off") },
+  filter_sweep: { label: "Filter sweep", unit: "mode", neutral: isMode("off") },
+  filter_sweep_intro_sec: { label: "Intro sweep", unit: "sec", neutral: near(0) },
+  filter_sweep_outro_sec: { label: "Outro sweep", unit: "sec", neutral: near(0) },
+  filter_sweep_start_hz: { label: "Sweep cutoff", unit: "hz", neutral: near(420), needs: "filter_sweep" },
   drive_db: { label: "Drive", unit: "db", neutral: near(0) },
   drums_gain: { label: "Drums", unit: "ratio", neutral: near(1) },
   bass_gain: { label: "Bass stem", unit: "ratio", neutral: near(1) },
   other_gain: { label: "Instruments", unit: "ratio", neutral: near(1) },
   mid_bump_db: { label: "Mids", unit: "db", neutral: near(0) },
-  highpass_hz: { label: "High-pass", unit: "hz", neutral: (v) => v <= 20 },
+  highpass_hz: { label: "High-pass", unit: "hz", neutral: (v) => typeof v === "number" && v <= 20 },
   sidechain_depth: { label: "Sidechain", unit: "pct", neutral: near(0) },
+  sidechain_attack_ms: { label: "Pump attack", unit: "ms", neutral: near(25), needs: "sidechain_depth" },
   chorus_mix: { label: "Chorus", unit: "pct", neutral: near(0) },
+  chorus_rate_hz: { label: "Chorus rate", unit: "hz", neutral: near(0.6), needs: "chorus_mix" },
+  chorus_depth: { label: "Chorus depth", unit: "pct", neutral: near(0.25), needs: "chorus_mix" },
+  spatial_bars: { label: "Pan cycle", unit: "plain", neutral: near(4), needs: "spatial_mode" },
+  spatial_depth: { label: "Spatial depth", unit: "pct", neutral: near(0.75), needs: "spatial_mode" },
   mono_below_hz: { label: "Mono below", unit: "hz", neutral: near(0) },
   reverb_room_size: { label: "Room", unit: "plain", neutral: near(0), needs: "reverb_wet" },
   reverb_pre_delay_ms: { label: "Pre-delay", unit: "ms", neutral: near(0), needs: "reverb_wet" },
   reverb_damping: { label: "Damping", unit: "plain", neutral: near(0), needs: "reverb_wet" },
-  reverb_highpass_hz: { label: "Reverb low cut", unit: "hz", neutral: (v) => v <= 20, needs: "reverb_wet" },
-  reverb_lowpass_hz: { label: "Reverb high cut", unit: "hz", neutral: (v) => v <= 0 || v >= 20000, needs: "reverb_wet" },
+  reverb_highpass_hz: { label: "Reverb low cut", unit: "hz", neutral: (v) => typeof v === "number" && v <= 20, needs: "reverb_wet" },
+  reverb_lowpass_hz: { label: "Reverb high cut", unit: "hz", neutral: (v) => typeof v === "number" && (v <= 0 || v >= 20000), needs: "reverb_wet" },
   delay_feedback: { label: "Feedback", unit: "pct", neutral: near(0), needs: "delay_mix" },
+  delay_highpass_hz: { label: "Delay HPF", unit: "hz", neutral: near(250), needs: "delay_mix" },
+  delay_lowpass_hz: { label: "Delay LPF", unit: "hz", neutral: near(4500), needs: "delay_mix" },
+  target_lufs: { label: "Target LUFS", unit: "db", neutral: near(-14) },
+};
+
+const MODE_LABELS: Record<string, string> = {
+  off: "Off",
+  on: "On",
+  none: "None",
+  stereo_wide: "Wide",
+  "4d": "4D",
+  "8d": "8D",
+  varispeed: "Varispeed",
+  stretch: "Pitch-Locked",
 };
 
 const PRIORITY = Object.keys(PARAMS);
@@ -201,7 +234,10 @@ function humanize(key?: string): string {
 const specFor = (key: string): ParamSpec =>
   PARAMS[key] ?? { label: humanize(key), unit: "plain", neutral: near(0) };
 
-function formatValue(key: string, v: number, withUnit = true): string {
+function formatValue(key: string, v: number | string, withUnit = true): string {
+  if (typeof v === "string") {
+    return MODE_LABELS[v.toLowerCase()] ?? humanize(v);
+  }
   const spec = specFor(key);
   const signed = (n: number) => `${n > 0 ? "+" : ""}${n.toFixed(1)}`;
   switch (spec.unit) {
@@ -215,6 +251,10 @@ function formatValue(key: string, v: number, withUnit = true): string {
       return `${Math.round(v * 100)}%`;
     case "ms":
       return `${Math.round(v)} ms`;
+    case "sec":
+      return `${v.toFixed(1)} s`;
+    case "bits":
+      return `${Math.round(v)}-bit`;
     case "hz":
       if (spec.neutral(v)) return "Off";
       return v >= 1000 ? `${Number((v / 1000).toFixed(1))} kHz` : `${Math.round(v)} Hz`;
@@ -223,7 +263,7 @@ function formatValue(key: string, v: number, withUnit = true): string {
   }
 }
 
-function keyMetrics(params: Params, limit = 6): [string, number][] {
+function keyMetrics(params: Params, limit = 6): [string, number | string][] {
   const rank = (k: string) => {
     const i = PRIORITY.indexOf(k);
     return i === -1 ? PRIORITY.length : i;
@@ -232,7 +272,12 @@ function keyMetrics(params: Params, limit = 6): [string, number][] {
     .filter(([k, v]) => {
       const spec = specFor(k);
       if (spec.neutral(v)) return false;
-      return !spec.needs || (params[spec.needs] ?? 0) > 0;
+      if (!spec.needs) return true;
+      const dep = params[spec.needs];
+      if (typeof dep === "string") {
+        return dep !== "off" && dep !== "none";
+      }
+      return (dep ?? 0) > 0;
     })
     .sort(([a], [b]) => rank(a) - rank(b))
     .slice(0, limit);

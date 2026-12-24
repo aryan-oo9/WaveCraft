@@ -12,12 +12,12 @@ import type { RemixPlan } from "../types/wavecraft";
 
 export interface BackendOpOrDiff {
   param?: string;
-  before?: number;
-  after?: number;
+  before?: number | string;
+  after?: number | string;
   delta?: number;
   target?: string;
-  from?: number;
-  to?: number;
+  from?: number | string;
+  to?: number | string;
   action?: string;
 }
 
@@ -27,7 +27,7 @@ export interface BackendRecipeVersion {
   parent_id: string | null;
   source: string;
   preset_id: string | null;
-  params: Record<string, number>;
+  params: Record<string, number | string>;
   ops: BackendOpOrDiff[];
   engine_version: string;
   created_at: string;
@@ -87,8 +87,8 @@ export function mapBackendDiff(
     if (!item) continue;
     const param = item.param ?? item.target;
     if (typeof param !== "string" || !param) continue;
-    const from = typeof item.from === "number" ? item.from : (item.before ?? 0);
-    const to = typeof item.to === "number" ? item.to : (item.after ?? 0);
+    const from = item.from ?? item.before ?? 0;
+    const to = item.to ?? item.after ?? 0;
     mapped.push({ param, from, to, reason });
   }
   return mapped;
@@ -276,102 +276,134 @@ export async function streamTurn(
   }
 }
 
+function num(params: Params, key: string, fallback: number): number {
+  const v = params[key];
+  return typeof v === "number" ? v : fallback;
+}
+
+function str(params: Params, key: string, fallback: string): string {
+  const v = params[key];
+  return typeof v === "string" ? v : fallback;
+}
+
 export function paramsToRemixPlan(params: Params): RemixPlan {
-  const wet = params.reverb_wet ?? 0;
-  const reverbEnabled = wet > 0.001;
+  const wet = num(params, "reverb_wet", 0);
+  const reverbMode = str(params, "reverb_profile", "none");
+  const reverbEnabled = wet > 0.001 || (reverbMode !== "none" && reverbMode !== "off");
   const reverbProfile = !reverbEnabled
     ? "none"
-    : wet >= 0.38
-      ? "cathedral"
-      : wet >= 0.31
-        ? "hall"
-        : wet >= 0.25
-          ? "room"
-          : "headphone_light";
+    : reverbMode === "headphone_light" ||
+        reverbMode === "room" ||
+        reverbMode === "hall" ||
+        reverbMode === "cathedral"
+      ? reverbMode
+      : wet >= 0.38
+        ? "cathedral"
+        : wet >= 0.31
+          ? "hall"
+          : wet >= 0.25
+            ? "room"
+            : "headphone_light";
 
-  const pitch = params.pitch_semitones ?? 0;
-  const tempoRatio = params.tempo_ratio ?? 1.0;
-  const lowpass = params.lowpass_hz ?? 20000;
-  const highpass = params.highpass_hz ?? 20;
-  const delayMix = params.delay_mix ?? 0;
-  const chorusMix = params.chorus_mix ?? 0;
-  const sidechainDepth = params.sidechain_depth ?? 0;
+  const pitch = num(params, "pitch_semitones", 0);
+  const tempoRatio = num(params, "tempo_ratio", 1.0);
+  const timeMode = str(params, "time_mode", Math.abs(pitch) > 1e-3 ? "stretch" : "varispeed");
+  const lowpass = num(params, "lowpass_hz", 20000);
+  const highpass = num(params, "highpass_hz", 20);
+  const bitcrush = num(params, "bitcrush_bits", 24);
+  const delayMix = num(params, "delay_mix", 0);
+  const chorusMix = num(params, "chorus_mix", 0);
+  const sidechainDepth = num(params, "sidechain_depth", 0);
+  const sweepIntro = num(params, "filter_sweep_intro_sec", 0);
+  const sweepOutro = num(params, "filter_sweep_outro_sec", 0);
+  const sweepEnabled =
+    str(params, "filter_sweep", "off") === "on" || sweepIntro > 0.05 || sweepOutro > 0.05;
+  const sectionAwareEnabled = str(params, "section_aware", "off") === "on";
+  const rawSpatial = str(params, "spatial_mode", "off");
+  const spatialMode =
+    rawSpatial === "stereo_wide" || rawSpatial === "4d" || rawSpatial === "8d"
+      ? rawSpatial
+      : "off";
+  const ambienceName = str(params, "ambience_name", "none");
 
   return {
     schema_version: 2,
     stems: {
-      vocals: params.vocals_gain ?? 1.0,
-      drums: params.drums_gain ?? 1.0,
-      bass: params.bass_gain ?? 1.0,
-      other: params.other_gain ?? 1.0,
+      vocals: num(params, "vocals_gain", 1.0),
+      drums: num(params, "drums_gain", 1.0),
+      bass: num(params, "bass_gain", 1.0),
+      other: num(params, "other_gain", 1.0),
     },
     time_pitch:
-      Math.abs(pitch) > 1e-3
+      timeMode === "stretch"
         ? { mode: "stretch", tempo_ratio: tempoRatio, pitch_semitones: pitch }
         : { mode: "varispeed", tempo_ratio: tempoRatio },
     reverb: {
       enabled: reverbEnabled,
       profile: reverbProfile,
-      room_size: params.reverb_room_size ?? 0.35,
-      damping: params.reverb_damping ?? 0.5,
+      room_size: num(params, "reverb_room_size", 0.35),
+      damping: num(params, "reverb_damping", 0.5),
       wet_level: wet,
-      highpass_hz: params.reverb_highpass_hz ?? 250,
-      lowpass_hz: params.reverb_lowpass_hz ?? 9000,
-      pre_delay_ms: params.reverb_pre_delay_ms ?? 20,
+      highpass_hz: num(params, "reverb_highpass_hz", 250),
+      lowpass_hz: num(params, "reverb_lowpass_hz", 9000),
+      pre_delay_ms: num(params, "reverb_pre_delay_ms", 20),
     },
     tone_lofi: {
       lowpass_hz: lowpass < 19999 ? lowpass : null,
       highpass_hz: highpass > 20.5 ? highpass : null,
-      bass_boost_db: params.bass_boost_db ?? 0,
-      bitcrush_bits: null,
-      drive_db: params.drive_db ?? 0,
-      mid_bump_db: params.mid_bump_db ?? 0,
+      bass_boost_db: num(params, "bass_boost_db", 0),
+      bitcrush_bits: bitcrush < 23.5 ? bitcrush : null,
+      drive_db: num(params, "drive_db", 0),
+      mid_bump_db: num(params, "mid_bump_db", 0),
     },
     stereo: {
-      width: params.stereo_width ?? 1.0,
-      mono_below_hz: params.mono_below_hz ?? 0.0,
+      width: num(params, "stereo_width", 1.0),
+      mono_below_hz: num(params, "mono_below_hz", 0.0),
     },
     delay: {
       enabled: delayMix > 0.001,
-      delay_ms: params.delay_ms ?? 375,
-      feedback: params.delay_feedback ?? 0.25,
+      delay_ms: num(params, "delay_ms", 375),
+      feedback: num(params, "delay_feedback", 0.25),
       mix: delayMix,
-      highpass_hz: 250,
-      lowpass_hz: 4500,
+      highpass_hz: num(params, "delay_highpass_hz", 250),
+      lowpass_hz: num(params, "delay_lowpass_hz", 4500),
     },
     modulation: {
       enabled: chorusMix > 0.001,
-      rate_hz: 0.6,
-      depth: 0.25,
+      rate_hz: num(params, "chorus_rate_hz", 0.6),
+      depth: num(params, "chorus_depth", 0.25),
       mix: chorusMix,
     },
     filter_sweep: {
-      enabled: false,
-      intro_sec: 6.0,
-      outro_sec: 0.0,
-      start_hz: 420.0,
+      enabled: sweepEnabled,
+      intro_sec: sweepEnabled ? (sweepIntro > 0 ? sweepIntro : 6.0) : 0.0,
+      outro_sec: sweepEnabled ? sweepOutro : 0.0,
+      start_hz: num(params, "filter_sweep_start_hz", 420.0),
     },
     sidechain_pump: {
       enabled: sidechainDepth > 0.001,
       depth: sidechainDepth,
-      attack_ms: 25.0,
+      attack_ms: num(params, "sidechain_attack_ms", 25.0),
     },
     section_aware: {
-      enabled: false,
+      enabled: sectionAwareEnabled,
       chorus_width_boost: 0.2,
       chorus_reverb_boost: 0.12,
       verse_trim_db: -0.5,
     },
     spatial_8d: {
-      enabled: false,
-      mode: "off",
-      bars_per_cycle: 4.0,
-      depth: 0.75,
+      enabled: spatialMode === "8d" || spatialMode === "4d",
+      mode: spatialMode,
+      bars_per_cycle: num(params, "spatial_bars", 4.0),
+      depth: num(params, "spatial_depth", 0.75),
     },
-    ambience: [],
+    ambience:
+      ambienceName && ambienceName !== "none"
+        ? [{ name: ambienceName, relative_db: num(params, "ambience_db", -18.0) }]
+        : [],
     ambience_seed: 1234,
     mastering: {
-      target_lufs: -14.0,
+      target_lufs: num(params, "target_lufs", -14.0),
       true_peak_limit_db: -1.5,
     },
   };
