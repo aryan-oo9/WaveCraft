@@ -442,19 +442,31 @@ export function RotaryKnob({
           <circle cx={c} cy={c} r={capR} fill={`url(#${gradientId})`} stroke="rgba(255,255,255,.12)" strokeWidth="1" />
           {lit && <circle cx={c} cy={c} r={capR - 0.5} fill={`url(#${gradientId}-rim)`} />}
 
-          {/* Glowing white diamond/teardrop pointer on the arc */}
-          <g transform={`translate(${c} ${c})`}>
-            <g className="kc-pointer" style={{ transform: `rotate(${angle}deg)` }}>
-              <polygon
-                points={`${radius + (size === "lg" ? 3.2 : 2.6)},0 ${radius},${size === "lg" ? 2.8 : 2.2} ${radius - (size === "lg" ? 5.2 : 4.2)},0 ${radius},-${size === "lg" ? 2.8 : 2.2}`}
-                fill={lit ? "#ffffff" : "rgba(255,255,255,0.55)"}
-                style={
-                  lit
-                    ? { filter: "drop-shadow(0 0 3px rgba(255,255,255,0.9)) drop-shadow(0 0 7px var(--kc-accent))" }
-                    : undefined
-                }
-              />
-            </g>
+          {/* Tall, slender radial diamond pointer inside the pitch-black cap */}
+          <g className="kc-pointer" style={{ transformOrigin: `${c}px ${c}px`, transform: `rotate(${angle + 90}deg)` }}>
+            {(() => {
+              const yOuter = c - capR + capR * 0.08;
+              const yInner = c - capR + capR * 0.38;
+              const yMid = (yOuter + yInner) / 2;
+              const hw = capR * 0.075;
+              const pts = `${c},${yOuter} ${c + hw},${yMid} ${c},${yInner} ${c - hw},${yMid}`;
+              return (
+                <>
+                  {lit && (
+                    <polygon
+                      points={pts}
+                      fill="var(--kc-accent)"
+                      style={{ filter: "drop-shadow(0 0 4px var(--kc-accent)) drop-shadow(0 0 9px var(--kc-accent))" }}
+                    />
+                  )}
+                  <polygon
+                    points={pts}
+                    fill={lit ? "#f4fffa" : disabled ? "rgba(255,255,255,0.28)" : "rgba(255,255,255,0.5)"}
+                    style={lit ? { filter: "drop-shadow(0 0 3px var(--kc-accent))" } : undefined}
+                  />
+                </>
+              );
+            })()}
           </g>
         </svg>
       </div>
