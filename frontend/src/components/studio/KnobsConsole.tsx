@@ -319,8 +319,14 @@ export function RotaryKnob({
 
   const { px, box } = SIZES[size];
   const c = box / 2;
-  const radius = px / 2 - 2;
-  const capR = radius - (size === "lg" ? 7 : 5);
+  const capR = px / 2 - (size === "lg" ? 16 : 11);
+  const bevel = Math.max(2, capR * 0.08);
+  const rimR = capR + bevel;
+  const rimCy = c - bevel;
+  const arcStroke = size === "lg" ? 4 : 3.5;
+  const arcGap = Math.max(4, capR * 0.14);
+  const arcR = rimR + arcGap + arcStroke / 2;
+
   const frac = toFrac(value);
   const originFrac = bipolar ? 0.5 : toFrac(origin ?? min);
   const lit = !disabled && Math.abs(frac - originFrac) > 0.001;
@@ -328,9 +334,9 @@ export function RotaryKnob({
   const arcLength = Math.abs(frac - originFrac) * 100;
   const angle = START + frac * SWEEP;
   const changed = value !== defaultValue;
-  const [x0, y0] = polar(c, radius, START);
-  const [x1, y1] = polar(c, radius, START + SWEEP);
-  const arcPath = `M ${x0} ${y0} A ${radius} ${radius} 0 1 1 ${x1} ${y1}`;
+  const [x0, y0] = polar(c, arcR, START);
+  const [x1, y1] = polar(c, arcR, START + SWEEP);
+  const arcPath = `M ${x0} ${y0 - bevel} A ${arcR} ${arcR} 0 1 1 ${x1} ${y1 - bevel}`;
   const text = formatValue(value);
 
   return (
@@ -413,17 +419,18 @@ export function RotaryKnob({
             Array.from({ length: TICKS }, (_, i) => {
               const a = START + (i / (TICKS - 1)) * SWEEP;
               const near = !disabled && Math.abs(a - angle) < 20;
-              const [ax, ay] = polar(c, radius + 5, a);
-              const [bx, by] = polar(c, radius + (near ? 10 : 8), a);
+              const tickInner = arcR + arcStroke / 2 + 3;
+              const [ax, ay] = polar(c, tickInner, a);
+              const [bx, by] = polar(c, tickInner + (near ? 5 : 3), a);
               return (
                 <line
-                  key={i} x1={ax} y1={ay} x2={bx} y2={by} strokeWidth="1" strokeLinecap="round"
+                  key={i} x1={ax} y1={ay - bevel} x2={bx} y2={by - bevel} strokeWidth="1" strokeLinecap="round"
                   stroke={near ? "var(--kc-accent)" : "rgba(255,255,255,.18)"}
                 />
               );
             })}
 
-          <path d={arcPath} fill="none" stroke="rgba(255,255,255,.10)" strokeWidth={size === "lg" ? 4 : 3.5} strokeLinecap="round" />
+          <path d={arcPath} fill="none" stroke="rgba(255,255,255,.10)" strokeWidth={arcStroke} strokeLinecap="round" />
           {/* Ambient neon glow pass */}
           <path
             data-arc
@@ -446,7 +453,7 @@ export function RotaryKnob({
             pathLength={100}
             fill="none"
             stroke={`url(#${gradientId}-arc)`}
-            strokeWidth={size === "lg" ? 4 : 3.5}
+            strokeWidth={arcStroke}
             strokeLinecap="round"
             strokeDasharray={`${lit ? arcLength : 0} 200`}
             strokeDashoffset={-arcStart}
@@ -454,28 +461,21 @@ export function RotaryKnob({
             style={{ filter: "drop-shadow(0 0 3px var(--kc-accent))" }}
           />
           {bipolar && (
-            <line x1={c} x2={c} y1={c - radius - 3} y2={c - radius + 3} stroke="rgba(255,255,255,.45)" strokeWidth="1" />
+            <line x1={c} x2={c} y1={rimCy - arcR - 3} y2={rimCy - arcR + 3} stroke="rgba(255,255,255,.45)" strokeWidth="1" />
           )}
 
           {/* Tangent-bottom 3D bevel rim behind the cap */}
-          {(() => {
-            const bevel = Math.max(2, capR * 0.08);
-            const rimR = capR + bevel;
-            const rimCy = c - bevel;
-            return (
-              <circle
-                cx={c}
-                cy={rimCy}
-                r={rimR}
-                fill={`url(#${gradientId}-bevel)`}
-                style={
-                  disabled || dimmed
-                    ? undefined
-                    : { filter: "drop-shadow(0 0 6px color-mix(in srgb, var(--kc-accent) 40%, transparent))" }
-                }
-              />
-            );
-          })()}
+          <circle
+            cx={c}
+            cy={rimCy}
+            r={rimR}
+            fill={`url(#${gradientId}-bevel)`}
+            style={
+              disabled || dimmed
+                ? undefined
+                : { filter: "drop-shadow(0 0 6px color-mix(in srgb, var(--kc-accent) 40%, transparent))" }
+            }
+          />
 
           {/* Plain pitch-black satin cap */}
           <circle cx={c} cy={c} r={capR} fill={`url(#${gradientId})`} />
