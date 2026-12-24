@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gc
 import logging
 import math
 import time
@@ -73,39 +74,49 @@ def separate_track_stems(
     used_device = "cpu"
     peak_vram_gb = 0.0
     t_start = time.perf_counter()
+    inp = None
+    out = None
 
-    for device, seg in attempts:
-        try:
-            if device == "cuda":
-                torch.cuda.empty_cache()
-                torch.cuda.reset_peak_memory_stats()
+    try:
+        for device, seg in attempts:
+            try:
+                if device == "cuda":
+                    torch.cuda.empty_cache()
+                    torch.cuda.reset_peak_memory_stats()
 
-            model.to(device)
-            inp = wav_tensor.to(device)
-            kwargs: dict = {
-                "device": device,
-                "split": True,
-                "overlap": 0.25,
-                "progress": False,
-            }
-            if seg is not None:
-                kwargs["segment"] = seg
+                model.to(device)
+                inp = wav_tensor.to(device)
+                kwargs: dict = {
+                    "device": device,
+                    "split": True,
+                    "overlap": 0.25,
+                    "progress": False,
+                }
+                if seg is not None:
+                    kwargs["segment"] = seg
 
-            with torch.no_grad():
-                out = apply_model(model, inp, **kwargs)
+                with torch.no_grad():
+                    out = apply_model(model, inp, **kwargs)
 
-            sources = out.squeeze(0).cpu().numpy()
-            used_device = f"{device}(seg={seg})" if seg is not None else device
-            if device == "cuda":
-                peak_vram_gb = round(torch.cuda.max_memory_allocated() / (1024**3), 3)
-            break
-        except RuntimeError as exc:
-            msg = str(exc).lower()
-            if device == "cuda" and ("out of memory" in msg or "cuda" in msg):
-                logger.warning("CUDA OOM at segment=%s; retrying smaller segment/CPU", seg)
-                torch.cuda.empty_cache()
-                continue
-            raise
+                sources = out.squeeze(0).detach().cpu().numpy()
+                used_device = f"{device}(seg={seg})" if seg is not None else device
+                if device == "cuda":
+                    peak_vram_gb = round(torch.cuda.max_memory_allocated() / (1024**3), 3)
+                break
+            except RuntimeError as exc:
+                msg = str(exc).lower()
+                if device == "cuda" and ("out of memory" in msg or "cuda" in msg):
+                    logger.warning("CUDA OOM at segment=%s; retrying smaller segment/CPU", seg)
+                    torch.cuda.empty_cache()
+                    continue
+                raise
+    finally:
+        stem_sources = list(model.sources)
+        model.to("cpu")
+        del model, inp, out, wav_tensor
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
 
     elapsed_sec = round(time.perf_counter() - t_start, 3)
     if sources is None:
@@ -114,7 +125,7 @@ def separate_track_stems(
     stem_outputs: list[StemOutput] = []
     stem_energies: dict[str, float] = {}
 
-    for idx, stem_name in enumerate(model.sources):
+    for idx, stem_name in enumerate(stem_sources):
         stem_audio = np.ascontiguousarray(sources[idx].T, dtype=np.float32)
         clipped = np.clip(stem_audio, -1.0, 1.0)
         energy = float(np.sum(np.square(stem_audio, dtype=np.float64)))
