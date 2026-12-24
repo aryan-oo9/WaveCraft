@@ -147,7 +147,7 @@ export default function FloatingTransportDock({
           className={`pointer-events-auto relative z-10 w-full rounded-[28px] shadow-[0_18px_45px_rgba(0,0,0,0.6),0_4px_14px_rgba(0,0,0,0.4)] ${className}`}
         >
           {discSlot && (
-            <div className="pointer-events-auto absolute top-1/2 -left-4 z-20 -translate-y-1/2">
+            <div className="pointer-events-auto absolute bottom-0 -left-1 z-20">
               {discSlot}
             </div>
           )}
@@ -209,7 +209,7 @@ export default function FloatingTransportDock({
 
           <div
             className={`relative flex items-center gap-4 py-2.5 pr-5 max-[900px]:gap-3 max-[900px]:pr-3.5 max-[640px]:flex-wrap max-[640px]:gap-y-1 ${
-              discSlot ? "pl-[84px] max-[900px]:pl-[80px]" : "pl-5 max-[900px]:pl-3.5"
+              discSlot ? "pl-[112px] max-[900px]:pl-[108px]" : "pl-5 max-[900px]:pl-3.5"
             }`}
           >
             {/* Left: track info */}

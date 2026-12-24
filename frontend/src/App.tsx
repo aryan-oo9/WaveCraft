@@ -840,7 +840,7 @@ export function App() {
 
         {/* Center Workspace Column (flex-1, hosts scrollable content + contained FloatingTransportDock) */}
         <div className="relative flex min-w-0 flex-1 flex-col">
-          <main className="flex-1 min-h-0 overflow-y-auto bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.06),_transparent_55%)] pl-7 pr-5 pt-5 pb-36 space-y-4">
+          <main className="flex-1 min-h-0 overflow-y-auto bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.06),_transparent_55%)] pl-7 pr-5 pt-5 pb-40 space-y-4">
           {activeJobId && (
             <JobStatusBar jobId={activeJobId} onFinished={handleJobFinished} />
           )}

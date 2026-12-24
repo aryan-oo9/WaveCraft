@@ -23,7 +23,7 @@ const MOOD_ACCENTS: Record<VinylMood, { accent: string; deep: string }> = {
   custom: { accent: "#8b5cf6", deep: "#4c1d95" },
 };
 
-const RADIUS = 40;
+const RADIUS = 48;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 const BASE_SPIN_SECONDS = 12;
 
@@ -69,7 +69,7 @@ export default function MiniDiscProgress({
       disabled={disabled}
       onClick={onTogglePlay}
       aria-label={`${isPlaying ? "Pause" : "Play"} ${title}`}
-      className="group relative grid size-[84px] shrink-0 cursor-pointer place-items-center rounded-full outline-none transition-transform duration-200 hover:scale-[1.03] active:scale-95 focus-visible:ring-2 focus-visible:ring-white/70 disabled:cursor-default disabled:opacity-50 disabled:hover:scale-100 motion-reduce:transition-none"
+      className="group relative grid size-[100px] shrink-0 cursor-pointer place-items-center rounded-full outline-none transition-transform duration-200 hover:scale-[1.03] active:scale-95 focus-visible:ring-2 focus-visible:ring-white/70 disabled:cursor-default disabled:opacity-50 disabled:hover:scale-100 motion-reduce:transition-none"
     >
       <style href="wavecraft-mini-disc" precedence="default">
         {CSS}
@@ -77,21 +77,21 @@ export default function MiniDiscProgress({
 
       {/* Circular Edge Progress Ring */}
       <svg
-        viewBox="0 0 84 84"
+        viewBox="0 0 100 100"
         aria-hidden
         className="pointer-events-none absolute inset-0 size-full -rotate-90"
       >
         <circle
-          cx="42"
-          cy="42"
+          cx="50"
+          cy="50"
           r={RADIUS}
           fill="none"
           stroke="rgba(255,255,255,0.12)"
           strokeWidth="2.5"
         />
         <circle
-          cx="42"
-          cy="42"
+          cx="50"
+          cy="50"
           r={RADIUS}
           fill="none"
           stroke={accent}
@@ -109,13 +109,13 @@ export default function MiniDiscProgress({
       {/* Dark Bezel Ring */}
       <span
         aria-hidden
-        className="grid size-[74px] place-items-center rounded-full border border-white/10 shadow-[0_8px_20px_rgba(0,0,0,0.65)]"
+        className="grid size-[90px] place-items-center rounded-full border border-white/10 shadow-[0_8px_20px_rgba(0,0,0,0.65)]"
         style={{ backgroundColor: "rgba(10, 12, 16, 0.92)" }}
       >
-        {/* Inner Spinning Cover Disc (70px x 70px) */}
+        {/* Inner Spinning Cover Disc (86px x 86px) */}
         <span
           ref={spinRef}
-          className="wc-mini-spin relative grid size-[70px] place-items-center overflow-hidden rounded-full"
+          className="wc-mini-spin relative grid size-[86px] place-items-center overflow-hidden rounded-full"
           style={{
             animationPlayState: isPlaying ? "running" : "paused",
             background: `radial-gradient(120% 90% at 20% 10%, ${accent}55, transparent 60%), linear-gradient(150deg, ${deep}, #090b10 80%)`,
@@ -130,7 +130,7 @@ export default function MiniDiscProgress({
               className="size-full rounded-full object-cover"
             />
           ) : (
-            <span className="font-mono text-lg font-bold tracking-tight text-white/90 uppercase select-none">
+            <span className="font-mono text-xl font-bold tracking-tight text-white/90 uppercase select-none">
               {initials.slice(0, 2)}
             </span>
           )}
