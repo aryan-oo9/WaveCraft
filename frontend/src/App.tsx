@@ -741,7 +741,7 @@ export function App() {
           onPlayPause={() => playerRef.current?.togglePlay()}
           onChangeTab={(tab) => setActiveView(tab)}
           onUploadClick={() => setUploadModalOpen(true)}
-          className="hidden md:block ml-3 my-3 h-[calc(100vh-19.5rem)]"
+          className="hidden md:block [--wc-sidebar-clearance:6.5rem]"
         />
 
         {/* Center Stage (flex-1, independently scrollable; extra pl-6 clears the sidebar popout button) */}

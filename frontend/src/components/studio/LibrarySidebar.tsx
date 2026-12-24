@@ -2,10 +2,12 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, FocusEvent, KeyboardEvent, PointerEvent, ReactNode, RefObject } from "react";
 
 /*
- * Usage (leave room for the floating dock):
- *   <LibrarySidebar className="h-[calc(100vh-8rem)]" {...props} />
- * Tooltips and the popout button extend past the right edge, so no ancestor
- * should clip it with `overflow-hidden`.
+ * Usage: place it flush against the window's left edge in a full-height parent.
+ *   <LibrarySidebar {...props} />
+ * If it runs behind the floating dock, lift its content (the glass stays full height):
+ *   <LibrarySidebar className="[--wc-sidebar-clearance:6rem]" {...props} />
+ * The bulge, glow and tooltips extend past the right edge, so no ancestor should
+ * clip it with `overflow-hidden`.
  */
 
 export type VinylMood = "original" | "slowed" | "lofi" | "energy" | "spatial" | "custom";
@@ -34,7 +36,7 @@ export interface LibrarySidebarProps {
   onPlayPause: () => void;
   onChangeTab: (tab: StudioTab) => void;
   onUploadClick: () => void;
-  /** Optional className for height or bottom clearance. */
+  /** Optional className for height, or `--wc-sidebar-clearance` for bottom clearance. */
   className?: string;
 }
 
@@ -47,8 +49,8 @@ const MOODS: Record<VinylMood, { accent: string; deep: string }> = {
   custom: { accent: "#8b5cf6", deep: "#4c1d95" }, // violet
 };
 
-const EXPANDED_WIDTH = 272;
-const RAIL_WIDTH = 72;
+const EXPANDED_WIDTH = 256;
+const RAIL_WIDTH = 68;
 const ACCENT = "var(--wc-sidebar-accent)";
 
 // React 19 hoists this into <head> and de-duplicates it by `href`.
@@ -73,6 +75,31 @@ const CSS = `
 `;
 
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-white/60";
+
+const CORNER = 20;
+
+/**
+ * The right edge: top corner, wall, a concave fillet out into a round bulge,
+ * the mirrored fillet back, wall, bottom corner. All arcs meet tangentially.
+ * `radius` is how far the bulge sticks out; `fillet` rounds the two shoulders.
+ */
+function rightEdge(w: number, h: number, cy: number, radius: number, fillet: number, top = 0) {
+  const c = Math.min(CORNER, h / 2);
+  const span = Math.sqrt(radius * radius + 2 * radius * fillet);
+  const x = w + (radius * fillet) / (radius + fillet); // fillet meets bulge here
+  const y = (radius * span) / (radius + fillet);
+  const n = (value: number) => value.toFixed(2);
+  return [
+    `M ${n(w - c)} ${n(top)}`,
+    `C ${n(w - c * 0.45)} ${n(top)} ${n(w)} ${n(c * 0.45)} ${n(w)} ${n(c)}`,
+    `L ${n(w)} ${n(cy - span)}`,
+    `A ${n(fillet)} ${n(fillet)} 0 0 0 ${n(x)} ${n(cy - y)}`,
+    `A ${n(radius)} ${n(radius)} 0 0 1 ${n(x)} ${n(cy + y)}`,
+    `A ${n(fillet)} ${n(fillet)} 0 0 0 ${n(w)} ${n(cy + span)}`,
+    `L ${n(w)} ${n(h - c)}`,
+    `C ${n(w)} ${n(h - c * 0.45)} ${n(w - c * 0.45)} ${n(h - top)} ${n(w - c)} ${n(h - top)}`,
+  ].join(" ");
+}
 
 function formatDuration(seconds: number | null | undefined): string {
   if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return "";
@@ -105,14 +132,21 @@ export default function LibrarySidebar({
   onPlayPause,
   onChangeTab,
   onUploadClick,
-  className = "h-full",
+  className = "",
 }: LibrarySidebarProps) {
   const { accent } = MOODS[mood];
-  const grainId = `wc-lib-grain-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const grainId = `wc-lib-grain-${uid}`;
+  const edgeId = `wc-lib-edge-${uid}`;
   const [query, setQuery] = useState("");
   const [tip, setTip] = useState<Tip | null>(null);
 
   const rootRef = useRef<HTMLDivElement>(null);
+  const topRef = useRef<HTMLDivElement>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const glassRef = useRef<HTMLDivElement>(null);
+  const edgeRef = useRef<SVGPathElement>(null);
+  const gradientRef = useRef<SVGLinearGradientElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const playRef = useRef<HTMLButtonElement>(null);
@@ -130,6 +164,44 @@ export default function LibrarySidebar({
       (!needle || `${track.title} ${track.artist ?? ""}`.toLowerCase().includes(needle)),
   );
   const order = rest.map((track) => track.id).join("\n");
+
+  // Redraw the silhouette whenever the size or the play button's position changes.
+  // Both change every frame during the collapse morph, so the path follows it.
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    const top = topRef.current;
+    const row = rowRef.current;
+    const glass = glassRef.current;
+    const edge = edgeRef.current;
+    const gradient = gradientRef.current;
+    if (!root || !top || !row || !glass || !edge || !gradient) return;
+
+    const draw = () => {
+      const { width: w, height: h } = root.getBoundingClientRect();
+      if (!w || !h) return;
+      const cy = top.offsetHeight + row.offsetHeight / 2;
+      // 0 on the rail, 1 when expanded, so the bulge grows with the width.
+      const t = Math.min(1, Math.max(0, (w - RAIL_WIDTH) / (EXPANDED_WIDTH - RAIL_WIDTH)));
+      const radius = 17 + 7 * t;
+      const fillet = 10 + 4 * t;
+
+      const outline = `${rightEdge(w, h, cy, radius, fillet)} L 0 ${h} L 0 0 Z`;
+      glass.style.clipPath = `path("${outline}")`;
+      edge.setAttribute("d", rightEdge(w - 0.5, h, cy, radius, fillet, 0.5));
+      gradient.setAttribute("y2", String(h));
+      // Catch-light stops follow the bulge.
+      const stops = gradient.children;
+      [cy - 90, cy, cy + 90].forEach((y, i) => {
+        stops[i + 1].setAttribute("offset", String(Math.min(1, Math.max(0, y / h))));
+      });
+    };
+
+    draw();
+    const observer = new ResizeObserver(draw);
+    observer.observe(root);
+    observer.observe(top);
+    return () => observer.disconnect();
+  }, []);
 
   // Rows glide to their new places when the list changes (FLIP).
   useLayoutEffect(() => {
@@ -196,7 +268,7 @@ export default function LibrarySidebar({
   return (
     <aside
       aria-label="Library"
-      className={`wc-lib relative z-30 shrink-0 text-white ${className}`}
+      className={`wc-lib relative z-30 shrink-0 text-white [:where(&)]:h-full ${className}`}
       style={
         {
           width: collapsed ? RAIL_WIDTH : EXPANDED_WIDTH,
@@ -208,14 +280,17 @@ export default function LibrarySidebar({
         {CSS}
       </style>
 
-      <div ref={rootRef} className="relative flex h-full min-h-0 flex-col">
-        {/* Glass surface on its own clipped layer, so nothing else gets clipped */}
+      <div
+        ref={rootRef}
+        className="relative flex h-full min-h-0 flex-col pb-[var(--wc-sidebar-clearance,0px)]"
+      >
+        {/* Frosted glass, clipped to the silhouette so the blur follows the curve */}
         <div
+          ref={glassRef}
           aria-hidden
-          className="pointer-events-none absolute inset-0 overflow-hidden rounded-[28px] border bg-[#0d1118]/76 shadow-[0_18px_45px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-xl backdrop-saturate-140"
-          style={{ borderColor: `color-mix(in srgb, ${ACCENT} 28%, rgba(255,255,255,0.12))` }}
+          className="pointer-events-none absolute inset-y-0 -right-7 left-0 bg-[#0d1118]/78 backdrop-blur-xl backdrop-saturate-140"
         >
-          <svg className="absolute inset-0 size-full opacity-[0.045]">
+          <svg className="absolute inset-0 size-full opacity-[0.06]">
             <filter id={grainId}>
               <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" stitchTiles="stitch" />
               <feColorMatrix type="saturate" values="0" />
@@ -224,13 +299,33 @@ export default function LibrarySidebar({
           </svg>
         </div>
 
+        {/* One hairline along the right edge only */}
+        <svg
+          aria-hidden
+          className="pointer-events-none absolute top-0 left-0 size-full overflow-visible"
+          fill="none"
+        >
+          <linearGradient ref={gradientRef} id={edgeId} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0">
+            {[0.42, 0.22, 0.6, 0.18, 0.07].map((opacity, i) => (
+              <stop
+                key={i}
+                offset={i === 4 ? 1 : 0}
+                stopOpacity={opacity}
+                style={{ stopColor: `color-mix(in srgb, ${ACCENT} 40%, white)` }}
+              />
+            ))}
+          </linearGradient>
+          <path ref={edgeRef} stroke={`url(#${edgeId})`} strokeWidth="1" />
+        </svg>
+
+        <div ref={topRef} className="relative shrink-0">
         {/* Header: one toggle button serves both states */}
         <header className="relative h-14 shrink-0">
           <div
-            className={`wc-lib-ui absolute inset-y-0 left-4 flex items-center gap-2 whitespace-nowrap ${fade}`}
+            className={`wc-lib-ui absolute inset-y-0 left-3.5 flex items-center gap-2 whitespace-nowrap ${fade}`}
             aria-hidden={collapsed}
           >
-            <h2 className="text-[14px] font-semibold">Your Library</h2>
+            <h2 className="text-[13px] font-semibold">Your Library</h2>
             <span className="rounded-full bg-white/10 px-2 py-0.5 font-mono text-[11px] text-white/65 tabular-nums">
               {tracks.length}
             </span>
@@ -252,8 +347,8 @@ export default function LibrarySidebar({
 
         {/* Expanded: search */}
         <Collapsible open={!collapsed}>
-          <div className="px-3 pt-0.5 pb-2" style={{ width: EXPANDED_WIDTH }}>
-            <label className="flex h-9 items-center gap-2 rounded-full border border-white/10 bg-white/[0.05] px-3 focus-within:border-white/25 focus-within:bg-white/[0.08]">
+          <div className="px-2.5 pt-0.5 pb-2" style={{ width: EXPANDED_WIDTH }}>
+            <label className="flex h-8 items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.05] px-3 focus-within:border-white/25 focus-within:bg-white/[0.08]">
               <Icon className="size-3.5 shrink-0 text-white/45" d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm5-2 4 4" />
               <input
                 ref={searchRef}
@@ -262,7 +357,7 @@ export default function LibrarySidebar({
                 onKeyDown={handleSearchKey}
                 placeholder="Search tracks"
                 aria-label="Search tracks"
-                className="min-w-0 flex-1 bg-transparent text-[13px] text-white outline-none placeholder:text-white/40"
+                className="min-w-0 flex-1 bg-transparent text-[12px] text-white outline-none placeholder:text-white/40"
               />
             </label>
           </div>
@@ -326,18 +421,17 @@ export default function LibrarySidebar({
           </nav>
         </Collapsible>
 
+          <Collapsible open={!collapsed}>
+            <h3 className="px-3.5 pt-1 pb-1.5 text-[10px] font-semibold tracking-[0.08em] whitespace-nowrap text-white/40 uppercase">Now Playing...</h3>
+          </Collapsible>
+        </div>
+
         {/* Pinned: always visible, never scrolls */}
         <section aria-label="Now playing" className="relative shrink-0">
-          <Collapsible open={!collapsed}>
-            <h3 className="px-4 pt-1 pb-1.5 text-[11px] font-medium whitespace-nowrap text-white/45">
-              Now Playing...
-            </h3>
-          </Collapsible>
-
-          <div className="relative">
+          <div ref={rowRef} className="relative">
             <div
               key={active?.id ?? "none"}
-              className="wc-lib-in flex h-14 items-center gap-3 overflow-hidden pr-7 pl-4"
+              className="wc-lib-in flex h-14 items-center gap-3 overflow-hidden pr-7 pl-3.5"
             >
               <div
                 className={`wc-lib-morph relative shrink-0 overflow-hidden rounded-xl ${collapsed ? "size-10" : "size-12"}`}
@@ -368,7 +462,7 @@ export default function LibrarySidebar({
         </section>
 
         <Collapsible open={!collapsed}>
-          <h3 className="px-4 pt-3 pb-1 text-[11px] font-medium whitespace-nowrap text-white/45">
+          <h3 className="px-3.5 pt-3 pb-1 text-[10px] font-semibold tracking-[0.08em] whitespace-nowrap text-white/40 uppercase">
             {active ? "Up Next" : "Your Library"}
           </h3>
         </Collapsible>
@@ -377,14 +471,14 @@ export default function LibrarySidebar({
           ref={listRef}
           data-rail={collapsed}
           onScroll={hideTip}
-          className="wc-lib-scroll relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto py-1"
+          className="wc-lib-scroll relative min-h-0 flex-1 scroll-pb-7 overflow-x-hidden overflow-y-auto pt-1 pb-7 [mask-image:linear-gradient(to_bottom,black_calc(100%_-_28px),transparent)]"
         >
           {rest.map((track) => {
             const meta = [track.artist ?? "Unknown artist", track.bpm ? `${Math.round(track.bpm)} BPM` : ""]
               .filter(Boolean)
               .join(" · ");
             return (
-              <li key={track.id} data-row={track.id} className="wc-lib-in px-2">
+              <li key={track.id} data-row={track.id} className="wc-lib-in px-1.5">
                 <button
                   type="button"
                   onClick={(event) => {
@@ -429,11 +523,11 @@ export default function LibrarySidebar({
 
         {/* Expanded footer */}
         <Collapsible open={!collapsed}>
-          <div className="p-3" style={{ width: EXPANDED_WIDTH }}>
+          <div className="px-2.5 pt-1 pb-3" style={{ width: EXPANDED_WIDTH }}>
             <button
               type="button"
               onClick={onUploadClick}
-              className={`wc-lib-ui flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-white/[0.12] bg-white/[0.07] text-[13px] font-semibold whitespace-nowrap hover:bg-white/[0.12] active:scale-[0.98] ${FOCUS}`}
+              className={`wc-lib-ui flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-white/[0.12] bg-white/[0.07] text-[12px] font-semibold whitespace-nowrap hover:bg-white/[0.12] active:scale-[0.98] ${FOCUS}`}
             >
               <Icon className="size-4" d="M12 5v14M5 12h14" width={2.2} />
               Upload Track
@@ -547,7 +641,7 @@ function Equalizer({ playing }: { playing: boolean }) {
   );
 }
 
-/** Round play/pause button in a curved cradle that straddles the card's right edge. */
+/** Round play/pause button, centred on the wall inside the silhouette's bulge. */
 function PopoutButton({
   buttonRef,
   collapsed,
@@ -569,19 +663,12 @@ function PopoutButton({
   return (
     <div
       className={`wc-lib-morph absolute top-1/2 right-0 grid translate-x-1/2 -translate-y-1/2 place-items-center ${
-        collapsed ? "size-8" : "size-12"
+        collapsed ? "size-[26px]" : "size-9"
       }`}
     >
-      {/* Cradle: fill hides the card's edge, the outline is drawn on the outer half only */}
-      <span aria-hidden className="absolute inset-0 rounded-full bg-[#0d1118]/95" />
       <span
         aria-hidden
-        className="absolute inset-0 rounded-full border [clip-path:inset(0_0_0_50%)]"
-        style={{ borderColor: `color-mix(in srgb, ${ACCENT} 28%, rgba(255,255,255,0.12))` }}
-      />
-      <span
-        aria-hidden
-        className={`wc-lib-glow absolute inset-[5px] rounded-full ${playing ? "opacity-100" : "opacity-0"}`}
+        className={`wc-lib-glow absolute inset-0 rounded-full ${playing ? "opacity-100" : "opacity-0"}`}
         style={{ boxShadow: `0 0 16px 3px color-mix(in srgb, ${ACCENT} 65%, transparent)` }}
       />
       <button
