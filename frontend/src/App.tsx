@@ -2,7 +2,6 @@ import {
   Disc3,
   Globe,
   Languages,
-  Plus,
   Sparkles,
   Upload,
   X,
@@ -16,7 +15,6 @@ import {
   createRemix,
   deletePreset,
   deleteRemix,
-  deleteTrack,
   fetchLrclibLyrics,
   importLrcLyrics,
   listAmbience,
@@ -39,11 +37,11 @@ import { RemixHistoryList } from "./components/RemixHistoryList";
 import { RemixStudioPanel } from "./components/RemixStudioPanel";
 import { SongDnaPanel } from "./components/SongDnaPanel";
 import FloatingTransportDock from "./components/studio/FloatingTransportDock";
+import LibrarySidebar, { type LibraryTrackItem } from "./components/studio/LibrarySidebar";
 import MarqueeText from "./components/studio/MarqueeText";
 import SectionProgressBar from "./components/studio/SectionProgressBar";
 import VinylDock, { type VinylMood } from "./components/studio/VinylDock";
 import WaveVolumeBar from "./components/studio/WaveVolumeBar";
-import { TrackList } from "./components/TrackList";
 import { UploadForm } from "./components/UploadForm";
 import {
   type PlaybackStateSnapshot,
@@ -131,11 +129,17 @@ export function App() {
   const [tracks, setTracks] = useState<Track[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<StudioView>("studio");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("wavecraft.sidebar.collapsed") === "true";
+    } catch {
+      return false;
+    }
+  });
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const [enrichModalOpen, setEnrichModalOpen] = useState(false);
 
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [separating, setSeparating] = useState(false);
   const [analyzingStructure, setAnalyzingStructure] = useState(false);
   const [fetchingLyrics, setFetchingLyrics] = useState(false);
@@ -273,6 +277,18 @@ export function App() {
   const selectedIndex = tracks.findIndex((t) => t.id === selectedId);
   const hasPrevTrack = selectedIndex > 0;
   const hasNextTrack = selectedIndex >= 0 && selectedIndex < tracks.length - 1;
+
+  function handleToggleSidebar() {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem("wavecraft.sidebar.collapsed", String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }
 
   function handlePrevTrack() {
     if (hasPrevTrack) {
@@ -420,19 +436,6 @@ export function App() {
       await refreshTracks(trackId);
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : "Failed to update BPM.");
-    }
-  }
-
-  async function handleDelete(track: Track) {
-    setDeletingId(track.id);
-    setError(null);
-    try {
-      await deleteTrack(track.id);
-      await refreshTracks();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.detail : "Delete failed.");
-    } finally {
-      setDeletingId(null);
     }
   }
 
@@ -638,6 +641,23 @@ export function App() {
         .join(" • ")
     : "";
 
+  const libraryTracks = useMemo<LibraryTrackItem[]>(
+    () =>
+      tracks.map((t) => ({
+        id: t.id,
+        title: t.title,
+        artist: t.artist || t.song_dna?.metadata?.artist || undefined,
+        bpm: typeof t.song_dna?.bpm === "number" ? t.song_dna.bpm : null,
+        durationSec:
+          typeof t.song_dna?.duration_sec === "number" ? t.song_dna.duration_sec : null,
+        coverUrl: t.song_dna?.metadata?.has_cover
+          ? trackCoverUrl(t.id, t.song_dna?.metadata?.cover_version)
+          : null,
+        ready: t.status === "ready",
+      })),
+    [tracks],
+  );
+
   return (
     <div
       className="relative h-screen overflow-hidden flex flex-col bg-[#090b0f] text-zinc-100"
@@ -707,42 +727,25 @@ export function App() {
         </div>
       </header>
 
-      {/* Main 3-Column Body */}
-      <div className="flex-1 min-h-0 flex overflow-hidden">
-        {/* Left Sidebar (~260px, overflow-visible for docked VinylDock) */}
-        <aside className="hidden md:flex w-[260px] shrink-0 flex-col border-r border-white/10 bg-[#11141b] relative z-20 overflow-visible">
-          <div className="flex items-center justify-between border-b border-white/10 px-3.5 py-2.5 shrink-0">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
-                Your Library
-              </span>
-              <span className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
-                {tracks.length}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setUploadModalOpen(true)}
-              title="Upload track"
-              className="inline-flex items-center gap-1 rounded-full bg-emerald-500 px-2.5 py-1 text-[11px] font-semibold text-zinc-950 hover:bg-emerald-400 transition-colors"
-            >
-              <Plus className="h-3 w-3" />
-              Upload
-            </button>
-          </div>
-          <div className="flex-1 min-h-0 overflow-y-auto pb-64">
-            <TrackList
-              tracks={tracks}
-              selectedId={selectedId}
-              deletingId={deletingId}
-              onSelect={(track) => setSelectedId(track.id)}
-              onDelete={(track) => void handleDelete(track)}
-            />
-          </div>
-        </aside>
+      {/* Main 3-Column Body (no horizontal overflow-hidden so sidebar popout/tooltips never clip) */}
+      <div className="flex-1 min-h-0 flex">
+        <LibrarySidebar
+          tracks={libraryTracks}
+          activeTrackId={selectedId}
+          activeTab={activeView}
+          mood={vinylMood}
+          isPlaying={playbackState.playing}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={handleToggleSidebar}
+          onSelectTrack={(id) => setSelectedId(id)}
+          onPlayPause={() => playerRef.current?.togglePlay()}
+          onChangeTab={(tab) => setActiveView(tab)}
+          onUploadClick={() => setUploadModalOpen(true)}
+          className="hidden md:block ml-3 my-3 h-[calc(100vh-19.5rem)]"
+        />
 
-        {/* Center Stage (flex-1, independently scrollable) */}
-        <main className="flex-1 min-w-0 overflow-y-auto bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.06),_transparent_55%)] p-5 pb-40 space-y-4">
+        {/* Center Stage (flex-1, independently scrollable; extra pl-6 clears the sidebar popout button) */}
+        <main className="flex-1 min-w-0 overflow-y-auto bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.06),_transparent_55%)] pl-6 pr-5 pt-5 pb-40 space-y-4">
           {activeJobId && (
             <JobStatusBar jobId={activeJobId} onFinished={handleJobFinished} />
           )}
