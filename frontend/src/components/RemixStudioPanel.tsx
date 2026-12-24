@@ -299,6 +299,8 @@ function remixPlanToKnobsState(plan: RemixPlan, delayDivision: DelayDivision): K
       plan.time_pitch.mode === "stretch" ? (plan.time_pitch.pitch_semitones ?? 0) : 0,
     reverb_profile: (plan.reverb.enabled ? plan.reverb.profile : "none") as ReverbProfile,
     reverb_wet: plan.reverb.enabled ? (plan.reverb.wet_level ?? 0.22) : 0,
+    reverb_room_size: plan.reverb.room_size ?? 0.35,
+    reverb_damping: plan.reverb.damping ?? 0.5,
     reverb_highpass_hz: plan.reverb.highpass_hz ?? 250,
     reverb_lowpass_hz: plan.reverb.lowpass_hz ?? 9000,
     reverb_pre_delay_ms: plan.reverb.pre_delay_ms ?? 20,
@@ -311,12 +313,17 @@ function remixPlanToKnobsState(plan: RemixPlan, delayDivision: DelayDivision): K
     spatial_mode: spatialMode,
     stereo_width: plan.stereo?.width ?? 1.0,
     mono_below_hz: plan.stereo?.mono_below_hz ?? 0,
+    spatial_bars: plan.spatial_8d.bars_per_cycle ?? 4,
+    spatial_depth: plan.spatial_8d.depth ?? 0.75,
     ambience_name: validAmb,
+    ambience_db: plan.ambience[0]?.relative_db ?? -18,
     delay_enabled: plan.delay?.enabled ?? false,
     delay_division: delayDivision,
     delay_ms: plan.delay?.delay_ms ?? 375,
     delay_feedback: plan.delay?.feedback ?? 0.35,
     delay_mix: plan.delay?.mix ?? 0.2,
+    delay_highpass_hz: plan.delay?.highpass_hz ?? 250,
+    delay_lowpass_hz: plan.delay?.lowpass_hz ?? 4500,
     chorus_enabled: plan.modulation?.enabled ?? false,
     chorus_rate_hz: plan.modulation?.rate_hz ?? 1.2,
     chorus_depth: plan.modulation?.depth ?? 0.4,
@@ -324,9 +331,12 @@ function remixPlanToKnobsState(plan: RemixPlan, delayDivision: DelayDivision): K
     filter_sweep_enabled: plan.filter_sweep?.enabled ?? false,
     filter_sweep_intro_sec: plan.filter_sweep?.intro_sec ?? 4,
     filter_sweep_outro_sec: plan.filter_sweep?.outro_sec ?? 4,
+    filter_sweep_start_hz: plan.filter_sweep?.start_hz ?? 420,
     sidechain_enabled: plan.sidechain_pump?.enabled ?? false,
     sidechain_depth: plan.sidechain_pump?.depth ?? 0.3,
+    sidechain_attack_ms: plan.sidechain_pump?.attack_ms ?? 25,
     section_aware: plan.section_aware?.enabled ?? false,
+    target_lufs: plan.mastering?.target_lufs ?? -14,
   };
 }
 
@@ -389,6 +399,8 @@ function applyKnobsPatch(prev: RemixPlan, patch: Partial<KnobsState>): RemixPlan
     next.reverb.wet_level = patch.reverb_wet;
     next.reverb.enabled = patch.reverb_wet > 0.001 && next.reverb.profile !== "none";
   }
+  if (patch.reverb_room_size !== undefined) next.reverb.room_size = patch.reverb_room_size;
+  if (patch.reverb_damping !== undefined) next.reverb.damping = patch.reverb_damping;
   if (patch.reverb_highpass_hz !== undefined) next.reverb.highpass_hz = patch.reverb_highpass_hz;
   if (patch.reverb_lowpass_hz !== undefined) next.reverb.lowpass_hz = patch.reverb_lowpass_hz;
   if (patch.reverb_pre_delay_ms !== undefined) next.reverb.pre_delay_ms = patch.reverb_pre_delay_ms;
@@ -410,6 +422,8 @@ function applyKnobsPatch(prev: RemixPlan, patch: Partial<KnobsState>): RemixPlan
     next.spatial_8d.mode = patch.spatial_mode;
     next.spatial_8d.enabled = patch.spatial_mode === "4d" || patch.spatial_mode === "8d";
   }
+  if (patch.spatial_bars !== undefined) next.spatial_8d.bars_per_cycle = patch.spatial_bars;
+  if (patch.spatial_depth !== undefined) next.spatial_8d.depth = patch.spatial_depth;
   if (patch.stereo_width !== undefined) next.stereo!.width = patch.stereo_width;
   if (patch.mono_below_hz !== undefined) next.stereo!.mono_below_hz = patch.mono_below_hz;
 
@@ -422,11 +436,16 @@ function applyKnobsPatch(prev: RemixPlan, patch: Partial<KnobsState>): RemixPlan
       ];
     }
   }
+  if (patch.ambience_db !== undefined && next.ambience.length > 0) {
+    next.ambience = [{ ...next.ambience[0], relative_db: patch.ambience_db }];
+  }
 
   if (patch.delay_enabled !== undefined) next.delay!.enabled = patch.delay_enabled;
   if (patch.delay_ms !== undefined) next.delay!.delay_ms = patch.delay_ms;
   if (patch.delay_feedback !== undefined) next.delay!.feedback = patch.delay_feedback;
   if (patch.delay_mix !== undefined) next.delay!.mix = patch.delay_mix;
+  if (patch.delay_highpass_hz !== undefined) next.delay!.highpass_hz = patch.delay_highpass_hz;
+  if (patch.delay_lowpass_hz !== undefined) next.delay!.lowpass_hz = patch.delay_lowpass_hz;
 
   if (patch.chorus_enabled !== undefined) next.modulation!.enabled = patch.chorus_enabled;
   if (patch.chorus_rate_hz !== undefined) next.modulation!.rate_hz = patch.chorus_rate_hz;
@@ -442,6 +461,9 @@ function applyKnobsPatch(prev: RemixPlan, patch: Partial<KnobsState>): RemixPlan
   if (patch.filter_sweep_outro_sec !== undefined) {
     next.filter_sweep!.outro_sec = patch.filter_sweep_outro_sec;
   }
+  if (patch.filter_sweep_start_hz !== undefined) {
+    next.filter_sweep!.start_hz = patch.filter_sweep_start_hz;
+  }
 
   if (patch.sidechain_enabled !== undefined) {
     next.sidechain_pump!.enabled = patch.sidechain_enabled;
@@ -449,9 +471,15 @@ function applyKnobsPatch(prev: RemixPlan, patch: Partial<KnobsState>): RemixPlan
   if (patch.sidechain_depth !== undefined) {
     next.sidechain_pump!.depth = patch.sidechain_depth;
   }
+  if (patch.sidechain_attack_ms !== undefined) {
+    next.sidechain_pump!.attack_ms = patch.sidechain_attack_ms;
+  }
 
   if (patch.section_aware !== undefined) {
     next.section_aware!.enabled = patch.section_aware;
+  }
+  if (patch.target_lufs !== undefined) {
+    next.mastering.target_lufs = patch.target_lufs;
   }
 
   return next;

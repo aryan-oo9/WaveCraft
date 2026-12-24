@@ -54,18 +54,23 @@ export interface KnobsState {
   vocals_muted: boolean; drums_muted: boolean; bass_muted: boolean; other_muted: boolean;
   time_mode: TimeMode; tempo_ratio: number; pitch_semitones: number;
   reverb_profile: ReverbProfile; reverb_wet: number;
+  reverb_room_size: number; reverb_damping: number;
   reverb_highpass_hz: number; reverb_lowpass_hz: number; reverb_pre_delay_ms: number;
   lowpass_hz: number; highpass_hz: number; bass_boost_db: number;
   drive_db: number; mid_bump_db: number; bitcrush_bits: number;
   spatial_mode: SpatialMode; stereo_width: number; mono_below_hz: number;
-  ambience_name: AmbienceName;
+  spatial_bars: number; spatial_depth: number;
+  ambience_name: AmbienceName; ambience_db: number;
   delay_enabled: boolean; delay_division: DelayDivision;
   delay_ms: number; delay_feedback: number; delay_mix: number;
+  delay_highpass_hz: number; delay_lowpass_hz: number;
   chorus_enabled: boolean;
   chorus_rate_hz: number; chorus_depth: number; chorus_mix: number;
-  filter_sweep_enabled: boolean; filter_sweep_intro_sec: number; filter_sweep_outro_sec: number;
-  sidechain_enabled: boolean; sidechain_depth: number;
+  filter_sweep_enabled: boolean; filter_sweep_intro_sec: number;
+  filter_sweep_outro_sec: number; filter_sweep_start_hz: number;
+  sidechain_enabled: boolean; sidechain_depth: number; sidechain_attack_ms: number;
   section_aware: boolean;
+  target_lufs: number;
 }
 
 export interface KnobsConsoleProps {
@@ -89,17 +94,22 @@ export const KNOBS_DEFAULTS: Readonly<KnobsState> = {
   vocals_muted: false, drums_muted: false, bass_muted: false, other_muted: false,
   time_mode: "varispeed", tempo_ratio: 1, pitch_semitones: 0,
   reverb_profile: "none", reverb_wet: 0,
+  reverb_room_size: 0.35, reverb_damping: 0.5,
   reverb_highpass_hz: 250, reverb_lowpass_hz: 9000, reverb_pre_delay_ms: 20,
   lowpass_hz: 20000, highpass_hz: 20, bass_boost_db: 0,
   drive_db: 0, mid_bump_db: 0, bitcrush_bits: 24,
   spatial_mode: "off", stereo_width: 1, mono_below_hz: 0,
-  ambience_name: "none",
+  spatial_bars: 4, spatial_depth: 0.75,
+  ambience_name: "none", ambience_db: -18,
   delay_enabled: false, delay_division: "1/4",
   delay_ms: 375, delay_feedback: 0.35, delay_mix: 0.2,
+  delay_highpass_hz: 250, delay_lowpass_hz: 4500,
   chorus_enabled: false, chorus_rate_hz: 1.2, chorus_depth: 0.4, chorus_mix: 0.25,
   filter_sweep_enabled: false, filter_sweep_intro_sec: 4, filter_sweep_outro_sec: 4,
-  sidechain_enabled: false, sidechain_depth: 0.3,
+  filter_sweep_start_hz: 420,
+  sidechain_enabled: false, sidechain_depth: 0.3, sidechain_attack_ms: 25,
   section_aware: false,
+  target_lufs: -14,
 };
 
 const MOOD_PALETTE: Record<VinylMood, { accent: string; deep: string }> = {
@@ -345,16 +355,17 @@ export function RotaryKnob({
     <div
       className={`kc-dim relative flex min-w-[60px] flex-col items-center ${disabled ? "pointer-events-none opacity-40" : dimmed ? "opacity-40" : ""} ${className}`}
     >
-      {(hover || dragging) && !disabled && (
-        <span
-          role="tooltip"
-          className="pointer-events-none absolute bottom-full z-30 mb-1 whitespace-nowrap rounded-full border border-white/10 bg-[#0d1017]/95 px-2 py-0.5 text-[10px] tabular-nums text-white/75 shadow-lg"
-        >
-          {dragging ? `${text} · Shift = fine` : "Drag ↔ · 2× click reset"}
-        </span>
-      )}
-      <div
-        ref={dialRef}
+      <div className="relative flex items-center justify-center">
+        {(hover || dragging) && !disabled && (
+          <span
+            role="tooltip"
+            className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-full border border-white/10 bg-[#0d1017]/95 px-2 py-0.5 text-[10px] tabular-nums text-white/75 shadow-lg"
+          >
+            {dragging ? `${text} · Shift = fine` : "Drag ↔ · 2× click reset"}
+          </span>
+        )}
+        <div
+          ref={dialRef}
         role="slider"
         tabIndex={disabled ? -1 : 0}
         aria-label={label}
@@ -526,6 +537,7 @@ export function RotaryKnob({
             })()}
           </g>
         </svg>
+        </div>
       </div>
       <span className="mt-0.5 flex items-center justify-center whitespace-nowrap">
         <span className="text-[11px] text-zinc-400">{label}</span>
@@ -767,7 +779,10 @@ export function KnobsConsole(props: KnobsConsoleProps) {
     s.mid_bump_db > 0 ||
     s.bitcrush_bits < 24;
   const dynamicsActive =
-    s.filter_sweep_enabled || s.sidechain_enabled || s.section_aware;
+    s.filter_sweep_enabled ||
+    s.sidechain_enabled ||
+    s.section_aware ||
+    s.target_lufs !== -14;
 
   const knob = (key: NumericKey, config: KnobConfig) => (
     <RotaryKnob
@@ -853,8 +868,10 @@ export function KnobsConsole(props: KnobsConsoleProps) {
             active={reverbActive}
             aside={<Select label="Reverb profile" options={PROFILES} value={s.reverb_profile} onChange={(reverb_profile) => onChange({ reverb_profile })} />}
           >
-            <div className="flex flex-1 items-center justify-around gap-2">
+            <div className="grid flex-1 grid-cols-3 content-around justify-items-center gap-x-2 gap-y-2">
               {knob("reverb_wet", { label: "Wet", min: 0, max: 1, step: 0.01, formatValue: gain })}
+              {knob("reverb_room_size", { label: "Room Size", min: 0, max: 1, step: 0.01, formatValue: gain })}
+              {knob("reverb_damping", { label: "Damping", min: 0, max: 1, step: 0.01, formatValue: gain })}
               {knob("reverb_highpass_hz", { label: "HPF", min: 20, max: 2000, step: 10, origin: 250, scale: "log", formatValue: hz })}
               {knob("reverb_lowpass_hz", { label: "LPF", min: 1000, max: 20000, step: 100, origin: 9000, scale: "log", formatValue: hz })}
               {knob("reverb_pre_delay_ms", { label: "Pre-Delay", min: 0, max: 80, step: 1, origin: 20, formatValue: ms })}
@@ -867,13 +884,25 @@ export function KnobsConsole(props: KnobsConsoleProps) {
             active={spatialActive}
             aside={<Segmented label="Spatial mode" options={SPATIAL} value={s.spatial_mode} onChange={(spatial_mode) => onChange({ spatial_mode })} />}
           >
-            <div className="flex flex-1 items-center justify-around gap-2">
-              {knob("stereo_width", { label: "Width", min: 0, max: 1.6, step: 0.05, origin: 1, formatValue: pct })}
-              {knob("mono_below_hz", { label: "Mono Bass", min: 0, max: 250, step: 5, formatValue: (v) => (v === 0 ? "Off" : hz(v)) })}
-              <label className="flex min-w-0 flex-col gap-1 text-[10px] text-white/50">
-                Ambience
-                <Select label="Ambience" options={AMBIENCE} value={s.ambience_name} onChange={(ambience_name) => onChange({ ambience_name })} />
-              </label>
+            <div className="flex flex-1 flex-col justify-center gap-2.5">
+              <div className="flex items-center justify-around gap-2">
+                {knob("stereo_width", { label: "Width", min: 0, max: 1.6, step: 0.05, origin: 1, formatValue: pct })}
+                {knob("mono_below_hz", { label: "Mono Bass", min: 0, max: 250, step: 5, formatValue: (v) => (v === 0 ? "Off" : hz(v)) })}
+                <div className="flex min-w-0 flex-col items-center gap-2">
+                  <label className="flex min-w-0 flex-col gap-1 text-[10px] text-white/50">
+                    Ambience
+                    <Select label="Ambience" options={AMBIENCE} value={s.ambience_name} onChange={(ambience_name) => onChange({ ambience_name })} />
+                  </label>
+                  {s.ambience_name !== "none" &&
+                    knob("ambience_db", { label: "Ambience Level", size: "sm", min: -48, max: 0, step: 1, origin: -18, formatValue: db })}
+                </div>
+              </div>
+              {(s.spatial_mode === "4d" || s.spatial_mode === "8d") && (
+                <div className="flex items-center justify-around gap-2 border-t border-white/[0.06] pt-2">
+                  {knob("spatial_bars", { label: "Cycle Bars", size: "sm", min: 0.5, max: 16, step: 0.5, origin: 4, formatValue: (v) => `${v.toFixed(1)}` })}
+                  {knob("spatial_depth", { label: "Depth", size: "sm", min: 0, max: 1, step: 0.05, origin: 0.75, formatValue: pct })}
+                </div>
+              )}
             </div>
           </Module>
 
@@ -896,12 +925,18 @@ export function KnobsConsole(props: KnobsConsoleProps) {
               active={s.delay_enabled}
               aside={<Toggle label={trackBpm ? `${Math.round(trackBpm)} BPM` : "Delay"} checked={s.delay_enabled} onChange={(delay_enabled) => onChange({ delay_enabled })} />}
             >
-              <div className={`kc-dim flex flex-wrap items-center justify-between gap-2 ${s.delay_enabled ? "" : "pointer-events-none opacity-40"}`} inert={!s.delay_enabled}>
-                <Segmented label="Delay division" options={DIVISIONS} value={s.delay_division} onChange={setDivision} />
-                <div className="flex flex-1 justify-around">
-                  {knob("delay_ms", { label: "Time", size: "sm", min: 50, max: 1200, step: 1, formatValue: ms, className: s.delay_enabled ? "" : "[&_[data-arc]]:!opacity-0" })}
-                  {knob("delay_feedback", { label: "Feedback", size: "sm", min: 0, max: 0.65, step: 0.01, formatValue: pct, className: s.delay_enabled ? "" : "[&_[data-arc]]:!opacity-0" })}
-                  {knob("delay_mix", { label: "Mix", size: "sm", min: 0, max: 0.55, step: 0.01, formatValue: pct, className: s.delay_enabled ? "" : "[&_[data-arc]]:!opacity-0" })}
+              <div className={`kc-dim flex flex-col gap-2 ${s.delay_enabled ? "" : "pointer-events-none opacity-40"}`} inert={!s.delay_enabled}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Segmented label="Delay division" options={DIVISIONS} value={s.delay_division} onChange={setDivision} />
+                  <div className="flex flex-1 justify-around gap-1">
+                    {knob("delay_ms", { label: "Time", size: "sm", min: 50, max: 1200, step: 1, formatValue: ms, className: s.delay_enabled ? "" : "[&_[data-arc]]:!opacity-0" })}
+                    {knob("delay_feedback", { label: "Feedback", size: "sm", min: 0, max: 0.65, step: 0.01, formatValue: pct, className: s.delay_enabled ? "" : "[&_[data-arc]]:!opacity-0" })}
+                    {knob("delay_mix", { label: "Mix", size: "sm", min: 0, max: 0.55, step: 0.01, formatValue: pct, className: s.delay_enabled ? "" : "[&_[data-arc]]:!opacity-0" })}
+                  </div>
+                </div>
+                <div className="flex justify-around gap-2 border-t border-white/[0.06] pt-2">
+                  {knob("delay_highpass_hz", { label: "HPF", size: "sm", min: 80, max: 1000, step: 10, origin: 250, scale: "log", formatValue: hz, className: s.delay_enabled ? "" : "[&_[data-arc]]:!opacity-0" })}
+                  {knob("delay_lowpass_hz", { label: "LPF", size: "sm", min: 1500, max: 12000, step: 100, origin: 4500, scale: "log", formatValue: hz, className: s.delay_enabled ? "" : "[&_[data-arc]]:!opacity-0" })}
                 </div>
               </div>
             </Module>
@@ -922,22 +957,27 @@ export function KnobsConsole(props: KnobsConsoleProps) {
           {/* Row 4 */}
           <Module title="Dynamics & Automation" icon={<Activity size={13} />} active={dynamicsActive} className="lg:col-span-2">
             <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <Toggle label="DJ Filter Sweep" checked={s.filter_sweep_enabled} onChange={(filter_sweep_enabled) => onChange({ filter_sweep_enabled })} />
-                <div className={`kc-dim flex ${s.filter_sweep_enabled ? "" : "pointer-events-none opacity-40 [&_[data-arc]]:!opacity-0"}`} inert={!s.filter_sweep_enabled}>
+                <div className={`kc-dim flex gap-2 ${s.filter_sweep_enabled ? "" : "pointer-events-none opacity-40 [&_[data-arc]]:!opacity-0"}`} inert={!s.filter_sweep_enabled}>
                   {knob("filter_sweep_intro_sec", { label: "Intro", size: "sm", min: 0, max: 15, step: 0.5, formatValue: sec })}
                   {knob("filter_sweep_outro_sec", { label: "Outro", size: "sm", min: 0, max: 15, step: 0.5, formatValue: sec })}
+                  {knob("filter_sweep_start_hz", { label: "Start Hz", size: "sm", min: 250, max: 1200, step: 10, origin: 420, scale: "log", formatValue: hz })}
                 </div>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <Toggle label="Sidechain Pump" checked={s.sidechain_enabled} onChange={(sidechain_enabled) => onChange({ sidechain_enabled })} />
-                <div className={`kc-dim ${s.sidechain_enabled ? "" : "pointer-events-none opacity-40 [&_[data-arc]]:!opacity-0"}`} inert={!s.sidechain_enabled}>
+                <div className={`kc-dim flex gap-2 ${s.sidechain_enabled ? "" : "pointer-events-none opacity-40 [&_[data-arc]]:!opacity-0"}`} inert={!s.sidechain_enabled}>
                   {knob("sidechain_depth", { label: "Depth", size: "sm", min: 0, max: 0.65, step: 0.01, formatValue: pct })}
+                  {knob("sidechain_attack_ms", { label: "Attack", size: "sm", min: 5, max: 100, step: 1, origin: 25, formatValue: ms })}
                 </div>
               </div>
-              <div>
-                <Toggle label="Section-Aware" checked={s.section_aware} onChange={(section_aware) => onChange({ section_aware })} />
-                <p className="ml-9 text-[10px] text-white/40">Dry Verse → Wide Chorus</p>
+              <div className="flex items-center gap-4">
+                <div>
+                  <Toggle label="Section-Aware" checked={s.section_aware} onChange={(section_aware) => onChange({ section_aware })} />
+                  <p className="ml-9 text-[10px] text-white/40">Dry Verse → Wide Chorus</p>
+                </div>
+                {knob("target_lufs", { label: "Target LUFS", size: "sm", min: -30, max: -6, step: 0.5, origin: -14, formatValue: (v) => `${v.toFixed(1)}` })}
               </div>
             </div>
           </Module>
