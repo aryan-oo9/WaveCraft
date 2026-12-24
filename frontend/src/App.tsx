@@ -1,9 +1,7 @@
 import {
   Activity,
   Disc3,
-  Globe,
   Languages,
-  Sparkles,
   Upload,
   X,
 } from "lucide-react";
@@ -607,12 +605,6 @@ export function App() {
 
   const vinylMood = resolveVinylMood(playbackState.effectiveMode, activeRemix);
 
-  const selectedHasDna = Boolean(
-    selectedTrack &&
-      selectedTrack.song_dna &&
-      typeof selectedTrack.song_dna.bpm === "number",
-  );
-
   const hasRemixCompleted = activeRemix?.render.status === "completed";
   const scaledSegments = useMemo(() => {
     const raw = selectedTrack?.song_dna?.segments;
@@ -852,78 +844,6 @@ export function App() {
           {/* Keep WaveformPlayer mounted across views so playback never interrupts */}
           {selectedTrack ? (
             <>
-              {activeView === "studio" && (
-                <div className="shrink-0 rounded-xl border border-white/[0.06] bg-[#0a0b0f] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] min-w-0">
-                    {selectedHasDna ? (
-                      <>
-                        <span className="rounded border border-white/10 bg-white/5 px-2 py-0.5 text-zinc-200">
-                          {selectedTrack.song_dna?.bpm} BPM
-                        </span>
-                        <span className="rounded border border-white/10 bg-white/5 px-2 py-0.5 text-zinc-200">
-                          {selectedTrack.song_dna?.musical_key}
-                        </span>
-                        {selectedTrack.song_dna?.metadata?.genre && (
-                          <span className="rounded border border-white/10 bg-white/5 px-2 py-0.5 text-zinc-300">
-                            {selectedTrack.song_dna.metadata.genre}
-                          </span>
-                        )}
-                        {selectedTrack.song_dna?.metadata?.explicit && (
-                          <span className="rounded border border-zinc-600 bg-zinc-800 px-1.5 py-0.5 text-[10px] font-bold uppercase text-zinc-200">
-                            Explicit
-                          </span>
-                        )}
-                      </>
-                    ) : (
-                      <span className="rounded border border-amber-700/60 bg-amber-950/40 px-2 py-0.5 text-amber-300">
-                        {selectedTrack.status}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setEnrichModalOpen(true)}
-                      title="Fetch metadata and cover art from iTunes"
-                      className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-white/10 transition-colors"
-                    >
-                      <Globe className="h-3.5 w-3.5" />
-                      Fetch Info
-                    </button>
-                    {!selectedTrack.stems_cached ? (
-                      <button
-                        type="button"
-                        disabled={selectedTrack.status !== "ready" || separating}
-                        onClick={() => void handleSeparate(selectedTrack)}
-                        className="rounded-md border border-white/15 bg-white/10 px-2.5 py-1 text-xs font-medium text-zinc-100 hover:bg-white/15 disabled:opacity-40 transition-colors"
-                      >
-                        {separating ? "Starting..." : "Separate Stems"}
-                      </button>
-                    ) : (
-                      <>
-                        <span className="rounded-md border border-sky-700/60 bg-sky-950/50 px-2.5 py-1 text-[11px] font-medium text-sky-300">
-                          Stems Cached
-                        </span>
-                        <button
-                          type="button"
-                          disabled={selectedTrack.status !== "ready" || analyzingStructure}
-                          onClick={() => void handleAnalyzeStructure(selectedTrack)}
-                          className="inline-flex items-center gap-1.5 rounded-md border border-sky-700/60 bg-sky-950/40 px-2.5 py-1 text-xs font-medium text-sky-200 hover:bg-sky-900/50 disabled:opacity-40 transition-colors"
-                        >
-                          <Sparkles className="h-3.5 w-3.5" />
-                          {analyzingStructure
-                            ? "Queuing..."
-                            : selectedTrack.song_dna?.segments?.length
-                              ? "Re-analyze Structure"
-                              : "Analyze Structure"}
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              )}
-
               {/* Headless audio engine (keeps WaveSurfer MediaElement playback & A/B active without visual card) */}
               <WaveformPlayer
                 ref={playerRef}
@@ -971,12 +891,17 @@ export function App() {
                       <>
                         <SongDnaPanel
                           trackId={selectedTrack.id}
+                          trackTitle={selectedTrack.title}
+                          trackArtist={selectedTrack.artist}
+                          mood={vinylMood}
+                          currentTimeSec={playbackTimeSec}
                           dna={selectedTrack.song_dna}
                           status={selectedTrack.status}
                           stemsCached={selectedTrack.stems_cached}
                           stems={selectedTrack.stems}
                           separating={separating}
                           analyzingStructure={analyzingStructure}
+                          onFetchInfo={() => setEnrichModalOpen(true)}
                           onSeparate={() => void handleSeparate(selectedTrack)}
                           onAnalyzeStructure={() => void handleAnalyzeStructure(selectedTrack)}
                           onSeekTo={(time) =>
