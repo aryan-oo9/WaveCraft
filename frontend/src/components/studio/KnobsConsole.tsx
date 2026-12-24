@@ -375,19 +375,38 @@ export function RotaryKnob({
       >
         <svg width={box} height={box} viewBox={`0 0 ${box} ${box}`} overflow="visible" aria-hidden>
           <defs>
-            <radialGradient id={gradientId} cx="32%" cy="26%" r="76%">
-              <stop offset="0%" stopColor="#181c24" />
-              <stop offset="55%" stopColor="#090b10" />
+            <linearGradient id={gradientId} x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#12151c" />
+              <stop offset="45%" stopColor="#07080c" />
               <stop offset="100%" stopColor="#050608" />
-            </radialGradient>
-            <radialGradient id={`${gradientId}-rim`} cx="50%" cy="50%" r="50%">
-              <stop offset="72%" stopColor="transparent" />
-              <stop offset="100%" stopColor="var(--kc-accent)" stopOpacity={0.16} />
-            </radialGradient>
+            </linearGradient>
+            <linearGradient id={`${gradientId}-bevel`} x1="0%" y1="0%" x2="0%" y2="100%">
+              {disabled || dimmed ? (
+                <>
+                  <stop offset="0%" stopColor="#2a2f3a" />
+                  <stop offset="100%" stopColor="#111318" />
+                </>
+              ) : (
+                <>
+                  <stop offset="0%" stopColor="color-mix(in srgb, var(--kc-accent) 35%, #ffffff)" />
+                  <stop offset="45%" stopColor="var(--kc-accent)" stopOpacity={0.85} />
+                  <stop offset="100%" stopColor="var(--kc-accent)" stopOpacity={0.08} />
+                </>
+              )}
+            </linearGradient>
             <linearGradient id={`${gradientId}-arc`} x1="0%" y1="100%" x2="100%" y2="0%">
               <stop offset="0%" stopColor="var(--kc-accent)" />
               <stop offset="100%" stopColor="color-mix(in srgb, var(--kc-accent) 42%, white)" />
             </linearGradient>
+            <filter id={`${gradientId}-halo`} x="-80%" y="-80%" width="260%" height="260%">
+              <feGaussianBlur stdDeviation={size === "lg" ? 3.8 : 3.0} />
+            </filter>
+            <filter id={`${gradientId}-bloom`} x="-60%" y="-60%" width="220%" height="220%">
+              <feGaussianBlur stdDeviation={size === "lg" ? 1.5 : 1.2} />
+            </filter>
+            <filter id={`${gradientId}-pool`} x="-100%" y="-100%" width="300%" height="300%">
+              <feGaussianBlur stdDeviation={size === "lg" ? 5.5 : 4.2} />
+            </filter>
           </defs>
 
           {showTicks &&
@@ -438,11 +457,30 @@ export function RotaryKnob({
             <line x1={c} x2={c} y1={c - radius - 3} y2={c - radius + 3} stroke="rgba(255,255,255,.45)" strokeWidth="1" />
           )}
 
-          {/* Clean pitch-black satin cap */}
-          <circle cx={c} cy={c} r={capR} fill={`url(#${gradientId})`} stroke="rgba(255,255,255,.12)" strokeWidth="1" />
-          {lit && <circle cx={c} cy={c} r={capR - 0.5} fill={`url(#${gradientId}-rim)`} />}
+          {/* Tangent-bottom 3D bevel rim behind the cap */}
+          {(() => {
+            const bevel = Math.max(2, capR * 0.08);
+            const rimR = capR + bevel;
+            const rimCy = c - bevel;
+            return (
+              <circle
+                cx={c}
+                cy={rimCy}
+                r={rimR}
+                fill={`url(#${gradientId}-bevel)`}
+                style={
+                  disabled || dimmed
+                    ? undefined
+                    : { filter: "drop-shadow(0 0 6px color-mix(in srgb, var(--kc-accent) 40%, transparent))" }
+                }
+              />
+            );
+          })()}
 
-          {/* Tall, slender radial diamond pointer inside the pitch-black cap */}
+          {/* Plain pitch-black satin cap */}
+          <circle cx={c} cy={c} r={capR} fill={`url(#${gradientId})`} />
+
+          {/* Self-lit 4-layer radial diamond pointer inside the pitch-black cap */}
           <g className="kc-pointer" style={{ transformOrigin: `${c}px ${c}px`, transform: `rotate(${angle + 90}deg)` }}>
             {(() => {
               const yOuter = c - capR + capR * 0.08;
@@ -450,19 +488,36 @@ export function RotaryKnob({
               const yMid = (yOuter + yInner) / 2;
               const hw = capR * 0.075;
               const pts = `${c},${yOuter} ${c + hw},${yMid} ${c},${yInner} ${c - hw},${yMid}`;
+              const activeGlow = !disabled && !dimmed;
               return (
                 <>
-                  {lit && (
-                    <polygon
-                      points={pts}
-                      fill="var(--kc-accent)"
-                      style={{ filter: "drop-shadow(0 0 4px var(--kc-accent)) drop-shadow(0 0 9px var(--kc-accent))" }}
-                    />
+                  {activeGlow && (
+                    <>
+                      <polygon
+                        points={pts}
+                        fill="var(--kc-accent)"
+                        opacity={0.65}
+                        filter={`url(#${gradientId}-halo)`}
+                      />
+                      <polygon
+                        points={pts}
+                        fill="var(--kc-accent)"
+                        opacity={0.9}
+                        filter={`url(#${gradientId}-bloom)`}
+                      />
+                      <circle
+                        cx={c}
+                        cy={yMid}
+                        r={capR * 0.24}
+                        fill="var(--kc-accent)"
+                        opacity={0.22}
+                        filter={`url(#${gradientId}-pool)`}
+                      />
+                    </>
                   )}
                   <polygon
                     points={pts}
-                    fill={lit ? "#f4fffa" : disabled ? "rgba(255,255,255,0.28)" : "rgba(255,255,255,0.5)"}
-                    style={lit ? { filter: "drop-shadow(0 0 3px var(--kc-accent))" } : undefined}
+                    fill={activeGlow ? "#ffffff" : "#4b5563"}
                   />
                 </>
               );
