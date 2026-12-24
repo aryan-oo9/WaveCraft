@@ -10,6 +10,17 @@ import type {
 } from "../components/studio/ChatStudio";
 import type { RemixPlan } from "../types/wavecraft";
 
+export interface BackendOpOrDiff {
+  param?: string;
+  before?: number;
+  after?: number;
+  delta?: number;
+  target?: string;
+  from?: number;
+  to?: number;
+  action?: string;
+}
+
 export interface BackendRecipeVersion {
   id: string;
   thread_id: string;
@@ -17,7 +28,7 @@ export interface BackendRecipeVersion {
   source: string;
   preset_id: string | null;
   params: Record<string, number>;
-  ops: Array<{ param: string; before: number; after: number; delta: number }>;
+  ops: BackendOpOrDiff[];
   engine_version: string;
   created_at: string;
 }
@@ -51,7 +62,7 @@ export interface TurnPayload {
 export type ChatSseEvent =
   | { event: "status"; data: { stage: TurnStage } }
   | { event: "recipe"; data: BackendRecipeVersion }
-  | { event: "diff"; data: Array<{ param: string; before: number; after: number; delta: number }> }
+  | { event: "diff"; data: BackendOpOrDiff[] }
   | { event: "token"; data: { text: string } }
   | { event: "error"; data: { detail?: string } }
   | { event: "done"; data: { ok?: boolean; version_id?: string; replayed?: boolean } };
@@ -66,17 +77,21 @@ export class ChatConflictError extends Error {
 }
 
 export function mapBackendDiff(
-  ops: Array<{ param: string; before: number; after: number; delta: number }> | undefined,
+  ops: BackendOpOrDiff[] | undefined,
   source?: string,
 ): DiffChange[] {
   if (!ops || ops.length === 0) return [];
   const reason: DiffChange["reason"] = source === "starter" ? "preset" : "request";
-  return ops.map((item) => ({
-    param: item.param,
-    from: item.before,
-    to: item.after,
-    reason,
-  }));
+  const mapped: DiffChange[] = [];
+  for (const item of ops) {
+    if (!item) continue;
+    const param = item.param ?? item.target;
+    if (typeof param !== "string" || !param) continue;
+    const from = typeof item.from === "number" ? item.from : (item.before ?? 0);
+    const to = typeof item.to === "number" ? item.to : (item.after ?? 0);
+    mapped.push({ param, from, to, reason });
+  }
+  return mapped;
 }
 
 export function mapBackendRecipe(

@@ -192,7 +192,8 @@ const PARAMS: Record<string, ParamSpec> = {
 
 const PRIORITY = Object.keys(PARAMS);
 
-function humanize(key: string): string {
+function humanize(key?: string): string {
+  if (!key) return "";
   const words = key.replace(/[_-]+/g, " ").trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
@@ -526,7 +527,9 @@ const DIFF_LIMIT = 8;
 function RecipeCard({ recipe, active, fresh, busy, onRevert, onPreview, onRender, onTweak }: RecipeCardProps) {
   const [showAll, setShowAll] = useState(false);
   const metrics = keyMetrics(recipe.params);
-  const diff = recipe.diff ?? [];
+  const diff = (recipe.diff ?? []).filter(
+    (c) => Boolean(c && typeof c.param === "string" && c.param.length > 0),
+  );
   const shown = showAll ? diff : diff.slice(0, DIFF_LIMIT);
   const title =
     recipe.preset_label ?? (recipe.preset_id ? humanize(recipe.preset_id) : "Custom recipe");
