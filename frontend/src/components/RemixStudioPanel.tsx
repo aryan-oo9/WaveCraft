@@ -11,7 +11,6 @@ import {
   Headphones,
   Heart,
   Info,
-  Loader2,
   Mic,
   Moon,
   Music,
@@ -25,7 +24,21 @@ import {
   Waves,
   Zap,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ChatConflictError,
+  clearThread,
+  getLlmHealth,
+  getStarters,
+  getThread,
+  mapBackendDiff,
+  mapBackendRecipe,
+  mapThreadMessages,
+  paramsToRemixPlan,
+  revertVersion,
+  streamTurn,
+  warmLlm,
+} from "../api/chat";
 import { ApiError, validateRecipe } from "../api/client";
 import type {
   AmbienceItem,
@@ -36,6 +49,14 @@ import type {
   SpatialMode,
 } from "../types/wavecraft";
 import { InfoTip } from "./InfoTip";
+import {
+  ChatStudio,
+  type ChatMessage as StudioChatMessage,
+  type LlmHealth,
+  type Params as StudioParams,
+  type StarterCard,
+  type TurnStage,
+} from "./studio/ChatStudio";
 import type { VinylMood } from "./studio/VinylDock";
 
 const PRESET_MOOD_STYLES: Record<VinylMood, { accent: string; deep: string }> = {
@@ -150,17 +171,6 @@ function PresetIcon({ preset, mood }: { preset: Preset; mood: VinylMood }) {
   }
 }
 
-const PROMPT_STARTERS = [
-  "Late night baarish vibe, awaz soft kar aur dreamy echo",
-  "Party next door, doosre kamre wala muffled feel",
-  "Purana vintage radio effect",
-  "Gym hype speed up with punchy bass",
-  "Karaoke bana de bina vocal ke",
-  "Cozy lo-fi study mix with warm tone",
-  "Anime nightcore fast edit",
-  "Headphone 8D surround with gentle reverb",
-];
-
 const SPATIAL_OPTIONS: Array<{ value: SpatialMode; label: string }> = [
   { value: "off", label: "Off" },
   { value: "stereo_wide", label: "Wide" },
@@ -260,6 +270,10 @@ function hydrateKnobPlan(plan: RemixPlan): RemixPlan {
 }
 
 interface RemixStudioPanelProps {
+  trackId?: string | null;
+  trackTitle?: string;
+  trackArtist?: string;
+  trackKey?: string | null;
   trackReady: boolean;
   trackBpm: number | null;
   stemsCached: boolean;
@@ -293,6 +307,10 @@ interface RemixStudioPanelProps {
 }
 
 export function RemixStudioPanel({
+  trackId = null,
+  trackTitle = "Untitled Track",
+  trackArtist,
+  trackKey = null,
   trackReady,
   trackBpm,
   stemsCached,
@@ -301,16 +319,12 @@ export function RemixStudioPanel({
   ambienceItems,
   selectedPresetId,
   currentPlan,
-  promptPlan,
   planning,
-  promptPlanning,
   rendering,
   onSeparate,
   onSelectPreset,
-  onPlanPrompt,
   onDeletePreset,
   onSavePreset,
-  onSaveAdaptivePreset,
   onRenderPlan,
   mood = "original",
   infoContent,
@@ -329,16 +343,277 @@ export function RemixStudioPanel({
   const [ambienceName, setAmbienceName] = useState("");
   const [ambienceLevel, setAmbienceLevel] = useState<"subtle" | "medium" | "present">("medium");
 
-  const [promptInput, setPromptInput] = useState("");
-  const [promptPresetName, setPromptPresetName] = useState("");
-  const [savingPromptPreset, setSavingPromptPreset] = useState(false);
-  const [promptPresetSaved, setPromptPresetSaved] = useState(false);
   const [knobPlan, setKnobPlan] = useState<RemixPlan>(() => createDefaultKnobPlan());
   const [presetName, setPresetName] = useState("");
   const [savingPreset, setSavingPreset] = useState(false);
   const [recipeWarnings, setRecipeWarnings] = useState<string[]>([]);
   const [recipeError, setRecipeError] = useState<string | null>(null);
   const recipeInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Conversational AI Chat state
+  const [chatThreadId, setChatThreadId] = useState<string | null>(null);
+  const [chatMessages, setChatMessages] = useState<StudioChatMessage[]>([]);
+  const [chatActiveVersionId, setChatActiveVersionId] = useState<string | null>(null);
+  const [chatStarters, setChatStarters] = useState<StarterCard[]>([]);
+  const [llmHealth, setLlmHealth] = useState<LlmHealth | null>(null);
+  const [turnStage, setTurnStage] = useState<TurnStage>("idle");
+  const chatAbortRef = useRef<AbortController | null>(null);
+  const warmedOnceRef = useRef(false);
+  const lastFailedPromptRef = useRef<string | null>(null);
+
+  const presetNamesById = useMemo(
+    () => new Map(presets.map((p) => [p.id, p.name])),
+    [presets],
+  );
+
+  const loadChatContext = useCallback(
+    async (tid: string, cancelled: { current: boolean }) => {
+      try {
+        const [threadRes, startersRes, healthRes] = await Promise.all([
+          getThread(tid),
+          getStarters(tid),
+          getLlmHealth(),
+        ]);
+        if (cancelled.current) return;
+        setChatThreadId(threadRes.id);
+        setChatActiveVersionId(threadRes.active_version_id);
+        setChatMessages(mapThreadMessages(threadRes, presetNamesById));
+        setChatStarters(startersRes);
+        setLlmHealth(healthRes);
+
+        if (
+          !warmedOnceRef.current &&
+          healthRes.reachable &&
+          !healthRes.gpu_busy &&
+          !healthRes.model_loaded
+        ) {
+          warmedOnceRef.current = true;
+          void warmLlm().then((w) => {
+            if (!cancelled.current && w.warmed) {
+              setLlmHealth((prev) => (prev ? { ...prev, model_loaded: true } : prev));
+            }
+          });
+        }
+      } catch {
+        // fail gracefully; ChatStudio still renders offline/empty state
+      }
+    },
+    [presetNamesById],
+  );
+
+  useEffect(() => {
+    chatAbortRef.current?.abort();
+    chatAbortRef.current = null;
+    setTurnStage("idle");
+
+    if (tab !== "prompt" || !trackId) return;
+    const cancelled = { current: false };
+    void loadChatContext(trackId, cancelled);
+    return () => {
+      cancelled.current = true;
+      chatAbortRef.current?.abort();
+      chatAbortRef.current = null;
+    };
+  }, [tab, trackId, loadChatContext]);
+
+  const sendChatTurn = useCallback(
+    async (opts: { text?: string; starter?: StarterCard }) => {
+      if (!chatThreadId || !trackId) return;
+      chatAbortRef.current?.abort();
+      const controller = new AbortController();
+      chatAbortRef.current = controller;
+
+      const userLabel =
+        opts.text ?? (opts.starter ? `${opts.starter.title}: ${opts.starter.subtitle}` : "");
+      const clientMsgId = crypto.randomUUID();
+      const userId = `u-${clientMsgId}`;
+      const assistantId = `a-${clientMsgId}`;
+      let activeSource = opts.starter ? "starter" : "llm";
+
+      setChatMessages((prev) => [
+        ...prev,
+        { id: userId, role: "user", content: userLabel },
+        { id: assistantId, role: "assistant", content: "", status: "streaming" },
+      ]);
+      setTurnStage(opts.starter ? "planning" : "loading_model");
+
+      try {
+        await streamTurn(
+          chatThreadId,
+          {
+            client_msg_id: clientMsgId,
+            expected_version_id: chatActiveVersionId,
+            message: opts.text,
+            starter_id: opts.starter?.id,
+          },
+          (ev) => {
+            if (ev.event === "status") {
+              setTurnStage(ev.data.stage);
+            } else if (ev.event === "recipe") {
+              activeSource = ev.data.source;
+              const pLabel = ev.data.preset_id
+                ? presetNamesById.get(ev.data.preset_id)
+                : opts.starter?.title;
+              const mapped = mapBackendRecipe(ev.data, pLabel);
+              setChatActiveVersionId(ev.data.id);
+              setChatMessages((prev) =>
+                prev.map((m) => (m.id === assistantId ? { ...m, recipe: mapped } : m)),
+              );
+            } else if (ev.event === "diff") {
+              const mappedDiff = mapBackendDiff(ev.data, activeSource);
+              setChatMessages((prev) =>
+                prev.map((m) =>
+                  m.id === assistantId && m.recipe
+                    ? { ...m, recipe: { ...m.recipe, diff: mappedDiff } }
+                    : m,
+                ),
+              );
+            } else if (ev.event === "token") {
+              setChatMessages((prev) =>
+                prev.map((m) =>
+                  m.id === assistantId ? { ...m, content: m.content + ev.data.text } : m,
+                ),
+              );
+            } else if (ev.event === "error") {
+              lastFailedPromptRef.current = userLabel;
+              setChatMessages((prev) =>
+                prev.map((m) =>
+                  m.id === assistantId
+                    ? {
+                        ...m,
+                        status: "error",
+                        error: {
+                          code: "internal",
+                          message: ev.data.detail || "Something went wrong.",
+                          retryable: true,
+                        },
+                      }
+                    : m,
+                ),
+              );
+            } else if (ev.event === "done") {
+              setTurnStage("idle");
+              setChatMessages((prev) =>
+                prev.map((m) =>
+                  m.id === assistantId
+                    ? { ...m, status: m.status === "error" ? "error" : "complete" }
+                    : m,
+                ),
+              );
+              void getLlmHealth().then(setLlmHealth).catch(() => {});
+            }
+          },
+          controller.signal,
+        );
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          setTurnStage("idle");
+          setChatMessages((prev) =>
+            prev.map((m) =>
+              m.id === assistantId
+                ? { ...m, status: "complete", content: m.content || "Stopped." }
+                : m,
+            ),
+          );
+          return;
+        }
+        setTurnStage("idle");
+        if (err instanceof ChatConflictError) {
+          await loadChatContext(trackId, { current: false });
+          return;
+        }
+        lastFailedPromptRef.current = userLabel;
+        const msg = err instanceof Error ? err.message : "Failed to run turn.";
+        setChatMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId
+              ? {
+                  ...m,
+                  status: "error",
+                  error: { code: "llm_unavailable", message: msg, retryable: true },
+                }
+              : m,
+          ),
+        );
+      } finally {
+        if (chatAbortRef.current === controller) {
+          chatAbortRef.current = null;
+        }
+      }
+    },
+    [chatThreadId, trackId, chatActiveVersionId, presetNamesById, loadChatContext],
+  );
+
+  const handleCancelChatStream = useCallback(() => {
+    chatAbortRef.current?.abort();
+    chatAbortRef.current = null;
+    setTurnStage("idle");
+  }, []);
+
+  const handleRevertChatVersion = useCallback(
+    async (versionId: string) => {
+      if (!chatThreadId) return;
+      try {
+        const res = await revertVersion(chatThreadId, versionId);
+        setChatActiveVersionId(res.active_version_id);
+      } catch {
+        // ignore revert failure
+      }
+    },
+    [chatThreadId],
+  );
+
+  const handleUndoChat = useCallback(async () => {
+    const activeRecipe = chatMessages.find(
+      (m) => m.recipe?.version_id === chatActiveVersionId,
+    )?.recipe;
+    if (activeRecipe?.parent_id) {
+      await handleRevertChatVersion(activeRecipe.parent_id);
+    }
+  }, [chatMessages, chatActiveVersionId, handleRevertChatVersion]);
+
+  const handleClearChat = useCallback(async () => {
+    if (!chatThreadId) return;
+    chatAbortRef.current?.abort();
+    await clearThread(chatThreadId);
+    setChatMessages([]);
+    setChatActiveVersionId(null);
+    setTurnStage("idle");
+  }, [chatThreadId]);
+
+  const findVersionParams = useCallback(
+    (versionId: string): StudioParams | null => {
+      const msg = chatMessages.find((m) => m.recipe?.version_id === versionId);
+      return msg?.recipe?.params ?? null;
+    },
+    [chatMessages],
+  );
+
+  const handleChatPreview30s = useCallback(
+    (versionId: string) => {
+      const params = findVersionParams(versionId);
+      if (!params) return;
+      onRenderPlan(paramsToRemixPlan(params), "prompt", true);
+    },
+    [findVersionParams, onRenderPlan],
+  );
+
+  const handleChatRenderFull = useCallback(
+    (versionId: string) => {
+      const params = findVersionParams(versionId);
+      if (!params) return;
+      onRenderPlan(paramsToRemixPlan(params), "prompt", false);
+    },
+    [findVersionParams, onRenderPlan],
+  );
+
+  const handleChatTweakInKnobs = useCallback(
+    (_versionId: string, params: StudioParams) => {
+      setKnobPlan(hydrateKnobPlan(paramsToRemixPlan(params)));
+      setTab("knobs");
+    },
+    [],
+  );
 
   const activePreset = presets.find((p) => p.id === selectedPresetId) ?? null;
 
@@ -367,17 +642,6 @@ export function RemixStudioPanel({
     }
   }, [currentPlan]);
 
-  useEffect(() => {
-    if (promptPlan) {
-      const raw = promptInput.trim();
-      const suggested = raw
-        ? raw.slice(0, 32).trim()
-        : (promptPlan.intent?.style ?? "custom").replace(/_/g, " ");
-      setPromptPresetName(suggested);
-      setPromptPresetSaved(false);
-    }
-  }, [promptPlan, promptInput]);
-
   function triggerPreset(
     preset: Preset,
     nextSpatial = spatialMode,
@@ -399,20 +663,6 @@ export function RemixStudioPanel({
 
   const needsStemsWarning = stemsModified && !stemsCached;
 
-  const promptPlanNeedsStems =
-    promptPlan !== null &&
-    !stemsCached &&
-    (Math.abs(promptPlan.remix_plan.stems.vocals - 1.0) > 1e-4 ||
-      Math.abs(promptPlan.remix_plan.stems.drums - 1.0) > 1e-4 ||
-      Math.abs(promptPlan.remix_plan.stems.bass - 1.0) > 1e-4 ||
-      Math.abs(promptPlan.remix_plan.stems.other - 1.0) > 1e-4);
-
-  function submitPrompt(text = promptInput) {
-    const trimmed = text.trim();
-    if (!trimmed || !trackReady || promptPlanning) return;
-    onPlanPrompt(trimmed);
-  }
-
   async function handleSaveCustomPreset(e: React.FormEvent) {
     e.preventDefault();
     if (!presetName.trim() || savingPreset) return;
@@ -422,23 +672,6 @@ export function RemixStudioPanel({
       setPresetName("");
     } finally {
       setSavingPreset(false);
-    }
-  }
-
-  async function handleSavePromptAdaptivePreset(e: React.FormEvent) {
-    e.preventDefault();
-    if (!promptPlan?.intent || !promptPresetName.trim() || savingPromptPreset) return;
-    setSavingPromptPreset(true);
-    setPromptPresetSaved(false);
-    try {
-      await onSaveAdaptivePreset(
-        promptPresetName.trim(),
-        promptPlan.intent,
-        promptInput.trim() || `AI preset (${promptPlan.intent.style})`,
-      );
-      setPromptPresetSaved(true);
-    } finally {
-      setSavingPromptPreset(false);
     }
   }
 
@@ -755,210 +988,41 @@ export function RemixStudioPanel({
       ) : tab === "info" ? (
         <div className="space-y-4">{infoContent}</div>
       ) : tab === "prompt" ? (
-        <div className="space-y-3 text-xs">
-          <div className="space-y-2">
-            <textarea
-              rows={2}
-              value={promptInput}
-              onChange={(e) => setPromptInput(e.target.value)}
-              onKeyDown={(e) => {
-                if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-                  e.preventDefault();
-                  submitPrompt();
+        <div className="h-[calc(100vh-280px)] min-h-[460px]">
+          <ChatStudio
+            trackTitle={trackTitle}
+            trackArtist={trackArtist}
+            trackBpm={trackBpm}
+            trackKey={trackKey}
+            mood={mood}
+            health={llmHealth}
+            starters={chatStarters}
+            messages={chatMessages}
+            activeVersionId={chatActiveVersionId}
+            turnStage={turnStage}
+            isStreaming={turnStage !== "idle"}
+            onSendMessage={(text) => void sendChatTurn({ text })}
+            onSelectStarter={(starter) => void sendChatTurn({ starter })}
+            onCancelStream={handleCancelChatStream}
+            onRetryLast={() => {
+              const last = lastFailedPromptRef.current;
+              if (last) void sendChatTurn({ text: last });
+            }}
+            onUndo={() => void handleUndoChat()}
+            onClearChat={() => void handleClearChat()}
+            onRevertToVersion={(vid) => void handleRevertChatVersion(vid)}
+            onPreview30s={handleChatPreview30s}
+            onRenderFull={handleChatRenderFull}
+            onTweakInKnobs={handleChatTweakInKnobs}
+            onWarmModel={() => {
+              void warmLlm().then((w) => {
+                if (w.warmed) {
+                  setLlmHealth((prev) => (prev ? { ...prev, model_loaded: true } : prev));
                 }
-              }}
-              placeholder='Describe your remix in English or Hinglish (e.g. "Late night baarish vibe, awaz soft kar aur dreamy echo")'
-              className="w-full rounded border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-zinc-600 focus:outline-none"
-            />
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] text-zinc-500">Ctrl+Enter to plan</span>
-              <button
-                type="button"
-                disabled={!trackReady || !promptInput.trim() || promptPlanning}
-                onClick={() => submitPrompt()}
-                className="inline-flex items-center gap-1.5 rounded bg-zinc-100 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {promptPlanning && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                {promptPlanning ? "Thinking..." : "Plan Remix"}
-              </button>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5">
-            {PROMPT_STARTERS.map((starter) => (
-              <button
-                key={starter}
-                type="button"
-                disabled={!trackReady || promptPlanning}
-                onClick={() => {
-                  setPromptInput(starter);
-                  submitPrompt(starter);
-                }}
-                className="rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-[11px] text-zinc-300 hover:border-zinc-600 hover:text-zinc-100 disabled:opacity-40"
-              >
-                {starter}
-              </button>
-            ))}
-          </div>
-
-          {promptPlan && (
-            <div className="rounded border border-zinc-800 bg-zinc-950/70 p-3 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span
-                    className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
-                      promptPlan.provider === "groq"
-                        ? "border-violet-700 bg-violet-950/60 text-violet-300"
-                        : "border-amber-700 bg-amber-950/60 text-amber-300"
-                    }`}
-                  >
-                    {promptPlan.provider === "groq" ? "Groq AI" : "Offline Fallback"}
-                  </span>
-                  {promptPlan.cached && (
-                    <span className="rounded border border-sky-700 bg-sky-950/60 px-1.5 py-0.5 text-[10px] font-medium text-sky-300">
-                      Cached
-                    </span>
-                  )}
-                  {promptPlan.latency_ms !== undefined && promptPlan.latency_ms !== null && (
-                    <span className="font-mono text-[10px] text-zinc-500">
-                      {promptPlan.latency_ms} ms
-                    </span>
-                  )}
-                  {promptPlan.fallback_reason && (
-                    <span className="font-mono text-[10px] text-zinc-500">
-                      ({promptPlan.fallback_reason})
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {promptPlanNeedsStems && (
-                    <button
-                      type="button"
-                      disabled={!trackReady || separating}
-                      onClick={onSeparate}
-                      className="rounded border border-amber-700 bg-amber-950/60 px-2 py-1 text-[11px] font-medium text-amber-300 hover:bg-amber-900/60 disabled:opacity-40"
-                    >
-                      {separating ? "Starting..." : "Separate Stems First"}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setKnobPlan(hydrateKnobPlan(promptPlan.remix_plan));
-                      setTab("knobs");
-                    }}
-                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
-                  >
-                    Tweak in Knobs
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!trackReady || rendering || promptPlanNeedsStems}
-                    onClick={() =>
-                      onRenderPlan(promptPlan.remix_plan, "prompt", true, promptInput.trim())
-                    }
-                    className="rounded border border-emerald-700 bg-emerald-950/60 px-2.5 py-1 text-xs font-medium text-emerald-300 hover:bg-emerald-900/60 disabled:opacity-40"
-                  >
-                    Preview 30s
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!trackReady || rendering || promptPlanNeedsStems}
-                    onClick={() =>
-                      onRenderPlan(promptPlan.remix_plan, "prompt", false, promptInput.trim())
-                    }
-                    className="rounded bg-emerald-400 px-3 py-1 text-xs font-semibold text-zinc-950 hover:bg-emerald-300 disabled:opacity-40"
-                  >
-                    {rendering ? "Queuing..." : "Render Full"}
-                  </button>
-                </div>
-              </div>
-
-              <div className="font-mono text-[11px] text-zinc-300">
-                Tempo {promptPlan.remix_plan.time_pitch.tempo_ratio}x · Reverb{" "}
-                {promptPlan.remix_plan.reverb.enabled
-                  ? `${promptPlan.remix_plan.reverb.profile} (wet ${promptPlan.remix_plan.reverb.wet_level})`
-                  : "off"}
-                {promptPlan.remix_plan.spatial_8d.enabled ? " · 8D on" : ""}
-                {promptPlan.remix_plan.ambience.length > 0
-                  ? ` · Ambience: ${promptPlan.remix_plan.ambience.map((a) => a.name).join(", ")}`
-                  : ""}
-              </div>
-
-              {promptPlan.rule_traces.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {promptPlan.rule_traces.map((chip, idx) => (
-                    <span
-                      key={`prompt-trace-${idx}`}
-                      className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-[11px] text-zinc-300"
-                    >
-                      {chip}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {promptPlan.warnings && promptPlan.warnings.length > 0 && (
-                <div className="space-y-0.5 text-[11px] text-amber-400">
-                  {promptPlan.warnings.map((w, idx) => (
-                    <p key={`warn-${idx}`}>Warning: {w}</p>
-                  ))}
-                </div>
-              )}
-
-              {promptPlan.intent && (
-                <form
-                  onSubmit={handleSavePromptAdaptivePreset}
-                  className="flex flex-wrap items-center gap-1.5 border-t border-zinc-800/80 pt-2"
-                >
-                  <input
-                    type="text"
-                    value={promptPresetName}
-                    onChange={(e) => {
-                      setPromptPresetName(e.target.value);
-                      setPromptPresetSaved(false);
-                    }}
-                    placeholder="Preset name..."
-                    className="w-48 rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-100"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!promptPresetName.trim() || savingPromptPreset}
-                    className="rounded border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-700 disabled:opacity-40"
-                  >
-                    {savingPromptPreset ? "Saving..." : "Save as Preset"}
-                  </button>
-                  {promptPresetSaved && (
-                    <span className="text-[11px] font-medium text-emerald-400">Saved!</span>
-                  )}
-                </form>
-              )}
-
-              {promptPlan.rag_examples && promptPlan.rag_examples.length > 0 && (
-                <div className="border-t border-zinc-800/80 pt-2">
-                  <p className="mb-1 text-[10px] uppercase tracking-wider text-zinc-500">
-                    RAG Matches
-                  </p>
-                  <ul className="space-y-1">
-                    {promptPlan.rag_examples.map((ex, idx) => (
-                      <li
-                        key={`rag-${idx}`}
-                        className="flex items-center justify-between gap-2 text-[11px] text-zinc-400"
-                      >
-                        <span className="truncate">
-                          [{ex.language}] {ex.prompt_text}
-                        </span>
-                        <span className="shrink-0 font-mono text-zinc-500">
-                          {(ex.similarity * 100).toFixed(0)}%
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-          )}
+              });
+            }}
+            bottomInset={12}
+          />
         </div>
       ) : (
         <div className="space-y-4 text-xs">

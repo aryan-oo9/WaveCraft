@@ -948,6 +948,10 @@ export function App() {
               {activeView === "studio" && (
                 <div className="rounded-2xl border border-white/[0.10] bg-[#0d1118]/70 p-4 backdrop-blur-xl">
                   <RemixStudioPanel
+                    trackId={selectedTrack.id}
+                    trackTitle={selectedTrack.title}
+                    trackArtist={selectedTrack.artist ?? undefined}
+                    trackKey={selectedTrack.song_dna?.musical_key ?? null}
                     trackReady={selectedTrack.status === "ready"}
                     trackBpm={selectedTrack.song_dna?.bpm ?? null}
                     stemsCached={selectedTrack.stems_cached}
