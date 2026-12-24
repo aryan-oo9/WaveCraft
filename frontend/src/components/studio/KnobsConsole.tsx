@@ -199,9 +199,9 @@ const DRAG_RANGE_PX = 180;
 const TICKS = 23;
 
 const SIZES = {
-  sm: { px: 54, box: 54 },
-  md: { px: 66, box: 66 },
-  lg: { px: 96, box: 118 }, // extra room for the tick ring
+  sm: { px: 68, box: 68 },
+  md: { px: 88, box: 88 },
+  lg: { px: 124, box: 142 }, // extra room for the tick ring
 } as const;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -470,7 +470,7 @@ export function RotaryKnob({
           </g>
         </svg>
       </div>
-      <span className="mt-1 whitespace-nowrap text-[10px] leading-4 text-white/50">
+      <span className="mt-0.5 whitespace-nowrap text-[10px] leading-4 text-white/50">
         {label}
       </span>
       <span className={`whitespace-nowrap text-[11px] font-medium leading-4 tabular-nums ${changed ? "text-white" : "text-white/70"}`}>
@@ -488,9 +488,9 @@ function Module({ title, icon, active, aside, children, className = "" }: {
   return (
     <section
       aria-label={title}
-      className={`kc-panel ${active ? "kc-panel-active" : ""} flex min-w-0 flex-col rounded-xl p-3 ${className}`}
+      className={`kc-panel ${active ? "kc-panel-active" : ""} flex min-w-0 flex-col rounded-xl px-3.5 py-2.5 ${className}`}
     >
-      <header className="mb-2 flex min-h-7 flex-wrap items-center justify-between gap-2">
+      <header className="mb-1.5 flex min-h-6 flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-1.5 text-[12px] font-semibold tracking-tight text-white/85">
           {icon && (
             <span className="flex shrink-0 opacity-85" style={{ color: "var(--kc-accent)" }}>
@@ -734,7 +734,7 @@ export function KnobsConsole(props: KnobsConsoleProps) {
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           {/* Row 1 */}
           <Module title="Stems" icon={<Layers size={13} />} active={stemsActive}>
-            <div className="flex flex-1 items-center justify-around gap-1">
+            <div className="flex flex-1 items-center justify-around gap-2">
               {STEMS.map(([label, gainKey, muteKey]) => {
                 const muted = s[muteKey];
                 return (
@@ -787,7 +787,7 @@ export function KnobsConsole(props: KnobsConsoleProps) {
             active={reverbActive}
             aside={<Select label="Reverb profile" options={PROFILES} value={s.reverb_profile} onChange={(reverb_profile) => onChange({ reverb_profile })} />}
           >
-            <div className="flex flex-1 items-center justify-around gap-1">
+            <div className="flex flex-1 items-center justify-around gap-2">
               {knob("reverb_wet", { label: "Wet", min: 0, max: 1, step: 0.01, formatValue: gain })}
               {knob("reverb_highpass_hz", { label: "HPF", min: 20, max: 2000, step: 10, origin: 250, scale: "log", formatValue: hz })}
               {knob("reverb_lowpass_hz", { label: "LPF", min: 1000, max: 20000, step: 100, origin: 9000, scale: "log", formatValue: hz })}
@@ -813,7 +813,7 @@ export function KnobsConsole(props: KnobsConsoleProps) {
 
           {/* Row 3 */}
           <Module title="Tone / Lo-Fi & Drive" icon={<SlidersHorizontal size={13} />} active={toneActive}>
-            <div className="grid flex-1 grid-cols-3 content-around justify-items-center gap-y-3">
+            <div className="grid flex-1 grid-cols-3 content-around justify-items-center gap-x-2 gap-y-2">
               {knob("lowpass_hz", { label: "Lowpass", min: 400, max: 20000, step: 100, origin: 20000, scale: "log", formatValue: (v) => (v >= 20000 ? "Off" : hz(v)) })}
               {knob("highpass_hz", { label: "Highpass", min: 20, max: 1000, step: 5, scale: "log", formatValue: hz })}
               {knob("bass_boost_db", { label: "Bass (dB)", bipolar: true, min: -12, max: 12, step: 0.5, formatValue: signed })}
