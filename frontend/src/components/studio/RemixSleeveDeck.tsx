@@ -194,7 +194,7 @@ export default function RemixSleeveDeck({
     <section
       aria-label="Your Remix Collection"
       onKeyDown={handleKey}
-      className={`wc-deck relative w-full overflow-hidden rounded-3xl border border-white/10 bg-[#0d1118]/75 p-4 text-white backdrop-blur-xl ${className}`}
+      className={`wc-deck relative w-full overflow-hidden rounded-3xl border border-white/[0.06] bg-[#08090c] p-4 text-white ${className}`}
       style={{ "--wc-deck-accent": accent } as CSSProperties}
     >
       <style href="wavecraft-remix-deck" precedence="default">
@@ -419,7 +419,7 @@ export default function RemixSleeveDeck({
                           className={`flex min-h-[42px] w-full cursor-pointer items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-left transition-colors ${
                             isFront
                               ? "text-white"
-                              : "border-white/[0.07] bg-white/[0.02] text-white/75 hover:border-white/15 hover:bg-white/[0.05] hover:text-white"
+                              : "border-white/[0.05] bg-[#0d0f13] text-white/75 hover:border-white/[0.10] hover:bg-[#12151b] hover:text-white"
                           } ${FOCUS}`}
                         >
                           <span className="flex min-w-0 flex-1 items-center gap-2">

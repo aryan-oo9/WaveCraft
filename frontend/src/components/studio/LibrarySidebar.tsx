@@ -136,7 +136,6 @@ export default function LibrarySidebar({
 }: LibrarySidebarProps) {
   const { accent } = MOODS[mood];
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
-  const grainId = `wc-lib-grain-${uid}`;
   const edgeId = `wc-lib-edge-${uid}`;
   const [query, setQuery] = useState("");
   const [tip, setTip] = useState<Tip | null>(null);
@@ -284,34 +283,26 @@ export default function LibrarySidebar({
         ref={rootRef}
         className="relative flex h-full min-h-0 flex-col pb-[var(--wc-sidebar-clearance,0px)]"
       >
-        {/* Frosted glass, clipped to the silhouette so the blur follows the curve */}
+        {/* Solid deep charcoal-black fill, clipped to the S-curve silhouette */}
         <div
           ref={glassRef}
           aria-hidden
-          className="pointer-events-none absolute inset-y-0 -right-7 left-0 bg-[#0d1118]/78 backdrop-blur-xl backdrop-saturate-140"
-        >
-          <svg className="absolute inset-0 size-full opacity-[0.06]">
-            <filter id={grainId}>
-              <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" stitchTiles="stitch" />
-              <feColorMatrix type="saturate" values="0" />
-            </filter>
-            <rect width="100%" height="100%" filter={`url(#${grainId})`} />
-          </svg>
-        </div>
+          className="pointer-events-none absolute inset-y-0 -right-7 left-0 bg-[#08090c]"
+        />
 
-        {/* One hairline along the right edge only */}
+        {/* Subtle hairline along the right edge only */}
         <svg
           aria-hidden
           className="pointer-events-none absolute top-0 left-0 size-full overflow-visible"
           fill="none"
         >
           <linearGradient ref={gradientRef} id={edgeId} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0">
-            {[0.42, 0.22, 0.6, 0.18, 0.07].map((opacity, i) => (
+            {[0.07, 0.06, 0.08, 0.06, 0.04].map((opacity, i) => (
               <stop
                 key={i}
                 offset={i === 4 ? 1 : 0}
                 stopOpacity={opacity}
-                style={{ stopColor: `color-mix(in srgb, ${ACCENT} 40%, white)` }}
+                style={{ stopColor: "#ffffff" }}
               />
             ))}
           </linearGradient>

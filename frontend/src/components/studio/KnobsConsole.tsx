@@ -118,13 +118,10 @@ const STYLES = `
 @property --kc-deep { syntax: "<color>"; inherits: true; initial-value: #064e3b; }
 
 .kc-root { transition: --kc-accent .4s ease, --kc-deep .4s ease; color-scheme: dark; }
-.kc-surface { background: rgba(15,18,26,.72); border: 1px solid rgba(255,255,255,.07);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.04); backdrop-filter: blur(18px); }
-.kc-panel { background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.07);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.04); }
+.kc-surface { background: #07080b; border: 1px solid rgba(255,255,255,.06); }
+.kc-panel { background: #0a0b0f; border: 1px solid rgba(255,255,255,.06); }
 .kc-panel-active {
   border-color: color-mix(in srgb, var(--kc-accent) 26%, transparent);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--kc-accent) 6%, transparent) 0%, rgba(255,255,255,.025) 45%);
 }
 .kc-scroll { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.1) transparent; }
 .kc-focus:focus-visible { outline: 2px solid var(--kc-accent); outline-offset: 2px; }
@@ -333,7 +330,6 @@ export function RotaryKnob({
   const arcStart = Math.min(frac, originFrac) * 100;
   const arcLength = Math.abs(frac - originFrac) * 100;
   const angle = START + frac * SWEEP;
-  const changed = value !== defaultValue;
   const [x0, y0] = polar(c, arcR, START);
   const [x1, y1] = polar(c, arcR, START + SWEEP);
   const arcPath = `M ${x0} ${y0 - bevel} A ${arcR} ${arcR} 0 1 1 ${x1} ${y1 - bevel}`;
@@ -525,11 +521,10 @@ export function RotaryKnob({
           </g>
         </svg>
       </div>
-      <span className="mt-0.5 whitespace-nowrap text-[10px] leading-4 text-white/50">
-        {label}
-      </span>
-      <span className={`whitespace-nowrap text-[11px] font-medium leading-4 tabular-nums ${changed ? "text-white" : "text-white/70"}`}>
-        {text}
+      <span className="mt-0.5 flex items-center justify-center whitespace-nowrap">
+        <span className="text-[11px] text-zinc-400">{label}</span>
+        <span className="mx-1 text-zinc-600">·</span>
+        <span className="text-[11.5px] font-medium tabular-nums text-white">{text}</span>
       </span>
     </div>
   );
@@ -543,7 +538,7 @@ function Module({ title, icon, active, aside, children, className = "" }: {
   return (
     <section
       aria-label={title}
-      className={`kc-panel ${active ? "kc-panel-active" : ""} flex min-w-0 flex-col rounded-xl px-3.5 py-2.5 ${className}`}
+      className={`kc-panel ${active ? "kc-panel-active" : ""} flex min-w-0 flex-col rounded-xl px-3.5 py-2 ${className}`}
     >
       <header className="mb-1.5 flex min-h-6 flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-1.5 text-[12px] font-semibold tracking-tight text-white/85">
@@ -785,8 +780,8 @@ export function KnobsConsole(props: KnobsConsoleProps) {
     >
       <style>{STYLES}</style>
 
-      <div className="kc-scroll min-h-0 flex-1 overflow-y-auto px-3.5 py-3">
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+      <div className="kc-scroll min-h-0 flex-1 overflow-y-auto px-3.5 py-2.5">
+        <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
           {/* Row 1 */}
           <Module title="Stems" icon={<Layers size={13} />} active={stemsActive}>
             <div className="flex flex-1 items-center justify-around gap-2">

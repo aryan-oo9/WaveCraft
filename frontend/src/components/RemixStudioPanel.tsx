@@ -871,7 +871,7 @@ export function RemixStudioPanel({
   return (
     <div className="space-y-3.5">
       <div className="flex flex-col gap-2.5">
-        <div className="inline-flex w-full rounded-xl border border-white/10 bg-black/30 p-1 text-xs">
+        <div className="inline-flex w-full rounded-xl border border-white/[0.06] bg-[#0a0b0f] p-1 text-xs">
           {(
             [
               { id: "presets", label: "Presets", icon: null },

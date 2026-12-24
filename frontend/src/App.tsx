@@ -69,15 +69,6 @@ import type {
 
 type StudioView = "studio" | "lyrics" | "visualizer";
 
-const MOOD_GLOW_RGBA: Record<VinylMood, string> = {
-  original: "rgba(16, 185, 129, 0.14)",
-  slowed: "rgba(99, 102, 241, 0.15)",
-  lofi: "rgba(245, 158, 11, 0.14)",
-  energy: "rgba(244, 63, 94, 0.15)",
-  spatial: "rgba(6, 182, 212, 0.15)",
-  custom: "rgba(139, 92, 246, 0.15)",
-};
-
 function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
   const mins = Math.floor(seconds / 60);
@@ -741,14 +732,9 @@ export function App() {
   );
 
   return (
-    <div
-      className="relative h-screen overflow-hidden flex flex-col bg-[#090b0f] text-zinc-100"
-      style={{
-        backgroundImage: `radial-gradient(ellipse 70% 45% at 50% 100%, ${MOOD_GLOW_RGBA[vinylMood]}, transparent 70%)`,
-      }}
-    >
+    <div className="relative h-screen overflow-hidden flex flex-col bg-[#050607] text-zinc-100">
       {/* Top Slim Header (~52px) */}
-      <header className="h-[52px] shrink-0 border-b border-white/10 bg-[#0d1016]/90 backdrop-blur-md px-4 flex items-center justify-between gap-4">
+      <header className="h-[52px] shrink-0 border-b border-white/[0.06] bg-[#08090c] px-4 flex items-center justify-between gap-4">
         <div className="flex items-center gap-2.5">
           <div className="flex h-7 w-7 items-center justify-center rounded-md border border-emerald-500/40 bg-emerald-500/15 font-mono text-xs font-bold text-emerald-300">
             W
@@ -840,7 +826,7 @@ export function App() {
 
         {/* Center Workspace Column (flex-1, hosts scrollable content + contained FloatingTransportDock) */}
         <div className="relative flex min-w-0 flex-1 flex-col">
-          <main className="flex-1 min-h-0 overflow-y-auto bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.06),_transparent_55%)] pl-7 pr-5 pt-5 pb-40 space-y-4">
+          <main className="flex-1 min-h-0 overflow-y-auto pl-7 pr-5 pt-5 pb-40 space-y-4">
           {activeJobId && (
             <JobStatusBar jobId={activeJobId} onFinished={handleJobFinished} />
           )}
@@ -861,7 +847,7 @@ export function App() {
           {selectedTrack ? (
             <>
               {activeView === "studio" && (
-                <div className="rounded-xl border border-white/10 bg-[#11141b] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+                <div className="rounded-xl border border-white/[0.06] bg-[#0a0b0f] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] min-w-0">
                     {selectedHasDna ? (
                       <>
@@ -946,7 +932,7 @@ export function App() {
               />
 
               {activeView === "studio" && (
-                <div className="rounded-2xl border border-white/[0.10] bg-[#0d1118]/70 p-4 backdrop-blur-xl">
+                <div className="rounded-2xl border border-white/[0.06] bg-[#0a0b0f] p-4">
                   <RemixStudioPanel
                     trackId={selectedTrack.id}
                     trackTitle={selectedTrack.title}
@@ -1024,7 +1010,7 @@ export function App() {
               )}
 
               {activeView === "visualizer" && (
-                <div className="flex flex-col items-center justify-center rounded-2xl border border-white/[0.10] bg-[#0d1118]/70 p-16 text-center backdrop-blur-xl space-y-2">
+                <div className="flex flex-col items-center justify-center rounded-2xl border border-white/[0.06] bg-[#0a0b0f] p-16 text-center space-y-2">
                   <Activity className="h-7 w-7 text-zinc-400" />
                   <h2 className="text-sm font-semibold text-zinc-200">
                     Visualizer & Spatial Orbit — coming next
