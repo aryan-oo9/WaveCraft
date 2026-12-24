@@ -147,14 +147,16 @@ export default function VinylDock({
             />
           ))}
 
-          {/* Mode chip */}
-          <span className="absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full border border-white/10 bg-black/55 px-2 py-0.5 text-[10px] font-medium tracking-wide text-white/85 backdrop-blur-md">
-            <span
-              className="size-1.5 shrink-0 rounded-full transition-colors duration-700"
-              style={{ backgroundColor: accent }}
-            />
-            <span className="truncate">{modeLabel}</span>
-          </span>
+          {/* Mode chip (hidden during Original playback) */}
+          {mood !== "original" && (
+            <span className="absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full border border-white/10 bg-black/55 px-2 py-0.5 text-[10px] font-medium tracking-wide text-white/85 backdrop-blur-md">
+              <span
+                className="size-1.5 shrink-0 rounded-full transition-colors duration-700"
+                style={{ backgroundColor: accent }}
+              />
+              <span className="truncate">{modeLabel}</span>
+            </span>
+          )}
 
           {/* Glass Play/Pause overlay */}
           <span className="absolute inset-0 grid place-items-center bg-black/25 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100">

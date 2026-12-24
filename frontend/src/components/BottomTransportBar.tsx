@@ -2,17 +2,9 @@ import { Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { useMemo } from "react";
 import type { RemixItem, Track } from "../types/wavecraft";
 import LiquidVolumeBar from "./studio/LiquidVolumeBar";
+import MarqueeText from "./studio/MarqueeText";
 import SectionProgressBar from "./studio/SectionProgressBar";
 import type { VinylMood } from "./studio/VinylDock";
-
-const MOOD_ACCENTS: Record<VinylMood, string> = {
-  original: "#10b981",
-  slowed: "#6366f1",
-  lofi: "#f59e0b",
-  energy: "#f43f5e",
-  spatial: "#06b6d4",
-  custom: "#8b5cf6",
-};
 
 interface BottomTransportBarProps {
   track: Track | null;
@@ -65,10 +57,6 @@ export function BottomTransportBar({
   onToggleMute,
 }: BottomTransportBarProps) {
   const remixReady = activeRemix?.render.status === "completed";
-  const remixLabel = activeRemix
-    ? `${activeRemix.intent?.style ?? activeRemix.mode} (${activeRemix.render.remix_plan.time_pitch.tempo_ratio}x)`
-    : null;
-  const moodAccent = MOOD_ACCENTS[mood];
 
   const scaledSegments = useMemo(() => {
     const raw = track?.song_dna?.segments;
@@ -84,48 +72,30 @@ export function BottomTransportBar({
 
   const artistLine =
     track?.artist || track?.song_dna?.metadata?.artist || "Unknown artist";
-  const detailsLine = track
-    ? [
-        track.song_dna?.metadata?.album,
-        track.song_dna?.metadata?.year,
-        track.song_dna?.metadata?.genre,
-      ]
-        .filter(Boolean)
-        .join(" · ")
+  const rawAlbum = track?.song_dna?.metadata?.album?.replace(/\s*-\s*Single$/i, "").trim() ?? "";
+  const cleanAlbum =
+    track && rawAlbum && rawAlbum.toLowerCase() !== track.title.trim().toLowerCase()
+      ? rawAlbum
+      : "";
+  const subtitleLine = track
+    ? [artistLine, cleanAlbum, track.song_dna?.metadata?.year].filter(Boolean).join(" • ")
     : "";
 
   return (
     <footer className="h-[82px] shrink-0 border-t border-white/10 bg-[#0d1016]/95 backdrop-blur-md px-4 flex items-center justify-between gap-4">
-      {/* Left: Track Info (directly under docked VinylDock) */}
-      <div className="flex items-center gap-3 min-w-0 w-1/4">
+      {/* Left: YouTube Music 2-line Track Info with Spotify Marquee */}
+      <div className="flex items-center min-w-0 w-1/4">
         {track ? (
-          <div className="min-w-0 w-full space-y-0.5 leading-tight">
-            <div className="flex items-center gap-2 min-w-0">
-              <p title={track.title} className="truncate text-xs font-semibold text-zinc-100">
-                {track.title}
-              </p>
-              <span
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[10px] font-medium transition-colors duration-500"
-                style={{
-                  borderColor: `${moodAccent}55`,
-                  backgroundColor: `${moodAccent}18`,
-                  color: "#f4f4f5",
-                }}
-              >
-                <span
-                  className="size-1.5 rounded-full transition-colors duration-500"
-                  style={{ backgroundColor: moodAccent }}
-                />
-                {effectiveMode === "remix" && remixLabel ? remixLabel : "Original"}
-              </span>
-            </div>
-            <p title={artistLine} className="truncate text-[11px] text-zinc-400">
-              {artistLine}
-            </p>
-            {detailsLine && (
-              <p title={detailsLine} className="truncate text-[11px] text-white/45">
-                {detailsLine}
-              </p>
+          <div className="flex flex-col justify-center gap-0.5 min-w-0 w-full">
+            <MarqueeText
+              text={track.title}
+              className="text-[14px] font-semibold leading-tight text-white"
+            />
+            {subtitleLine && (
+              <MarqueeText
+                text={subtitleLine}
+                className="text-[12px] leading-tight text-white/60"
+              />
             )}
           </div>
         ) : (
