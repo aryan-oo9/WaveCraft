@@ -17,7 +17,25 @@ import {
   type ReactNode,
 } from "react";
 import {
-  Check, Download, FileDown, LoaderCircle, Minus, Play, Plus, RotateCcw, Save, Volume2, VolumeX,
+  Activity,
+  AudioLines,
+  Check,
+  Download,
+  FileDown,
+  Gauge,
+  Layers,
+  LoaderCircle,
+  Minus,
+  Play,
+  Plus,
+  RotateCcw,
+  Save,
+  SlidersHorizontal,
+  Sparkles,
+  Timer,
+  Volume2,
+  VolumeX,
+  Waves,
 } from "lucide-react";
 
 /* ────────────────────────────── Contracts ────────────────────────────── */
@@ -104,6 +122,10 @@ const STYLES = `
   box-shadow: inset 0 1px 0 rgba(255,255,255,.04); backdrop-filter: blur(18px); }
 .kc-panel { background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.07);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.04); }
+.kc-panel-active {
+  border-color: color-mix(in srgb, var(--kc-accent) 26%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--kc-accent) 6%, transparent) 0%, rgba(255,255,255,.025) 45%);
+}
 .kc-scroll { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.1) transparent; }
 .kc-focus:focus-visible { outline: 2px solid var(--kc-accent); outline-offset: 2px; }
 .kc-ghost { color: rgba(255,255,255,.55); transition: background-color .15s, color .15s; }
@@ -114,6 +136,15 @@ const STYLES = `
   color: color-mix(in srgb, var(--kc-accent) 35%, white); }
 button.kc-tinted:hover:not(:disabled) { background: color-mix(in srgb, var(--kc-accent) 32%, transparent); }
 .kc-tinted:disabled { opacity: .4; }
+.kc-cta {
+  background: var(--kc-accent);
+  color: #07090d;
+  font-weight: 600;
+  box-shadow: 0 0 18px -4px color-mix(in srgb, var(--kc-accent) 70%, transparent);
+  transition: filter .15s, opacity .15s;
+}
+.kc-cta:hover:not(:disabled) { filter: brightness(1.08); }
+.kc-cta:disabled { opacity: .4; }
 .kc-field { background: rgba(8,10,15,.7); border: 1px solid rgba(255,255,255,.08);
   color: rgba(255,255,255,.85); }
 .kc-field option { background: #11141c; }
@@ -122,7 +153,7 @@ button.kc-tinted:hover:not(:disabled) { background: color-mix(in srgb, var(--kc-
 .kc-dial { touch-action: none; user-select: none; border-radius: 999px; transition: transform .15s; }
 .kc-dial[data-dragging="true"] { transform: scale(1.03); cursor: grabbing; }
 .kc-arc { transition: stroke-dasharray .15s, stroke-dashoffset .15s, opacity .15s;
-  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--kc-accent) 65%, transparent)); }
+  filter: drop-shadow(0 0 4.5px color-mix(in srgb, var(--kc-accent) 80%, transparent)); }
 .kc-pointer { transition: transform .15s; transform-origin: 0 0; }
 .kc-dial[data-dragging="true"] .kc-arc { transition: none;
   filter: drop-shadow(0 0 6px var(--kc-accent)); }
@@ -168,9 +199,9 @@ const DRAG_RANGE_PX = 180;
 const TICKS = 23;
 
 const SIZES = {
-  sm: { px: 46, box: 46 },
-  md: { px: 56, box: 56 },
-  lg: { px: 88, box: 108 }, // extra room for the tick ring
+  sm: { px: 38, box: 38 },
+  md: { px: 46, box: 46 },
+  lg: { px: 68, box: 84 }, // extra room for the tick ring
 } as const;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -364,15 +395,15 @@ export function RotaryKnob({
               );
             })}
 
-          <path d={arcPath} fill="none" stroke="rgba(255,255,255,.10)" strokeWidth="3" strokeLinecap="round" />
+          <path d={arcPath} fill="none" stroke="rgba(255,255,255,.10)" strokeWidth={size === "lg" ? 4 : 3.5} strokeLinecap="round" />
           <path
             className="kc-arc"
             data-arc
             d={arcPath}
             pathLength={100}
             fill="none"
-            stroke="var(--kc-accent)"
-            strokeWidth="3"
+            stroke="color-mix(in srgb, var(--kc-accent) 88%, white)"
+            strokeWidth={size === "lg" ? 4 : 3.5}
             strokeLinecap="round"
             strokeDasharray={`${lit ? arcLength : 0} 200`}
             strokeDashoffset={-arcStart}
@@ -406,13 +437,23 @@ export function RotaryKnob({
 
 /* ────────────────────────────── Rack pieces ──────────────────────────── */
 
-function Module({ title, aside, children, className = "" }: {
-  title: string; aside?: ReactNode; children: ReactNode; className?: string;
+function Module({ title, icon, active, aside, children, className = "" }: {
+  title: string; icon?: ReactNode; active?: boolean; aside?: ReactNode; children: ReactNode; className?: string;
 }) {
   return (
-    <section aria-label={title} className={`kc-panel flex min-w-0 flex-col rounded-xl p-3 ${className}`}>
-      <header className="mb-2 flex min-h-7 flex-wrap items-center justify-between gap-2">
-        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-white/55">{title}</h3>
+    <section
+      aria-label={title}
+      className={`kc-panel ${active ? "kc-panel-active" : ""} flex min-w-0 flex-col rounded-xl p-2.5 ${className}`}
+    >
+      <header className="mb-1.5 flex min-h-6 flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-1.5 text-[12px] font-semibold tracking-tight text-white/85">
+          {icon && (
+            <span className="flex shrink-0 opacity-85" style={{ color: "var(--kc-accent)" }}>
+              {icon}
+            </span>
+          )}
+          {title}
+        </h3>
         {aside}
       </header>
       {children}
@@ -533,7 +574,7 @@ function ActionDock({ isDirty, isBusy, onReset, onPreview30s, onRenderFull, onSa
   const button = "kc-focus flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium";
 
   return (
-    <footer className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-white/[0.07] px-3.5 pt-3">
+    <footer className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-white/[0.07] px-3 pt-2 pb-1">
       <form
         className="flex min-w-0 items-center gap-1.5"
         onSubmit={(e) => {
@@ -569,7 +610,7 @@ function ActionDock({ isDirty, isBusy, onReset, onPreview30s, onRenderFull, onSa
         <button type="button" onClick={onPreview30s} disabled={isBusy} className={`kc-ghost ${button} bg-white/[0.06]`}>
           <Play size={13} /> Preview 30s
         </button>
-        <button type="button" onClick={onRenderFull} disabled={isBusy} aria-busy={isBusy} className={`kc-tinted ${button}`}>
+        <button type="button" onClick={onRenderFull} disabled={isBusy} aria-busy={isBusy} className={`kc-cta ${button}`}>
           {isBusy ? <LoaderCircle size={13} className="animate-spin" /> : <Download size={13} />}
           Render Full
         </button>
@@ -587,9 +628,35 @@ type NumericKey = {
 type KnobConfig = Omit<RotaryKnobProps, "value" | "defaultValue" | "onChange">;
 
 export function KnobsConsole(props: KnobsConsoleProps) {
-  const { mood, value: s, onChange, trackBpm, bottomInset = 12 } = props;
+  const { mood, value: s, onChange, trackBpm, bottomInset = 10 } = props;
   const palette = MOOD_PALETTE[mood];
   const varispeed = s.time_mode === "varispeed";
+
+  const stemsActive =
+    s.vocals_muted ||
+    s.drums_muted ||
+    s.bass_muted ||
+    s.other_muted ||
+    s.vocals_gain !== 1 ||
+    s.drums_gain !== 1 ||
+    s.bass_gain !== 1 ||
+    s.other_gain !== 1;
+  const tempoActive = s.tempo_ratio !== 1 || s.time_mode === "stretch";
+  const reverbActive = s.reverb_profile !== "none" || s.reverb_wet > 0;
+  const spatialActive =
+    s.spatial_mode !== "off" ||
+    s.stereo_width !== 1 ||
+    s.mono_below_hz > 0 ||
+    s.ambience_name !== "none";
+  const toneActive =
+    s.lowpass_hz < 20000 ||
+    s.highpass_hz > 20 ||
+    s.bass_boost_db !== 0 ||
+    s.drive_db > 0 ||
+    s.mid_bump_db > 0 ||
+    s.bitcrush_bits < 24;
+  const dynamicsActive =
+    s.filter_sweep_enabled || s.sidechain_enabled || s.section_aware;
 
   const knob = (key: NumericKey, config: KnobConfig) => (
     <RotaryKnob
@@ -618,10 +685,10 @@ export function KnobsConsole(props: KnobsConsoleProps) {
     >
       <style>{STYLES}</style>
 
-      <div className="kc-scroll min-h-0 flex-1 overflow-y-auto px-3.5 py-3">
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+      <div className="kc-scroll min-h-0 flex-1 overflow-y-auto px-3 py-2">
+        <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
           {/* Row 1 */}
-          <Module title="Stems">
+          <Module title="Stems" icon={<Layers size={13} />} active={stemsActive}>
             <div className="flex flex-1 items-center justify-around gap-1">
               {STEMS.map(([label, gainKey, muteKey]) => {
                 const muted = s[muteKey];
@@ -634,8 +701,8 @@ export function KnobsConsole(props: KnobsConsoleProps) {
                       aria-label={`Mute ${label}`}
                       title={muted ? `Unmute ${label}` : `Mute ${label}`}
                       onClick={() => onChange({ [muteKey]: !muted })}
-                      className="kc-ghost kc-focus flex h-6 w-8 items-center justify-center rounded-md"
-                      style={muted ? { color: "#fda4af", background: "rgba(244,63,94,.14)" } : undefined}
+                      className="kc-ghost kc-focus flex h-6 w-9 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.03]"
+                      style={muted ? { color: "#fda4af", background: "rgba(244,63,94,.16)", borderColor: "rgba(244,63,94,.35)" } : undefined}
                     >
                       {muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
                     </button>
@@ -647,6 +714,8 @@ export function KnobsConsole(props: KnobsConsoleProps) {
 
           <Module
             title="Tempo & Pitch"
+            icon={<Gauge size={13} />}
+            active={tempoActive}
             aside={<Segmented label="Time mode" options={TIME_MODES} value={s.time_mode} onChange={(time_mode) => onChange({ time_mode })} />}
           >
             <div className="flex flex-1 items-center justify-center gap-2">
@@ -669,6 +738,8 @@ export function KnobsConsole(props: KnobsConsoleProps) {
           {/* Row 2 */}
           <Module
             title="Abbey Road Reverb"
+            icon={<Waves size={13} />}
+            active={reverbActive}
             aside={<Select label="Reverb profile" options={PROFILES} value={s.reverb_profile} onChange={(reverb_profile) => onChange({ reverb_profile })} />}
           >
             <div className="flex flex-1 items-center justify-around gap-1">
@@ -681,6 +752,8 @@ export function KnobsConsole(props: KnobsConsoleProps) {
 
           <Module
             title="Stereo & Spatial"
+            icon={<AudioLines size={13} />}
+            active={spatialActive}
             aside={<Segmented label="Spatial mode" options={SPATIAL} value={s.spatial_mode} onChange={(spatial_mode) => onChange({ spatial_mode })} />}
           >
             <div className="flex flex-1 items-center justify-around gap-2">
@@ -694,8 +767,8 @@ export function KnobsConsole(props: KnobsConsoleProps) {
           </Module>
 
           {/* Row 3 */}
-          <Module title="Tone / Lo-Fi & Drive">
-            <div className="grid flex-1 grid-cols-3 content-around justify-items-center gap-y-3">
+          <Module title="Tone / Lo-Fi & Drive" icon={<SlidersHorizontal size={13} />} active={toneActive}>
+            <div className="grid flex-1 grid-cols-3 content-around justify-items-center gap-y-1.5">
               {knob("lowpass_hz", { label: "Lowpass", min: 400, max: 20000, step: 100, origin: 20000, scale: "log", formatValue: (v) => (v >= 20000 ? "Off" : hz(v)) })}
               {knob("highpass_hz", { label: "Highpass", min: 20, max: 1000, step: 5, scale: "log", formatValue: hz })}
               {knob("bass_boost_db", { label: "Bass (dB)", bipolar: true, min: -12, max: 12, step: 0.5, formatValue: signed })}
@@ -705,9 +778,11 @@ export function KnobsConsole(props: KnobsConsoleProps) {
             </div>
           </Module>
 
-          <div className="flex min-w-0 flex-col gap-3">
+          <div className="flex min-w-0 flex-col gap-2">
             <Module
               title="BPM Delay"
+              icon={<Timer size={13} />}
+              active={s.delay_enabled}
               aside={<Toggle label={trackBpm ? `${Math.round(trackBpm)} BPM` : "Delay"} checked={s.delay_enabled} onChange={(delay_enabled) => onChange({ delay_enabled })} />}
             >
               <div className={`kc-dim flex flex-wrap items-center justify-between gap-2 ${s.delay_enabled ? "" : "pointer-events-none opacity-40"}`} inert={!s.delay_enabled}>
@@ -721,6 +796,8 @@ export function KnobsConsole(props: KnobsConsoleProps) {
             </Module>
             <Module
               title="Chorus / Wobble"
+              icon={<Sparkles size={13} />}
+              active={s.chorus_enabled}
               aside={<Toggle label="Chorus" checked={s.chorus_enabled} onChange={(chorus_enabled) => onChange({ chorus_enabled })} />}
             >
               <div className={`kc-dim flex justify-around ${s.chorus_enabled ? "" : "pointer-events-none opacity-40 [&_[data-arc]]:!opacity-0"}`} inert={!s.chorus_enabled}>
@@ -732,7 +809,7 @@ export function KnobsConsole(props: KnobsConsoleProps) {
           </div>
 
           {/* Row 4 */}
-          <Module title="Dynamics & Automation" className="lg:col-span-2">
+          <Module title="Dynamics & Automation" icon={<Activity size={13} />} active={dynamicsActive} className="lg:col-span-2">
             <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
               <div className="flex items-center gap-3">
                 <Toggle label="DJ Filter Sweep" checked={s.filter_sweep_enabled} onChange={(filter_sweep_enabled) => onChange({ filter_sweep_enabled })} />
