@@ -199,9 +199,9 @@ const DRAG_RANGE_PX = 180;
 const TICKS = 23;
 
 const SIZES = {
-  sm: { px: 38, box: 38 },
-  md: { px: 46, box: 46 },
-  lg: { px: 68, box: 84 }, // extra room for the tick ring
+  sm: { px: 54, box: 54 },
+  md: { px: 66, box: 66 },
+  lg: { px: 96, box: 118 }, // extra room for the tick ring
 } as const;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -218,7 +218,7 @@ export function RotaryKnob({
 }: RotaryKnobProps) {
   const gradientId = useId();
   const dialRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ y: number; frac: number; last: number } | null>(null);
+  const drag = useRef<{ x: number; frac: number; last: number } | null>(null);
   const wheelArmed = useRef(false);
   const wheelSum = useRef(0);
   const [hover, setHover] = useState(false);
@@ -276,18 +276,18 @@ export function RotaryKnob({
     e.preventDefault();
     e.currentTarget.focus({ preventScroll: true });
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { y: e.clientY, frac: toFrac(value), last: value };
+    drag.current = { x: e.clientX, frac: toFrac(value), last: value };
     setDragging(true);
   };
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     wheelArmed.current = true;
     const d = drag.current;
     if (!d) return;
-    const dy = d.y - e.clientY;
-    if (dy === 0) return;
-    d.y = e.clientY;
+    const dx = e.clientX - d.x;
+    if (dx === 0) return;
+    d.x = e.clientX;
     // Accumulate unquantized travel so Shift-fine works with coarse steps.
-    d.frac = clamp(d.frac + (dy / DRAG_RANGE_PX) * (e.shiftKey ? 0.2 : 1), 0, 1);
+    d.frac = clamp(d.frac + (dx / DRAG_RANGE_PX) * (e.shiftKey ? 0.2 : 1), 0, 1);
     const next = quantize(fromFrac(d.frac));
     if (next !== d.last) {
       d.last = next;
@@ -342,7 +342,7 @@ export function RotaryKnob({
           role="tooltip"
           className="pointer-events-none absolute bottom-full z-30 mb-1 whitespace-nowrap rounded-full border border-white/10 bg-[#0d1017]/95 px-2 py-0.5 text-[10px] tabular-nums text-white/75 shadow-lg"
         >
-          {dragging ? `${text} · Shift = fine` : "Drag ↕ · 2× click reset"}
+          {dragging ? `${text} · Shift = fine` : "Drag ↔ · 2× click reset"}
         </span>
       )}
       <div
@@ -354,10 +354,10 @@ export function RotaryKnob({
         aria-valuemax={max}
         aria-valuenow={value}
         aria-valuetext={text}
-        aria-orientation="vertical"
+        aria-orientation="horizontal"
         aria-disabled={disabled || undefined}
         data-dragging={dragging}
-        className="kc-dial kc-focus cursor-ns-resize"
+        className="kc-dial kc-focus cursor-ew-resize"
         style={{ width: box, height: box }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -458,8 +458,7 @@ export function RotaryKnob({
           </g>
         </svg>
       </div>
-      <span className="mt-1 flex items-center gap-1 whitespace-nowrap text-[10px] leading-4 text-white/50">
-        {changed && !disabled && <span className="h-1 w-1 rounded-full" style={{ background: "var(--kc-accent)" }} />}
+      <span className="mt-1 whitespace-nowrap text-[10px] leading-4 text-white/50">
         {label}
       </span>
       <span className={`whitespace-nowrap text-[11px] font-medium leading-4 tabular-nums ${changed ? "text-white" : "text-white/70"}`}>
@@ -477,9 +476,9 @@ function Module({ title, icon, active, aside, children, className = "" }: {
   return (
     <section
       aria-label={title}
-      className={`kc-panel ${active ? "kc-panel-active" : ""} flex min-w-0 flex-col rounded-xl p-2.5 ${className}`}
+      className={`kc-panel ${active ? "kc-panel-active" : ""} flex min-w-0 flex-col rounded-xl p-3 ${className}`}
     >
-      <header className="mb-1.5 flex min-h-6 flex-wrap items-center justify-between gap-2">
+      <header className="mb-2 flex min-h-7 flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-1.5 text-[12px] font-semibold tracking-tight text-white/85">
           {icon && (
             <span className="flex shrink-0 opacity-85" style={{ color: "var(--kc-accent)" }}>
@@ -719,8 +718,8 @@ export function KnobsConsole(props: KnobsConsoleProps) {
     >
       <style>{STYLES}</style>
 
-      <div className="kc-scroll min-h-0 flex-1 overflow-y-auto px-3 py-2">
-        <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+      <div className="kc-scroll min-h-0 flex-1 overflow-y-auto px-3.5 py-3">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           {/* Row 1 */}
           <Module title="Stems" icon={<Layers size={13} />} active={stemsActive}>
             <div className="flex flex-1 items-center justify-around gap-1">
@@ -802,7 +801,7 @@ export function KnobsConsole(props: KnobsConsoleProps) {
 
           {/* Row 3 */}
           <Module title="Tone / Lo-Fi & Drive" icon={<SlidersHorizontal size={13} />} active={toneActive}>
-            <div className="grid flex-1 grid-cols-3 content-around justify-items-center gap-y-1.5">
+            <div className="grid flex-1 grid-cols-3 content-around justify-items-center gap-y-3">
               {knob("lowpass_hz", { label: "Lowpass", min: 400, max: 20000, step: 100, origin: 20000, scale: "log", formatValue: (v) => (v >= 20000 ? "Off" : hz(v)) })}
               {knob("highpass_hz", { label: "Highpass", min: 20, max: 1000, step: 5, scale: "log", formatValue: hz })}
               {knob("bass_boost_db", { label: "Bass (dB)", bipolar: true, min: -12, max: 12, step: 0.5, formatValue: signed })}
@@ -812,7 +811,7 @@ export function KnobsConsole(props: KnobsConsoleProps) {
             </div>
           </Module>
 
-          <div className="flex min-w-0 flex-col gap-2">
+          <div className="flex min-w-0 flex-col gap-3">
             <Module
               title="BPM Delay"
               icon={<Timer size={13} />}
