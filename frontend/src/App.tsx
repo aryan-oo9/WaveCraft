@@ -41,9 +41,10 @@ import { SongDnaPanel } from "./components/SongDnaPanel";
 import FloatingTransportDock from "./components/studio/FloatingTransportDock";
 import LibrarySidebar, { type LibraryTrackItem } from "./components/studio/LibrarySidebar";
 import MarqueeText from "./components/studio/MarqueeText";
+import MiniDiscProgress from "./components/studio/MiniDiscProgress";
 import RemixSleeveDeck, { type RemixSleeveItem } from "./components/studio/RemixSleeveDeck";
 import SectionProgressBar from "./components/studio/SectionProgressBar";
-import VinylDock, { type VinylMood } from "./components/studio/VinylDock";
+import type { VinylMood } from "./components/studio/VinylDock";
 import WaveVolumeBar from "./components/studio/WaveVolumeBar";
 import { UploadForm } from "./components/UploadForm";
 import {
@@ -614,10 +615,6 @@ export function App() {
       : 1.0;
 
   const vinylMood = resolveVinylMood(playbackState.effectiveMode, activeRemix);
-  const vinylModeLabel =
-    playbackState.effectiveMode === "remix" && activeRemix?.render.status === "completed"
-      ? `${activeRemix.intent?.style ?? activeRemix.mode} ${activeTempoRatio}x`
-      : "Original";
 
   const selectedHasDna = Boolean(
     selectedTrack &&
@@ -843,7 +840,7 @@ export function App() {
 
         {/* Center Workspace Column (flex-1, hosts scrollable content + contained FloatingTransportDock) */}
         <div className="relative flex min-w-0 flex-1 flex-col">
-          <main className="flex-1 min-h-0 overflow-y-auto bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.06),_transparent_55%)] pl-7 pr-5 pt-5 pb-56 space-y-4">
+          <main className="flex-1 min-h-0 overflow-y-auto bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.06),_transparent_55%)] pl-7 pr-5 pt-5 pb-36 space-y-4">
           {activeJobId && (
             <JobStatusBar jobId={activeJobId} onFinished={handleJobFinished} />
           )}
@@ -1075,7 +1072,7 @@ export function App() {
           )}
           </main>
 
-          {/* Floating Translucent Transport Dock + Levitating Vinyl (contained inside center workspace) */}
+          {/* Floating Translucent Transport Dock + Protruding MiniDiscProgress */}
           <FloatingTransportDock
             positioning="contained"
             mood={vinylMood}
@@ -1086,16 +1083,16 @@ export function App() {
             subtitle={dockSubtitle}
             elapsedLabel={formatTime(playbackState.currentTime)}
             durationLabel={formatTime(playbackState.duration)}
-            showVinyl={Boolean(selectedTrack)}
+            showVinyl={false}
             disabled={!selectedTrack || selectedTrack.status !== "ready"}
             onPlayPause={() => playerRef.current?.togglePlay()}
             onPrev={handlePrevTrack}
             onNext={handleNextTrack}
             onChangeSource={(src) => playerRef.current?.setMode(src)}
             renderText={(text, cls) => <MarqueeText text={text} className={cls} />}
-            vinylSlot={
+            discSlot={
               selectedTrack ? (
-                <VinylDock
+                <MiniDiscProgress
                   title={selectedTrack.title}
                   initials={getTrackInitials(selectedTrack.title)}
                   coverUrl={
@@ -1107,9 +1104,14 @@ export function App() {
                       : null
                   }
                   mood={vinylMood}
-                  modeLabel={vinylModeLabel}
+                  progress={
+                    playbackState.duration > 0
+                      ? playbackState.currentTime / playbackState.duration
+                      : 0
+                  }
                   isPlaying={playbackState.playing}
                   tempoRatio={activeTempoRatio}
+                  disabled={selectedTrack.status !== "ready"}
                   onTogglePlay={() => playerRef.current?.togglePlay()}
                 />
               ) : undefined

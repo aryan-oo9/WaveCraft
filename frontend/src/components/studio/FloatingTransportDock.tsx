@@ -24,6 +24,8 @@ export interface FloatingTransportDockProps {
   showVinyl?: boolean;
   /** Slot for `<VinylDock />`. */
   vinylSlot?: ReactNode;
+  /** Slot for `<MiniDiscProgress />` protruding on the left edge of the pill. */
+  discSlot?: ReactNode;
   /** Slot for `<SectionProgressBar />`. */
   progressSlot: ReactNode;
   /** Slot for `<LiquidVolumeBar />`. */
@@ -76,6 +78,7 @@ export default function FloatingTransportDock({
   durationLabel,
   showVinyl = true,
   vinylSlot,
+  discSlot,
   progressSlot,
   volumeSlot,
   renderText,
@@ -139,10 +142,15 @@ export default function FloatingTransportDock({
           </div>
         )}
 
-        {/* Row 2: glass pill. No overflow or backdrop-filter here, so slot tooltips stay intact. */}
+        {/* Row 2: glass pill. No overflow or backdrop-filter here, so slot tooltips and discSlot stay intact. */}
         <div
           className={`pointer-events-auto relative z-10 w-full rounded-[28px] shadow-[0_18px_45px_rgba(0,0,0,0.6),0_4px_14px_rgba(0,0,0,0.4)] ${className}`}
         >
+          {discSlot && (
+            <div className="pointer-events-auto absolute top-1/2 -left-4 z-20 -translate-y-1/2">
+              {discSlot}
+            </div>
+          )}
           {/* Glass surface, clipped on its own layer */}
           <div
             aria-hidden
@@ -199,7 +207,11 @@ export default function FloatingTransportDock({
             />
           )}
 
-          <div className="relative flex items-center gap-4 px-5 py-2.5 max-[900px]:gap-3 max-[900px]:px-3.5 max-[640px]:flex-wrap max-[640px]:gap-y-1">
+          <div
+            className={`relative flex items-center gap-4 py-2.5 pr-5 max-[900px]:gap-3 max-[900px]:pr-3.5 max-[640px]:flex-wrap max-[640px]:gap-y-1 ${
+              discSlot ? "pl-[84px] max-[900px]:pl-[80px]" : "pl-5 max-[900px]:pl-3.5"
+            }`}
+          >
             {/* Left: track info */}
             <div className="flex max-w-[280px] min-w-0 flex-[0.9] flex-col justify-center gap-0.5 max-[900px]:max-w-[160px] max-[640px]:max-w-none">
               {text(title, "text-[14px] font-semibold text-white")}
