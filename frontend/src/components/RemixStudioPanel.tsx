@@ -1,6 +1,8 @@
 import {
   Box,
   Check,
+  ChevronDown,
+  ChevronUp,
   Coffee,
   Disc3,
   Droplets,
@@ -316,6 +318,7 @@ export function RemixStudioPanel({
 }: RemixStudioPanelProps) {
   const moodAccent = PRESET_MOOD_STYLES[mood].accent;
   const [tab, setTab] = useState<"presets" | "prompt" | "knobs" | "info">("presets");
+  const [rationaleOpen, setRationaleOpen] = useState(false);
 
   useEffect(() => {
     if (requestedTab) {
@@ -634,76 +637,120 @@ export function RemixStudioPanel({
             })}
           </div>
 
-          {currentPlan && (
-            <div className="rounded-xl border border-white/10 bg-black/30 px-3.5 py-2.5 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2.5">
-                <div className="flex flex-wrap items-center gap-2 min-w-0 text-xs">
-                  <span
-                    className="size-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: moodAccent }}
-                  />
-                  {activePreset && (
-                    <span className="font-semibold text-white truncate">{activePreset.name}</span>
-                  )}
-                  <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono text-[11px] text-zinc-300">
-                    Tempo {currentPlan.remix_plan.time_pitch.tempo_ratio}x
-                  </span>
-                  <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono text-[11px] text-zinc-300">
-                    Reverb{" "}
-                    {currentPlan.remix_plan.reverb.enabled
-                      ? `${currentPlan.remix_plan.reverb.profile} ${Math.round((currentPlan.remix_plan.reverb.wet_level ?? 0) * 100)}%`
-                      : "off"}
-                  </span>
-                </div>
+          {/* Selected Preset Action Dock + Collapsible DSP Rationale */}
+          {(() => {
+            const dockMood = activePreset ? resolvePresetMood(activePreset) : mood;
+            const dockAccent = PRESET_MOOD_STYLES[dockMood].accent;
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setKnobPlan(hydrateKnobPlan(currentPlan.remix_plan));
-                      setTab("knobs");
-                    }}
-                    className="rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-white/10 transition-colors"
-                  >
-                    Tweak in Knobs
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!trackReady || rendering}
-                    onClick={() => onRenderPlan(currentPlan.remix_plan, "preset", true)}
-                    className="rounded-lg border border-white/15 bg-white/[0.06] px-2.5 py-1 text-xs font-medium text-zinc-100 hover:bg-white/10 disabled:opacity-40 transition-colors"
-                  >
-                    Preview 30s
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!trackReady || rendering}
-                    onClick={() => onRenderPlan(currentPlan.remix_plan, "preset", false)}
-                    style={{
-                      backgroundColor: moodAccent,
-                      boxShadow: `0 0 16px ${moodAccent}44`,
-                    }}
-                    className="rounded-lg px-3.5 py-1 text-xs font-semibold text-[#05070a] hover:brightness-110 disabled:opacity-40 transition-all"
-                  >
-                    {rendering ? "Queuing..." : "Render Full"}
-                  </button>
+            if (!currentPlan) {
+              return (
+                <div className="flex min-h-[54px] items-center justify-between rounded-xl border border-white/[0.08] bg-black/30 px-3.5 py-2.5 text-xs text-white/45">
+                  <span>Select a preset above to preview or render</span>
                 </div>
-              </div>
+              );
+            }
 
-              {currentPlan.rule_traces.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {currentPlan.rule_traces.map((chip, idx) => (
-                    <span
-                      key={`${chip}-${idx}`}
-                      className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono text-[10px] text-zinc-300"
-                    >
-                      {chip}
+            return (
+              <div className="rounded-xl border border-white/10 bg-black/30 overflow-hidden">
+                <div className="flex min-h-[54px] flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0 text-xs">
+                    {activePreset && (
+                      <span
+                        className="grid size-6 shrink-0 place-items-center rounded-lg"
+                        style={{ backgroundColor: `${dockAccent}22`, color: dockAccent }}
+                      >
+                        <PresetIcon preset={activePreset} mood={dockMood} />
+                      </span>
+                    )}
+                    <span className="font-semibold text-white truncate">
+                      {activePreset?.name ?? "Selected Preset"}
                     </span>
-                  ))}
+                    <span className="font-mono text-[11px] text-white/55">
+                      Tempo {currentPlan.remix_plan.time_pitch.tempo_ratio.toFixed(2)}× · Reverb{" "}
+                      {currentPlan.remix_plan.reverb.enabled
+                        ? `${currentPlan.remix_plan.reverb.profile} ${Math.round(
+                            (currentPlan.remix_plan.reverb.wet_level ?? 0) * 100,
+                          )}%`
+                        : "off"}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setKnobPlan(hydrateKnobPlan(currentPlan.remix_plan));
+                        setTab("knobs");
+                      }}
+                      className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-white/10 transition-colors"
+                    >
+                      Tweak in Knobs
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!trackReady || rendering}
+                      onClick={() => onRenderPlan(currentPlan.remix_plan, "preset", true)}
+                      className="rounded-lg border border-white/15 bg-white/[0.06] px-2.5 py-1 text-xs font-medium text-zinc-100 hover:bg-white/10 disabled:opacity-40 transition-colors"
+                    >
+                      Preview 30s
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!trackReady || rendering}
+                      onClick={() => onRenderPlan(currentPlan.remix_plan, "preset", false)}
+                      style={{
+                        backgroundColor: dockAccent,
+                        boxShadow: `0 0 16px ${dockAccent}44`,
+                      }}
+                      className="rounded-lg px-3.5 py-1 text-xs font-semibold text-[#05070a] hover:brightness-110 disabled:opacity-40 transition-all"
+                    >
+                      {rendering ? "Queuing..." : "Render Full"}
+                    </button>
+                  </div>
                 </div>
-              )}
-            </div>
-          )}
+
+                {currentPlan.rule_traces.length > 0 && (
+                  <div className="border-t border-white/[0.07]">
+                    <button
+                      type="button"
+                      onClick={() => setRationaleOpen((prev) => !prev)}
+                      aria-expanded={rationaleOpen}
+                      className="flex w-full items-center justify-between gap-2 px-3.5 py-1.5 text-[11px] text-white/60 hover:bg-white/[0.03] hover:text-white/85 transition-colors"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <span
+                          className="size-1.5 rounded-full"
+                          style={{ backgroundColor: dockAccent }}
+                        />
+                        <span className="font-medium">DSP Rationale</span>
+                        <span className="rounded-full bg-white/10 px-1.5 py-0.2 font-mono text-[10px] text-white/65">
+                          {currentPlan.rule_traces.length}
+                        </span>
+                      </span>
+                      {rationaleOpen ? (
+                        <ChevronUp className="h-3.5 w-3.5 text-white/50" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5 text-white/50" />
+                      )}
+                    </button>
+
+                    {rationaleOpen && (
+                      <div className="flex flex-wrap gap-1.5 px-3.5 pb-2.5 pt-1">
+                        {currentPlan.rule_traces.map((chip, idx) => (
+                          <span
+                            key={`${chip}-${idx}`}
+                            className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono text-[10px] text-zinc-300"
+                          >
+                            {chip}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </>
       ) : tab === "info" ? (
         <div className="space-y-4">{infoContent}</div>

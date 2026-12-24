@@ -937,6 +937,8 @@ export function App() {
                   ref={playerRef}
                   track={selectedTrack}
                   activeRemix={activeRemix}
+                  mood={vinylMood}
+                  segments={selectedTrack.song_dna?.segments}
                   seekRequest={seekRequest}
                   onTimeUpdate={setPlaybackTimeSec}
                   onPlaybackStateChange={setPlaybackState}

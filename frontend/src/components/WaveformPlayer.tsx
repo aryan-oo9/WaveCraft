@@ -8,7 +8,17 @@ import {
 } from "react";
 import WaveSurfer from "wavesurfer.js";
 import { remixAudioUrl, trackAudioUrl } from "../api/client";
-import type { RemixItem, Track } from "../types/wavecraft";
+import type { RemixItem, SongSegment, Track } from "../types/wavecraft";
+import type { VinylMood } from "./studio/VinylDock";
+
+const MOOD_HEX: Record<VinylMood, string> = {
+  original: "#10b981",
+  slowed: "#6366f1",
+  lofi: "#f59e0b",
+  energy: "#f43f5e",
+  spatial: "#06b6d4",
+  custom: "#8b5cf6",
+};
 
 export interface PlaybackStateSnapshot {
   playing: boolean;
@@ -34,6 +44,8 @@ export interface WaveformPlayerHandle {
 interface WaveformPlayerProps {
   track: Track;
   activeRemix: RemixItem | null;
+  mood?: VinylMood;
+  segments?: SongSegment[];
   seekRequest?: { time: number; seq: number } | null;
   onTimeUpdate?: (timeSec: number) => void;
   onPlaybackStateChange?: (state: PlaybackStateSnapshot) => void;
@@ -48,9 +60,20 @@ function formatTime(seconds: number): string {
 
 export const WaveformPlayer = forwardRef<WaveformPlayerHandle, WaveformPlayerProps>(
   function WaveformPlayer(
-    { track, activeRemix, seekRequest, onTimeUpdate, onPlaybackStateChange },
+    {
+      track,
+      activeRemix,
+      mood = "original",
+      segments,
+      seekRequest,
+      onTimeUpdate,
+      onPlaybackStateChange,
+    },
     ref,
   ) {
+    const moodHex = MOOD_HEX[mood];
+    const moodHexRef = useRef(moodHex);
+    moodHexRef.current = moodHex;
     const containerRef = useRef<HTMLDivElement | null>(null);
     const wsRef = useRef<WaveSurfer | null>(null);
     const pendingSeekRef = useRef<{ time: number; autoPlay: boolean } | null>(null);
@@ -145,12 +168,13 @@ export const WaveformPlayer = forwardRef<WaveformPlayerHandle, WaveformPlayerPro
 
       const peaks = peaksRef.current;
       const mediaEl = document.createElement("audio");
+      const activeHex = moodHexRef.current;
       const ws = WaveSurfer.create({
         container,
-        height: 96,
-        waveColor: effectiveMode === "remix" ? "#3f6212" : "#3f3f46",
-        progressColor: effectiveMode === "remix" ? "#a3e635" : "#34d399",
-        cursorColor: "#e4e4e7",
+        height: 72,
+        waveColor: `${activeHex}47`,
+        progressColor: activeHex,
+        cursorColor: "rgba(255,255,255,0.85)",
         barWidth: 2,
         barGap: 1,
         barRadius: 2,
@@ -200,6 +224,14 @@ export const WaveformPlayer = forwardRef<WaveformPlayerHandle, WaveformPlayerPro
         wsRef.current = null;
       };
     }, [audioUrl, effectiveMode, track.id, hasPeaks]);
+
+    useEffect(() => {
+      wsRef.current?.setOptions({
+        waveColor: `${moodHex}47`,
+        progressColor: moodHex,
+        cursorColor: "rgba(255,255,255,0.85)",
+      });
+    }, [moodHex]);
 
     useEffect(() => {
       const ws = wsRef.current;
@@ -288,17 +320,46 @@ export const WaveformPlayer = forwardRef<WaveformPlayerHandle, WaveformPlayerPro
       [track.status, duration, estimatedDuration, currentTime, remixReady, effectiveMode],
     );
 
+    const displaySegments = useMemo(() => {
+      const raw = segments ?? track.song_dna?.segments;
+      if (!raw || raw.length === 0) return [];
+      const ratio = effectiveMode === "remix" && tempoRatio > 0 ? tempoRatio : 1.0;
+      const out: Array<{ label: string; start: number; end: number }> = [];
+      for (const seg of raw) {
+        const label = seg.label.trim();
+        if (!label || label.toLowerCase() === "start") continue;
+        const start = seg.start / ratio;
+        const end = seg.end / ratio;
+        const prev = out[out.length - 1];
+        if (
+          prev &&
+          prev.label.toLowerCase() === label.toLowerCase() &&
+          Math.abs(prev.start - start) < 1.0
+        ) {
+          prev.end = Math.max(prev.end, end);
+          continue;
+        }
+        out.push({ label, start, end });
+      }
+      return out;
+    }, [segments, track.song_dna?.segments, effectiveMode, tempoRatio]);
+
     return (
-      <div className="rounded-xl border border-white/10 bg-[#11141b] p-4 space-y-3">
+      <div className="rounded-xl border border-white/10 bg-[#11141b] px-4 py-3 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">
             <span
-              className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-medium uppercase ${
-                effectiveMode === "remix"
-                  ? "border-lime-500/40 bg-lime-400/10 text-lime-300"
-                  : "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
-              }`}
+              className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-medium uppercase transition-colors duration-300"
+              style={{
+                borderColor: `${moodHex}66`,
+                backgroundColor: `${moodHex}1a`,
+                color: "#f4f4f5",
+              }}
             >
+              <span
+                className="size-1.5 rounded-full"
+                style={{ backgroundColor: moodHex }}
+              />
               {effectiveMode === "remix" && activeRemix
                 ? `Remix · ${activeRemix.intent?.style ?? activeRemix.mode} (${tempoRatio}x)`
                 : "Original Waveform"}
@@ -312,7 +373,49 @@ export const WaveformPlayer = forwardRef<WaveformPlayerHandle, WaveformPlayerPro
           </span>
         </div>
 
-        <div ref={containerRef} className="w-full rounded-lg bg-zinc-950/80 px-2 py-2.5" />
+        <div ref={containerRef} className="w-full rounded-lg bg-zinc-950/80 px-2 py-2" />
+
+        {displaySegments.length > 0 && (
+          <div className="border-t border-white/[0.06] pt-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {displaySegments.map((seg, idx) => {
+                const isActive = currentTime >= seg.start && currentTime < seg.end;
+                return (
+                  <button
+                    key={`${seg.label}-${idx}`}
+                    type="button"
+                    title={`${seg.label} · ${formatTime(seg.start)}`}
+                    onClick={() => {
+                      const ws = wsRef.current;
+                      if (!ws) return;
+                      const maxD = duration > 0 ? duration : estimatedDuration;
+                      const clamped =
+                        maxD > 0
+                          ? Math.min(Math.max(0, seg.start), Math.max(0, maxD - 0.05))
+                          : Math.max(0, seg.start);
+                      ws.setTime(clamped);
+                      setCurrentTime(clamped);
+                    }}
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] capitalize transition-colors ${
+                      isActive
+                        ? "border-white/20 bg-white/[0.08] font-medium text-white"
+                        : "border-white/[0.06] bg-white/[0.02] text-zinc-400 hover:border-white/15 hover:text-zinc-200"
+                    }`}
+                  >
+                    <span
+                      className="size-1.5 shrink-0 rounded-full transition-shadow"
+                      style={{
+                        backgroundColor: isActive ? moodHex : "rgba(255,255,255,0.28)",
+                        boxShadow: isActive ? `0 0 8px ${moodHex}` : undefined,
+                      }}
+                    />
+                    {seg.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
     );
   },

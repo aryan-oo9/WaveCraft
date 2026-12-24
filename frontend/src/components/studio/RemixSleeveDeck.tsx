@@ -385,6 +385,76 @@ export default function RemixSleeveDeck({
                 </div>
               </div>
             </div>
+
+            {count >= 2 && (
+              <div className="mt-3 border-t border-white/[0.08] pt-3">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-[10px] font-semibold tracking-[0.08em] text-white/45 uppercase">
+                    All Editions
+                  </span>
+                  <span className="rounded-full bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-white/60 tabular-nums">
+                    {count}
+                  </span>
+                </div>
+                <ul className="space-y-1.5">
+                  {remixes.map((item) => {
+                    const isFront = item.id === front.id;
+                    const itemAccent = MOODS[item.mood].accent;
+                    return (
+                      <li key={item.id}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            stageRef.current?.focus({ preventScroll: true });
+                            setFrontId(item.id);
+                          }}
+                          style={
+                            isFront
+                              ? {
+                                  borderColor: mix(itemAccent, 55),
+                                  backgroundColor: mix(itemAccent, 14),
+                                }
+                              : undefined
+                          }
+                          className={`flex min-h-[42px] w-full cursor-pointer items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-left transition-colors ${
+                            isFront
+                              ? "text-white"
+                              : "border-white/[0.07] bg-white/[0.02] text-white/75 hover:border-white/15 hover:bg-white/[0.05] hover:text-white"
+                          } ${FOCUS}`}
+                        >
+                          <span className="flex min-w-0 flex-1 items-center gap-2">
+                            <span
+                              className="size-2 shrink-0 rounded-full"
+                              style={{ backgroundColor: itemAccent }}
+                            />
+                            <span className="truncate text-xs font-medium">{titleOf(item)}</span>
+                            {item.tempoRatio != null && (
+                              <span className="shrink-0 font-mono text-[11px] text-white/50 tabular-nums">
+                                {item.tempoRatio.toFixed(2)}×
+                              </span>
+                            )}
+                          </span>
+                          {item.isLoaded ? (
+                            <span
+                              className="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold"
+                              style={{
+                                borderColor: mix(itemAccent, 60),
+                                backgroundColor: mix(itemAccent, 20),
+                                color: "#f4f4f5",
+                              }}
+                            >
+                              Loaded
+                            </span>
+                          ) : (
+                            <StatusBadge status={item.status} />
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
           </div>
         </div>
       )}
