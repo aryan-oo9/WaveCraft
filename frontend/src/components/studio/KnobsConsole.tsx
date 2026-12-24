@@ -375,10 +375,19 @@ export function RotaryKnob({
       >
         <svg width={box} height={box} viewBox={`0 0 ${box} ${box}`} overflow="visible" aria-hidden>
           <defs>
-            <radialGradient id={gradientId} cx="38%" cy="30%" r="75%">
-              <stop offset="0" stopColor="#191d26" />
-              <stop offset="1" stopColor="#0a0c12" />
+            <radialGradient id={gradientId} cx="32%" cy="26%" r="76%">
+              <stop offset="0%" stopColor="#181c24" />
+              <stop offset="55%" stopColor="#090b10" />
+              <stop offset="100%" stopColor="#050608" />
             </radialGradient>
+            <radialGradient id={`${gradientId}-rim`} cx="50%" cy="50%" r="50%">
+              <stop offset="72%" stopColor="transparent" />
+              <stop offset="100%" stopColor="var(--kc-accent)" stopOpacity={0.16} />
+            </radialGradient>
+            <linearGradient id={`${gradientId}-arc`} x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="var(--kc-accent)" />
+              <stop offset="100%" stopColor="color-mix(in srgb, var(--kc-accent) 42%, white)" />
+            </linearGradient>
           </defs>
 
           {showTicks &&
@@ -396,30 +405,55 @@ export function RotaryKnob({
             })}
 
           <path d={arcPath} fill="none" stroke="rgba(255,255,255,.10)" strokeWidth={size === "lg" ? 4 : 3.5} strokeLinecap="round" />
+          {/* Ambient neon glow pass */}
+          <path
+            data-arc
+            d={arcPath}
+            pathLength={100}
+            fill="none"
+            stroke="var(--kc-accent)"
+            strokeWidth={size === "lg" ? 10 : 8}
+            strokeLinecap="round"
+            strokeDasharray={`${lit ? arcLength : 0} 200`}
+            strokeDashoffset={-arcStart}
+            opacity={lit ? 0.36 : 0}
+            style={{ filter: "blur(3.5px)" }}
+          />
+          {/* Crisp core arc pass */}
           <path
             className="kc-arc"
             data-arc
             d={arcPath}
             pathLength={100}
             fill="none"
-            stroke="color-mix(in srgb, var(--kc-accent) 88%, white)"
+            stroke={`url(#${gradientId}-arc)`}
             strokeWidth={size === "lg" ? 4 : 3.5}
             strokeLinecap="round"
             strokeDasharray={`${lit ? arcLength : 0} 200`}
             strokeDashoffset={-arcStart}
-            opacity={lit ? 1 : 0} // a zero-length round cap would still paint a dot
+            opacity={lit ? 1 : 0}
+            style={{ filter: "drop-shadow(0 0 3px var(--kc-accent))" }}
           />
           {bipolar && (
             <line x1={c} x2={c} y1={c - radius - 3} y2={c - radius + 3} stroke="rgba(255,255,255,.45)" strokeWidth="1" />
           )}
 
-          <circle cx={c} cy={c} r={capR} fill={`url(#${gradientId})`} stroke="rgba(255,255,255,.09)" />
-          {[0.8, 0.62, 0.44, 0.26].map((k) => (
-            <circle key={k} cx={c} cy={c} r={capR * k} fill="none" stroke="rgba(255,255,255,.035)" />
-          ))}
+          {/* Clean pitch-black satin cap */}
+          <circle cx={c} cy={c} r={capR} fill={`url(#${gradientId})`} stroke="rgba(255,255,255,.12)" strokeWidth="1" />
+          {lit && <circle cx={c} cy={c} r={capR - 0.5} fill={`url(#${gradientId}-rim)`} />}
+
+          {/* Glowing white diamond/teardrop pointer on the arc */}
           <g transform={`translate(${c} ${c})`}>
             <g className="kc-pointer" style={{ transform: `rotate(${angle}deg)` }}>
-              <line x1={capR * 0.55} x2={capR - 3} y1="0" y2="0" stroke="#fff" strokeWidth={size === "lg" ? 3 : 2} strokeLinecap="round" />
+              <polygon
+                points={`${radius + (size === "lg" ? 3.2 : 2.6)},0 ${radius},${size === "lg" ? 2.8 : 2.2} ${radius - (size === "lg" ? 5.2 : 4.2)},0 ${radius},-${size === "lg" ? 2.8 : 2.2}`}
+                fill={lit ? "#ffffff" : "rgba(255,255,255,0.55)"}
+                style={
+                  lit
+                    ? { filter: "drop-shadow(0 0 3px rgba(255,255,255,0.9)) drop-shadow(0 0 7px var(--kc-accent))" }
+                    : undefined
+                }
+              />
             </g>
           </g>
         </svg>
