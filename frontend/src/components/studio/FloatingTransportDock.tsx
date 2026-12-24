@@ -144,74 +144,92 @@ export default function FloatingTransportDock({
 
         {/* Row 2: glass pill. No overflow or backdrop-filter here, so slot tooltips and discSlot stay intact. */}
         <div
-          className={`pointer-events-auto relative z-10 w-full rounded-[28px] shadow-[0_18px_45px_rgba(0,0,0,0.6),0_4px_14px_rgba(0,0,0,0.4)] ${className}`}
+          className={`pointer-events-auto relative z-10 w-full ${
+            discSlot
+              ? ""
+              : "rounded-[28px] shadow-[0_18px_45px_rgba(0,0,0,0.6),0_4px_14px_rgba(0,0,0,0.4)]"
+          } ${className}`}
         >
           {discSlot && (
-            <div className="pointer-events-auto absolute bottom-0 -left-1 z-20">
+            <div className="pointer-events-auto absolute bottom-0 left-0 z-20">
               {discSlot}
             </div>
           )}
-          {/* Glass surface, clipped on its own layer */}
+
           <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 overflow-hidden rounded-[28px] bg-[#0d1118]/60 backdrop-blur-2xl backdrop-saturate-150"
+            className={
+              discSlot
+                ? "relative ml-[50px] rounded-l-none rounded-r-[28px] shadow-[0_18px_45px_rgba(0,0,0,0.6),0_4px_14px_rgba(0,0,0,0.4)]"
+                : "relative"
+            }
           >
-            {/* Mood light along the top edge */}
-            <div
-              className="absolute inset-x-0 top-0 h-10 opacity-[0.16] transition-[background-color] duration-600 [mask-image:linear-gradient(to_bottom,black,transparent)] motion-reduce:transition-none"
-              style={{ backgroundColor: accent }}
-            />
-
-            {/* Diagonal frosted sheen */}
-            <div
-              className="wc-dock-sheen absolute inset-y-0 -inset-x-1/4 bg-[linear-gradient(112deg,transparent_30%,rgba(255,255,255,0.07)_45%,rgba(255,255,255,0.015)_52%,transparent_66%)]"
-              style={playState}
-            />
-
-            {/* Sandblasted grain: overlay for texture, plus a faint pass that reads on dark areas */}
-            <svg className="absolute inset-0 size-full">
-              <filter id={grainId} x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
-                <feTurbulence type="fractalNoise" baseFrequency="0.75" numOctaves="3" stitchTiles="stitch" />
-                <feColorMatrix type="saturate" values="0" />
-                {/* Boost contrast and force full alpha so the pebbles stay distinct */}
-                <feComponentTransfer>
-                  <feFuncR type="linear" slope="2.4" intercept="-0.7" />
-                  <feFuncG type="linear" slope="2.4" intercept="-0.7" />
-                  <feFuncB type="linear" slope="2.4" intercept="-0.7" />
-                  <feFuncA type="linear" slope="0" intercept="1" />
-                </feComponentTransfer>
-              </filter>
-              <rect width="100%" height="100%" filter={`url(#${grainId})`} className="opacity-[0.13] mix-blend-overlay" />
-              <rect width="100%" height="100%" filter={`url(#${grainId})`} className="opacity-[0.025]" />
-            </svg>
-
-            {/* Dual bevel rim */}
-            <div className="absolute inset-0 rounded-[28px] border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),inset_0_-1px_0_rgba(0,0,0,0.45)]" />
-          </div>
-
-          {/* Glow along the top rim */}
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-x-16 -top-px h-px opacity-70 transition-[background-color,box-shadow] duration-600 [mask-image:linear-gradient(to_right,transparent,black,transparent)] motion-reduce:transition-none"
-            style={{ backgroundColor: accent, boxShadow: `0 0 12px 1px ${accent}` }}
-          />
-
-          {/* Floor light cast by the vinyl */}
-          {hasVinyl && (
+            {/* Glass surface, clipped on its own layer */}
             <div
               aria-hidden
-              className={`pointer-events-none absolute -top-2 left-6 h-4 w-44 rounded-[50%] blur-md transition-[background-color,opacity] duration-600 motion-reduce:transition-none ${
-                showVinyl ? "opacity-35" : "opacity-0"
+              className={`pointer-events-none absolute inset-0 overflow-hidden bg-[#0d1118]/60 backdrop-blur-2xl backdrop-saturate-150 ${
+                discSlot ? "rounded-l-none rounded-r-[28px]" : "rounded-[28px]"
               }`}
-              style={{ backgroundColor: accent }}
-            />
-          )}
+            >
+              {/* Mood light along the top edge */}
+              <div
+                className="absolute inset-x-0 top-0 h-10 opacity-[0.16] transition-[background-color] duration-600 [mask-image:linear-gradient(to_bottom,black,transparent)] motion-reduce:transition-none"
+                style={{ backgroundColor: accent }}
+              />
 
-          <div
-            className={`relative flex items-center gap-4 py-2.5 pr-5 max-[900px]:gap-3 max-[900px]:pr-3.5 max-[640px]:flex-wrap max-[640px]:gap-y-1 ${
-              discSlot ? "pl-[112px] max-[900px]:pl-[108px]" : "pl-5 max-[900px]:pl-3.5"
-            }`}
-          >
+              {/* Diagonal frosted sheen */}
+              <div
+                className="wc-dock-sheen absolute inset-y-0 -inset-x-1/4 bg-[linear-gradient(112deg,transparent_30%,rgba(255,255,255,0.07)_45%,rgba(255,255,255,0.015)_52%,transparent_66%)]"
+                style={playState}
+              />
+
+              {/* Sandblasted grain: overlay for texture, plus a faint pass that reads on dark areas */}
+              <svg className="absolute inset-0 size-full">
+                <filter id={grainId} x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
+                  <feTurbulence type="fractalNoise" baseFrequency="0.75" numOctaves="3" stitchTiles="stitch" />
+                  <feColorMatrix type="saturate" values="0" />
+                  {/* Boost contrast and force full alpha so the pebbles stay distinct */}
+                  <feComponentTransfer>
+                    <feFuncR type="linear" slope="2.4" intercept="-0.7" />
+                    <feFuncG type="linear" slope="2.4" intercept="-0.7" />
+                    <feFuncB type="linear" slope="2.4" intercept="-0.7" />
+                    <feFuncA type="linear" slope="0" intercept="1" />
+                  </feComponentTransfer>
+                </filter>
+                <rect width="100%" height="100%" filter={`url(#${grainId})`} className="opacity-[0.13] mix-blend-overlay" />
+                <rect width="100%" height="100%" filter={`url(#${grainId})`} className="opacity-[0.025]" />
+              </svg>
+
+              {/* Dual bevel rim */}
+              <div
+                className={`absolute inset-0 border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),inset_0_-1px_0_rgba(0,0,0,0.45)] ${
+                  discSlot ? "rounded-l-none rounded-r-[28px] border-l-0" : "rounded-[28px]"
+                }`}
+              />
+            </div>
+
+            {/* Glow along the top rim */}
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-x-16 -top-px h-px opacity-70 transition-[background-color,box-shadow] duration-600 [mask-image:linear-gradient(to_right,transparent,black,transparent)] motion-reduce:transition-none"
+              style={{ backgroundColor: accent, boxShadow: `0 0 12px 1px ${accent}` }}
+            />
+
+            {/* Floor light cast by the vinyl */}
+            {hasVinyl && (
+              <div
+                aria-hidden
+                className={`pointer-events-none absolute -top-2 left-6 h-4 w-44 rounded-[50%] blur-md transition-[background-color,opacity] duration-600 motion-reduce:transition-none ${
+                  showVinyl ? "opacity-35" : "opacity-0"
+                }`}
+                style={{ backgroundColor: accent }}
+              />
+            )}
+
+            <div
+              className={`relative flex items-center gap-4 py-2.5 pr-5 max-[900px]:gap-3 max-[900px]:pr-3.5 max-[640px]:flex-wrap max-[640px]:gap-y-1 ${
+                discSlot ? "pl-[66px] max-[900px]:pl-[62px]" : "pl-5 max-[900px]:pl-3.5"
+              }`}
+            >
             {/* Left: track info */}
             <div className="flex max-w-[280px] min-w-0 flex-[0.9] flex-col justify-center gap-0.5 max-[900px]:max-w-[160px] max-[640px]:max-w-none">
               {text(title, "text-[14px] font-semibold text-white")}
@@ -309,6 +327,7 @@ export default function FloatingTransportDock({
 
             {/* Right: volume. Never shrinks below the slot's own width. */}
             <div className="flex flex-[0.65] items-center justify-end">{volumeSlot}</div>
+          </div>
           </div>
         </div>
       </div>

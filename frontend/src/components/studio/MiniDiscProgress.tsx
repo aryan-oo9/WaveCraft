@@ -75,6 +75,12 @@ export default function MiniDiscProgress({
         {CSS}
       </style>
 
+      {/* Opaque dark backing circle + right-side cast shadow so pill never ghosts behind ring */}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-0 rounded-full bg-[#0a0c10] shadow-[6px_0_16px_rgba(0,0,0,0.45)]"
+      />
+
       {/* Circular Edge Progress Ring */}
       <svg
         viewBox="0 0 100 100"
