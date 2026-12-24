@@ -742,7 +742,7 @@ export function App() {
         </aside>
 
         {/* Center Stage (flex-1, independently scrollable) */}
-        <main className="flex-1 min-w-0 overflow-y-auto bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.06),_transparent_55%)] p-5 pb-36 space-y-4">
+        <main className="flex-1 min-w-0 overflow-y-auto bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.06),_transparent_55%)] p-5 pb-40 space-y-4">
           {activeJobId && (
             <JobStatusBar jobId={activeJobId} onFinished={handleJobFinished} />
           )}
@@ -961,7 +961,7 @@ export function App() {
         </main>
 
         {/* Right Studio Panel (w-[420px] xl:w-[440px], independently scrollable, 4 tabs) */}
-        <aside className="hidden lg:flex w-[420px] xl:w-[440px] shrink-0 flex-col border-l border-white/10 bg-[#11141b] overflow-y-auto p-4 pb-36">
+        <aside className="hidden lg:flex w-[420px] xl:w-[440px] shrink-0 flex-col border-l border-white/10 bg-[#11141b] overflow-y-auto p-4 pb-40">
           {selectedTrack ? (
             <RemixStudioPanel
               trackReady={selectedTrack.status === "ready"}

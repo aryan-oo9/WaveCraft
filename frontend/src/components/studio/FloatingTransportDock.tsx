@@ -160,8 +160,8 @@ export default function FloatingTransportDock({
                   <feFuncA type="linear" slope="0" intercept="1" />
                 </feComponentTransfer>
               </filter>
-              <rect width="100%" height="100%" filter={`url(#${grainId})`} className="opacity-[0.18] mix-blend-overlay" />
-              <rect width="100%" height="100%" filter={`url(#${grainId})`} className="opacity-[0.035]" />
+              <rect width="100%" height="100%" filter={`url(#${grainId})`} className="opacity-[0.13] mix-blend-overlay" />
+              <rect width="100%" height="100%" filter={`url(#${grainId})`} className="opacity-[0.025]" />
             </svg>
 
             {/* Dual bevel rim */}
@@ -188,7 +188,7 @@ export default function FloatingTransportDock({
 
           <div className="relative flex items-center gap-4 px-5 py-2.5 max-[900px]:gap-3 max-[900px]:px-3.5 max-[640px]:flex-wrap max-[640px]:gap-y-1">
             {/* Left: track info */}
-            <div className="max-w-[280px] min-w-0 flex-[0.9] max-[900px]:max-w-[160px] max-[640px]:max-w-none">
+            <div className="flex max-w-[280px] min-w-0 flex-[0.9] flex-col justify-center gap-0.5 max-[900px]:max-w-[160px] max-[640px]:max-w-none">
               {text(title, "text-[14px] font-semibold text-white")}
               <div className="max-[900px]:hidden">{text(subtitle, "text-[12px] text-white/60")}</div>
             </div>
