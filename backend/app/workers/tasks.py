@@ -21,6 +21,7 @@ from app.core.storage import LocalDiskStorage
 from app.db.models import Job, JobStage, Render, Track, TrackStem
 from app.db.session import SessionLocal
 from app.schemas.remix import RemixPlan
+from app.services.gpu_lease import gpu_worker_lease
 from app.services.itunes_metadata import enrich_track_metadata
 
 logger = logging.getLogger("wavecraft.worker.cpu")
@@ -211,12 +212,13 @@ def separate_stems_job(job_id_str: str, model_name: str = DEFAULT_STEM_MODEL) ->
 
         try:
             audio_path = storage.resolve_key(track.file_key)
-            result = separate_track_stems(
-                audio_path=audio_path,
-                track_id=track.id,
-                storage=storage,
-                model_name=model_name,
-            )
+            with gpu_worker_lease(settings):
+                result = separate_track_stems(
+                    audio_path=audio_path,
+                    track_id=track.id,
+                    storage=storage,
+                    model_name=model_name,
+                )
 
             db.refresh(job)
             if job.cancel_requested:
@@ -346,11 +348,12 @@ def analyze_structure_job(job_id_str: str) -> None:
             ).with_suffix(".json")
 
             t0 = time.perf_counter()
-            struct_data = analyze_structure_from_stems(
-                stems_dir=stems_dir,
-                output_json_path=out_json,
-                struct_python_path=settings.resolved_struct_python_path,
-            )
+            with gpu_worker_lease(settings):
+                struct_data = analyze_structure_from_stems(
+                    stems_dir=stems_dir,
+                    output_json_path=out_json,
+                    struct_python_path=settings.resolved_struct_python_path,
+                )
             elapsed = round(time.perf_counter() - t0, 3)
 
             db.refresh(job)
@@ -485,14 +488,15 @@ def transcribe_lyrics_job(
                 else None
             )
 
-            raw = transcribe_vocals_from_stems(
-                vocals_path=vocals_path,
-                output_json_path=out_json,
-                language=language,
-                model=model,
-                vocal_hint_sec=hint_sec,
-                lyrics_python_path=settings.resolved_lyrics_python_path,
-            )
+            with gpu_worker_lease(settings):
+                raw = transcribe_vocals_from_stems(
+                    vocals_path=vocals_path,
+                    output_json_path=out_json,
+                    language=language,
+                    model=model,
+                    vocal_hint_sec=hint_sec,
+                    lyrics_python_path=settings.resolved_lyrics_python_path,
+                )
 
             db.refresh(job)
             if job.cancel_requested:

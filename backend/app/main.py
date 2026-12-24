@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.api.chat import router as chat_router
 from app.api.routes.jobs import router as jobs_router
 from app.api.routes.recipes import router as recipes_router
 from app.api.routes.remixes import router as remixes_router
@@ -64,6 +65,7 @@ def create_app() -> FastAPI:
     app.include_router(jobs_router)
     app.include_router(remixes_router)
     app.include_router(recipes_router)
+    app.include_router(chat_router)
     return app
 
 

@@ -32,6 +32,12 @@ class Settings(BaseSettings):
     groq_model: str = "openai/gpt-oss-20b"
     groq_lyrics_model: str | None = None
     groq_timeout_sec: float = 8.0
+    llm_provider: str = "ollama"
+    llm_fallback: str = "none"
+    ollama_base_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = "qwen3:4b"
+    ollama_num_ctx: int = 4096
+    ollama_keep_alive: str = "2m"
     embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     embedding_device: str = "cpu"
     struct_python_path: str = ""
