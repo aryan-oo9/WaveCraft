@@ -282,6 +282,8 @@ function PosterCarousel({ presets, activeId, onSelectPreset }: CarouselProps) {
   const cardRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const pendingFocus = useRef<number | null>(null);
   const lastWheelAt = useRef(0);
+  const lastWheelEventAt = useRef(0);
+  const wheelAcc = useRef(0);
   const carouselRef = useRef<HTMLElement | null>(null);
   const pageStateRef = useRef({ currentPage: 0, pageCount: 1 });
 
@@ -314,23 +316,31 @@ function PosterCarousel({ presets, activeId, onSelectPreset }: CarouselProps) {
       const { currentPage: cur, pageCount: total } = pageStateRef.current;
       if (total <= 1) return;
 
-      const absX = Math.abs(event.deltaX);
-      const absY = Math.abs(event.deltaY);
-      const isHorizontal = absX > 25 || (event.shiftKey && absY > 25);
-      const isVertical = absY > 15;
-      if (!isHorizontal && !isVertical) return;
+      const raw = Math.abs(event.deltaX) >= Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+      if (raw === 0) return;
 
       event.preventDefault();
 
       const now = performance.now();
-      if (now - lastWheelAt.current < 350) return;
+      if (now - lastWheelAt.current < 320) {
+        wheelAcc.current = 0;
+        return;
+      }
 
-      const delta = absX >= absY ? event.deltaX : event.deltaY;
-      const next = clamp(cur + (delta > 0 ? 1 : -1), 0, total - 1);
-      if (next === cur) return;
+      if (now - lastWheelEventAt.current > 180) {
+        wheelAcc.current = 0;
+      }
+      lastWheelEventAt.current = now;
+      wheelAcc.current += raw;
 
+      if (Math.abs(wheelAcc.current) < 8) return;
+
+      const dir = wheelAcc.current > 0 ? 1 : -1;
+      wheelAcc.current = 0;
       lastWheelAt.current = now;
-      setPage(next);
+
+      const next = clamp(cur + dir, 0, total - 1);
+      if (next !== cur) setPage(next);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
