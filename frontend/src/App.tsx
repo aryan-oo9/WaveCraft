@@ -898,16 +898,10 @@ export function App() {
                         trackTitle={selectedTrack.title}
                         trackArtist={selectedTrack.artist}
                         mood={vinylMood}
-                        currentTimeSec={playbackTimeSec}
-                        isPlaying={playbackState.playing}
-                        getAnalyser={() => playerRef.current?.getAnalyser() ?? null}
                         dna={selectedTrack.song_dna}
                         status={selectedTrack.status}
                         stemsCached={selectedTrack.stems_cached}
                         stems={selectedTrack.stems}
-                        onSeekTo={(time) =>
-                          setSeekRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))
-                        }
                       />
                     }
                   />
