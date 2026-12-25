@@ -35,7 +35,6 @@ import { ItunesEnrichModal } from "./components/ItunesEnrichModal";
 import { LyricsPanel } from "./components/LyricsPanel";
 import { RemixStudioPanel } from "./components/RemixStudioPanel";
 import { SongDnaPanel } from "./components/SongDnaPanel";
-import { ConfirmDialog } from "./components/studio/ConfirmDialog";
 import { FloatingToastStack, type StudioToast } from "./components/studio/FloatingToastStack";
 import FloatingTransportDock from "./components/studio/FloatingTransportDock";
 import LibrarySidebar, { type LibraryTrackItem } from "./components/studio/LibrarySidebar";
@@ -166,7 +165,6 @@ export function App() {
   const [seekRequest, setSeekRequest] = useState<{ time: number; seq: number } | null>(null);
   const [clearNoticeSignal, setClearNoticeSignal] = useState(0);
   const [toasts, setToasts] = useState<StudioToast[]>([]);
-  const [confirmDeleteRemix, setConfirmDeleteRemix] = useState<RemixItem | null>(null);
   const toastIdRef = useRef(0);
 
   const dismissToast = useCallback((id: string) => {
@@ -858,79 +856,59 @@ export function App() {
 
   return (
     <div className="relative h-dvh overflow-hidden flex flex-col bg-[#050607] text-zinc-100">
-      {/* Top Slim Header (~52px) */}
-      <header className="h-[52px] shrink-0 border-b border-white/[0.06] bg-[#08090c] px-4 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-7 w-7 items-center justify-center rounded-md border border-emerald-500/40 bg-emerald-500/15 font-mono text-xs font-bold text-emerald-300">
-            W
-          </div>
-          <span className="text-sm font-semibold tracking-tight text-zinc-50">WaveCraft</span>
-          <span className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
-            v1.4
-          </span>
-        </div>
-
-        {/* Center View Switcher */}
-        <nav
-          aria-label="Studio views"
-          className="inline-flex rounded-lg border border-white/10 bg-zinc-950 p-0.5 text-xs"
+      {/* Center Floating Frosted Glass View Switcher */}
+      <nav
+        aria-label="Studio views"
+        className="fixed left-1/2 top-2.5 z-40 inline-flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-white/[0.14] bg-[#0d1118]/65 p-1 text-xs backdrop-blur-2xl backdrop-saturate-150 shadow-[0_12px_32px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.22),inset_0_-1px_0_rgba(0,0,0,0.45)]"
+      >
+        <button
+          type="button"
+          onClick={() => setActiveView("studio")}
+          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition-colors ${
+            activeView === "studio"
+              ? "bg-white/[0.14] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+              : "text-zinc-400 hover:text-zinc-100"
+          }`}
         >
-          <button
-            type="button"
-            onClick={() => setActiveView("studio")}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 font-medium transition-colors ${
-              activeView === "studio"
-                ? "bg-zinc-100 text-zinc-950"
-                : "text-zinc-400 hover:text-zinc-100"
-            }`}
-          >
-            <Disc3 className="h-3.5 w-3.5" />
-            Studio
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveView("lyrics")}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 font-medium transition-colors ${
-              activeView === "lyrics"
-                ? "bg-zinc-100 text-zinc-950"
-                : "text-zinc-400 hover:text-zinc-100"
-            }`}
-          >
-            <Languages className="h-3.5 w-3.5" />
-            Lyrics
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveView("visualizer")}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 font-medium transition-colors ${
-              activeView === "visualizer"
-                ? "bg-zinc-100 text-zinc-950"
-                : "text-zinc-400 hover:text-zinc-100"
-            }`}
-          >
-            <Activity className="h-3.5 w-3.5" />
-            Visualizer
-          </button>
-        </nav>
-
-        {/* Right: Studio status */}
-        <div className="flex items-center gap-2.5">
+          <Disc3 className="h-3.5 w-3.5" />
+          Studio
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveView("lyrics")}
+          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition-colors ${
+            activeView === "lyrics"
+              ? "bg-white/[0.14] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+              : "text-zinc-400 hover:text-zinc-100"
+          }`}
+        >
+          <Languages className="h-3.5 w-3.5" />
+          Lyrics
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveView("visualizer")}
+          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition-colors ${
+            activeView === "visualizer"
+              ? "bg-white/[0.14] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+              : "text-zinc-400 hover:text-zinc-100"
+          }`}
+        >
+          <Activity className="h-3.5 w-3.5" />
+          Visualizer
+        </button>
+        <span
+          title={activeJobId ? "Processing background job" : "Studio Ready"}
+          aria-label={activeJobId ? "Processing background job" : "Studio Ready"}
+          className="ml-0.5 mr-1.5 inline-flex items-center"
+        >
           <span
-            className={`hidden sm:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-              activeJobId
-                ? "border-amber-700/60 bg-amber-950/40 text-amber-300"
-                : "border-emerald-800/60 bg-emerald-950/40 text-emerald-300"
+            className={`size-2 rounded-full ${
+              activeJobId ? "bg-amber-400 animate-ping" : "bg-emerald-400"
             }`}
-          >
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                activeJobId ? "bg-amber-400 animate-ping" : "bg-emerald-400 animate-pulse"
-              }`}
-            />
-            {activeJobId ? "Processing" : "Studio Ready"}
-          </span>
-        </div>
-      </header>
+          />
+        </span>
+      </nav>
 
       {/* Main 3-Column Body (no horizontal overflow-hidden so sidebar popout/tooltips never clip) */}
       <div className="flex-1 min-h-0 flex">
@@ -954,8 +932,8 @@ export function App() {
           <main
             className={
               activeView === "studio" && selectedTrack
-                ? "flex-1 min-h-0 flex flex-col overflow-hidden pl-7 pr-5 pt-4 pb-[128px] gap-3"
-                : "flex-1 min-h-0 overflow-y-auto pl-7 pr-5 pt-5 pb-40 space-y-4"
+                ? "flex-1 min-h-0 flex flex-col overflow-hidden pl-7 pr-5 pt-[54px] pb-[128px] gap-3"
+                : "flex-1 min-h-0 overflow-y-auto pl-7 pr-5 pt-[58px] pb-40 space-y-4"
             }
           >
           {/* Keep WaveformPlayer mounted across views so playback never interrupts */}
@@ -1174,8 +1152,8 @@ export function App() {
           />
         </div>
 
-        {/* Right Column: Dedicated RemixSleeveDeck (340px-360px, independently scrollable) */}
-        <aside className="hidden lg:flex w-[340px] xl:w-[360px] shrink-0 flex-col overflow-y-auto py-3 pr-3">
+        {/* Right Column: Dedicated RemixSleeveDeck (340px-360px, full-height with internal All Editions scroll) */}
+        <aside className="hidden lg:flex h-full min-h-0 w-[340px] xl:w-[360px] shrink-0 flex-col overflow-hidden py-3 pr-3">
           {selectedTrack ? (
             <RemixSleeveDeck
               remixes={sleeveItems}
@@ -1197,7 +1175,7 @@ export function App() {
               onDeleteRemix={(id) => {
                 const target = remixes.find((r) => r.id === id);
                 if (target) {
-                  setConfirmDeleteRemix(target);
+                  void handleDeleteRemix(target);
                 }
               }}
             />
@@ -1216,22 +1194,6 @@ export function App() {
         toasts={toasts}
         onJobFinished={handleJobFinished}
         onDismissToast={dismissToast}
-      />
-
-      {/* Custom Matte-Obsidian Confirm Dialog */}
-      <ConfirmDialog
-        open={Boolean(confirmDeleteRemix)}
-        title="Delete remix?"
-        description="This permanently removes the rendered edition."
-        confirmLabel="Delete"
-        danger
-        onCancel={() => setConfirmDeleteRemix(null)}
-        onConfirm={() => {
-          if (confirmDeleteRemix) {
-            void handleDeleteRemix(confirmDeleteRemix);
-          }
-          setConfirmDeleteRemix(null);
-        }}
       />
 
       {/* Dedicated ephemeral inline preview audio element */}

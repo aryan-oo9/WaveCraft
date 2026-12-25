@@ -232,12 +232,6 @@ function PosterCard({ preset, selected, onSelect, buttonRef }: PosterCardProps) 
         className="absolute inset-x-0 bottom-0 h-3/4 bg-gradient-to-t from-[#0a0b0f] via-[#0a0b0f]/75 to-transparent transition duration-300 group-hover:-translate-y-0.5 motion-reduce:group-hover:translate-y-0"
       />
 
-      {preset.icon !== undefined && (
-        <span aria-hidden="true" className="absolute left-2 top-2 text-sm leading-none text-white/60">
-          {preset.icon}
-        </span>
-      )}
-
       <span className="absolute inset-x-0 bottom-0 block p-2">
         <span className="line-clamp-2 text-[12.5px] font-semibold leading-tight text-white">{preset.name}</span>
         <span className="mt-0.5 block truncate text-[10.5px] leading-tight text-[#9ca3af]">{preset.tagline}</span>

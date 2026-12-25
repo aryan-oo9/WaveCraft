@@ -66,15 +66,6 @@ import {
 } from "./studio/PresetsStudio";
 import type { VinylMood } from "./studio/VinylDock";
 
-const PRESET_MOOD_STYLES: Record<VinylMood, { accent: string; deep: string }> = {
-  original: { accent: "#10b981", deep: "#064e3b" },
-  slowed: { accent: "#6366f1", deep: "#312e81" },
-  lofi: { accent: "#f59e0b", deep: "#78350f" },
-  energy: { accent: "#f43f5e", deep: "#881337" },
-  spatial: { accent: "#06b6d4", deep: "#164e63" },
-  custom: { accent: "#8b5cf6", deep: "#4c1d95" },
-};
-
 function resolvePresetMood(preset: Preset): VinylMood {
   const style = (preset.intent?.style ?? "").toLowerCase();
   const name = preset.name.toLowerCase();
@@ -673,7 +664,6 @@ export function RemixStudioPanel({
   infoContent,
   requestedTab,
 }: RemixStudioPanelProps) {
-  const moodAccent = PRESET_MOOD_STYLES[mood].accent;
   const [tab, setTab] = useState<"presets" | "prompt" | "knobs" | "info">("presets");
 
   useEffect(() => {
@@ -1044,12 +1034,6 @@ export function RemixStudioPanel({
 
   const needsStemsWarning = stemsModified && !stemsCached;
 
-  const activeTabStyle = {
-    backgroundColor: `${moodAccent}30`,
-    borderColor: `${moodAccent}80`,
-    boxShadow: `0 0 16px ${moodAccent}2e`,
-  };
-
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       <div className="flex shrink-0 flex-col gap-2.5">
@@ -1068,10 +1052,9 @@ export function RemixStudioPanel({
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                style={active ? activeTabStyle : undefined}
                 className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 font-medium transition-all duration-250 ${
                   active
-                    ? "text-white"
+                    ? "border-white/[0.14] bg-[#0d1118]/75 text-white backdrop-blur-2xl backdrop-saturate-150 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),inset_0_-1px_0_rgba(0,0,0,0.45)]"
                     : "border-transparent text-white/55 hover:text-white/90"
                 }`}
               >

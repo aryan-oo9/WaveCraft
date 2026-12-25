@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, ReactNode, RefObject } from "react";
 
 export type VinylMood = "original" | "slowed" | "lofi" | "energy" | "spatial" | "custom";
@@ -45,8 +45,9 @@ const MOODS: Record<VinylMood, { accent: string; deep: string }> = {
   custom: { accent: "#8b5cf6", deep: "#4c1d95" }, // violet
 };
 
-const SLEEVE = 172; // front face, px
-const BACK = 220; // liner notes are larger, so the text stays readable
+const SLEEVE_W = 148; // front face width, px (~3:4 vertical rectangle)
+const SLEEVE_H = 196; // front face height, px
+const BACK_SCALE = 1.16; // gentle scale on flip so 3:4 liner notes fit cleanly inside stage
 const DECK = "var(--wc-deck-accent)";
 const mix = (color: string, amount: number) => `color-mix(in srgb, ${color} ${amount}%, transparent)`;
 
@@ -67,9 +68,11 @@ const CSS = `
 .wc-deck-ui { transition: opacity 180ms, scale 180ms, translate 180ms, rotate 260ms, color 180ms, background-color 180ms, border-color 180ms; }
 .wc-deck-notes { transition: grid-template-rows 260ms cubic-bezier(.22,1,.36,1), opacity 180ms; }
 .wc-deck-flip { transform-style: preserve-3d; transition: transform 520ms cubic-bezier(.22,1,.36,1); }
-.wc-deck-flip[data-flipped="true"] { transform: rotateY(180deg) scale(${BACK / SLEEVE}); }
+.wc-deck-flip[data-flipped="true"] { transform: rotateY(180deg) scale(${BACK_SCALE}); }
 .wc-deck-face { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
-.wc-deck-back { transform: rotateY(180deg) scale(${SLEEVE / BACK}); }
+.wc-deck-back { transform: rotateY(180deg) scale(${1 / BACK_SCALE}); }
+@keyframes wc-pop-in { from { opacity: 0; transform: translateY(4px) scale(0.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+.wc-pop-in { animation: wc-pop-in 150ms cubic-bezier(.22,1,.36,1) both; }
 @keyframes wc-deck-in { from { opacity: 0; } }
 @keyframes wc-deck-out { to { opacity: 0; translate: 0 14px; scale: .92; } }
 @keyframes wc-deck-shimmer { from { background-position: 180% 0; } to { background-position: -80% 0; } }
@@ -143,6 +146,7 @@ export default function RemixSleeveDeck({
 
   const [fanned, setFanned] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
   /* Removed sleeves stay just long enough to fade out. */
   const [previous, setPrevious] = useState({ remixes, index });
@@ -157,6 +161,32 @@ export default function RemixSleeveDeck({
 
   const stageRef = useRef<HTMLDivElement>(null);
   const recipeRef = useRef<HTMLButtonElement>(null);
+  const deleteWrapRef = useRef<HTMLDivElement>(null);
+
+  if (deleteConfirmId !== null && deleteConfirmId !== front?.id) {
+    setDeleteConfirmId(null);
+  }
+
+  useEffect(() => {
+    if (!deleteConfirmId) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (deleteWrapRef.current && !deleteWrapRef.current.contains(event.target as Node)) {
+        setDeleteConfirmId(null);
+      }
+    };
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setDeleteConfirmId(null);
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [deleteConfirmId]);
 
   const show = (next: number) => {
     if (count) setFrontId(remixes[(next + count) % count].id);
@@ -194,14 +224,14 @@ export default function RemixSleeveDeck({
     <section
       aria-label="Your Remix Collection"
       onKeyDown={handleKey}
-      className={`wc-deck relative w-full overflow-hidden rounded-3xl border border-white/[0.06] bg-[#08090c] p-4 text-white ${className}`}
+      className={`wc-deck relative flex h-full min-h-0 w-full flex-col overflow-hidden rounded-3xl border border-white/[0.06] bg-[#08090c] p-4 text-white ${className}`}
       style={{ "--wc-deck-accent": accent } as CSSProperties}
     >
       <style href="wavecraft-remix-deck" precedence="default">
         {CSS}
       </style>
 
-      <header className="flex items-center gap-2.5">
+      <header className="flex shrink-0 items-center gap-2.5">
         <Icon d={ICONS.stack} className="size-4 text-white/70" />
         <h2 className="min-w-0 flex-1 truncate text-[13px] font-semibold">Your Remix Collection</h2>
         <span className="text-[11px] whitespace-nowrap text-white/50 tabular-nums">
@@ -212,7 +242,7 @@ export default function RemixSleeveDeck({
       {!front ? (
         <EmptyState onCreateFirst={onCreateFirst} />
       ) : (
-        <div className="wc-deck-in">
+        <div className="wc-deck-in flex min-h-0 flex-1 flex-col">
           {/* Deck */}
           <div
             ref={stageRef}
@@ -222,7 +252,7 @@ export default function RemixSleeveDeck({
             aria-label={`${titleOf(front)}, ${index + 1} of ${count}. Arrow keys browse, Enter loads, R shows the recipe.`}
             onPointerEnter={(event) => event.pointerType !== "touch" && setFanned(true)}
             onPointerLeave={() => setFanned(false)}
-            className="relative mt-2 h-[236px] rounded-2xl outline-none focus-visible:ring-1 focus-visible:ring-white/30"
+            className="relative mt-2 h-[228px] shrink-0 rounded-2xl outline-none focus-visible:ring-1 focus-visible:ring-white/30"
           >
             {/* Ambient aura and wave */}
             <div
@@ -268,7 +298,12 @@ export default function RemixSleeveDeck({
                 aria-hidden
                 onAnimationEnd={() => setLeaving([])}
                 className="wc-deck-out pointer-events-none absolute top-1/2 left-1/2 z-40 overflow-hidden rounded-[22px]"
-                style={{ width: SLEEVE, height: SLEEVE, margin: -SLEEVE / 2 }}
+                style={{
+                  width: SLEEVE_W,
+                  height: SLEEVE_H,
+                  marginLeft: -SLEEVE_W / 2,
+                  marginTop: -SLEEVE_H / 2,
+                }}
               >
                 <Artwork item={item} />
               </div>
@@ -319,7 +354,7 @@ export default function RemixSleeveDeck({
           )}
 
           {/* Action bar */}
-          <div className="mt-2 flex items-stretch gap-1.5 text-[11px] font-semibold">
+          <div className="mt-2 flex shrink-0 items-stretch gap-1.5 text-[11px] font-semibold">
             <ActionButton
               onClick={() => onLoadRemix(front.id)}
               disabled={!ready}
@@ -335,19 +370,57 @@ export default function RemixSleeveDeck({
             <ActionButton buttonRef={recipeRef} onClick={toggleFlip} icon={ICONS.code} active={flipped} aria-pressed={flipped}>
               Recipe
             </ActionButton>
-            <button
-              type="button"
-              onClick={() => onDeleteRemix(front.id)}
-              aria-label={`Delete ${titleOf(front)}`}
-              className={`grid w-8 shrink-0 place-items-center rounded-xl border border-white/10 text-white/50 hover:border-rose-400/40 hover:bg-rose-500/10 hover:text-rose-300 ${PRESS}`}
-            >
-              <Icon d={ICONS.trash} className="size-3.5" />
-            </button>
+            <div ref={deleteWrapRef} className="relative flex shrink-0">
+              {deleteConfirmId === front.id && (
+                <div
+                  role="dialog"
+                  aria-label="Confirm delete remix"
+                  className="wc-pop-in absolute bottom-full right-0 z-40 mb-2.5 w-[210px] rounded-xl border border-white/[0.12] bg-[#0e1016] p-3 shadow-2xl"
+                >
+                  <p className="text-[12.5px] font-semibold text-white">Delete remix?</p>
+                  <div className="mt-2.5 flex items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setDeleteConfirmId(null)}
+                      className={`inline-flex h-7 items-center justify-center rounded-lg border border-white/[0.08] bg-[#161922] px-2.5 text-[11px] font-medium text-zinc-200 transition-colors hover:border-white/[0.18] hover:text-white ${FOCUS}`}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targetId = front.id;
+                        setDeleteConfirmId(null);
+                        onDeleteRemix(targetId);
+                      }}
+                      className={`inline-flex h-7 items-center justify-center rounded-lg bg-[#f43f5e] px-2.5 text-[11px] font-semibold text-white transition-all hover:brightness-110 active:scale-95 ${FOCUS}`}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                  <span
+                    aria-hidden="true"
+                    className="absolute -bottom-[5px] right-3 size-2.5 rotate-45 border-r border-b border-white/[0.12] bg-[#0e1016]"
+                  />
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  setDeleteConfirmId((prev) => (prev === front.id ? null : front.id))
+                }
+                aria-label={`Delete ${titleOf(front)}`}
+                aria-expanded={deleteConfirmId === front.id}
+                className={`grid w-8 shrink-0 place-items-center rounded-xl border border-white/10 text-white/50 hover:border-rose-400/40 hover:bg-rose-500/10 hover:text-rose-300 ${PRESS}`}
+              >
+                <Icon d={ICONS.trash} className="size-3.5" />
+              </button>
+            </div>
           </div>
 
-          <div key={front.id} className="wc-deck-in">
+          <div key={front.id} className="wc-deck-in flex min-h-0 flex-1 flex-col">
             {/* Summary pills */}
-            <ul aria-label="Recipe summary" className="mt-2.5 flex flex-wrap justify-center gap-1.5">
+            <ul aria-label="Recipe summary" className="mt-2.5 flex shrink-0 flex-wrap justify-center gap-1.5">
               {front.metrics.map((metric) => (
                 <li key={metric.label} className="rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[10px] whitespace-nowrap text-white/50">
                   {metric.label} <span className="font-mono text-white/90 tabular-nums">{metric.value}</span>
@@ -356,7 +429,7 @@ export default function RemixSleeveDeck({
             </ul>
 
             {/* Selected details */}
-            <div className="mt-3 border-t border-white/[0.08] pt-2.5">
+            <div className="mt-3 shrink-0 border-t border-white/[0.08] pt-2.5">
               <button
                 type="button"
                 onClick={() => setNotesOpen(!notesOpen)}
@@ -387,8 +460,8 @@ export default function RemixSleeveDeck({
             </div>
 
             {count >= 2 && (
-              <div className="mt-3 border-t border-white/[0.08] pt-3">
-                <div className="mb-2 flex items-center justify-between">
+              <div className="mt-3 flex min-h-0 flex-1 flex-col border-t border-white/[0.08] pt-3">
+                <div className="mb-2 flex shrink-0 items-center justify-between">
                   <span className="text-[10px] font-semibold tracking-[0.08em] text-white/45 uppercase">
                     All Editions
                   </span>
@@ -396,7 +469,7 @@ export default function RemixSleeveDeck({
                     {count}
                   </span>
                 </div>
-                <ul className="space-y-1.5">
+                <ul className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1 [scrollbar-width:thin]">
                   {remixes.map((item) => {
                     const isFront = item.id === front.id;
                     const itemAccent = MOODS[item.mood].accent;
@@ -503,9 +576,10 @@ function Sleeve({
       key={track.epoch}
       className={`wc-deck-sleeve absolute top-1/2 left-1/2 starting:opacity-0 ${opacity === 0 || hidden ? "pointer-events-none" : ""}`}
       style={{
-        width: SLEEVE,
-        height: SLEEVE,
-        margin: -SLEEVE / 2,
+        width: SLEEVE_W,
+        height: SLEEVE_H,
+        marginLeft: -SLEEVE_W / 2,
+        marginTop: -SLEEVE_H / 2,
         zIndex: 30 - depth * 5 + (side > 0 ? 1 : 0),
         opacity,
         transform: `translate3d(${side * pose.x[state]}px, ${pose.y[state]}px, 0) rotate(${side * pose.angle[state]}deg) scale(${pose.scale[state]})`,
@@ -561,7 +635,12 @@ function Sleeve({
           {/* Back face: liner notes */}
           <div
             className="wc-deck-face wc-deck-back absolute"
-            style={{ width: BACK, height: BACK, inset: (SLEEVE - BACK) / 2 }}
+            style={{
+              width: Math.round(SLEEVE_W * BACK_SCALE),
+              height: Math.round(SLEEVE_H * BACK_SCALE),
+              left: (SLEEVE_W - Math.round(SLEEVE_W * BACK_SCALE)) / 2,
+              top: (SLEEVE_H - Math.round(SLEEVE_H * BACK_SCALE)) / 2,
+            }}
             inert={!flipped}
           >
             {front || depth === 1 ? back : null}
