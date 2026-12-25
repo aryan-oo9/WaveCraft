@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from "react";
+import { FrostedGlassLayer } from "./FrostedGlassSurface";
 
 /* ────────────────────────────────────────────────────────────────────────────
  * Types
@@ -53,6 +54,7 @@ export interface PresetsStudioProps {
   onTweakInKnobs: () => void;
   onRenderFull: () => void;
   renderingFull?: boolean;
+  chromeAccentColor?: string;
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -483,6 +485,7 @@ type UtilityStripProps = Pick<
   | "stemsCached"
   | "detectedBpm"
   | "onBpmOverride"
+  | "chromeAccentColor"
 >;
 
 function UtilityStrip({
@@ -497,6 +500,7 @@ function UtilityStrip({
   stemsCached,
   detectedBpm,
   onBpmOverride,
+  chromeAccentColor = "#10b981",
 }: UtilityStripProps) {
   const [bpmDraft, setBpmDraft] = useState("");
   const draftValue = Number(bpmDraft);
@@ -523,29 +527,43 @@ function UtilityStrip({
   const double = scaledBpm(2);
 
   const label = "shrink-0 text-[11px] font-medium text-[#9ca3af]";
-  const actionBtn = `${FLAT_BUTTON} h-8 w-full px-3 text-[11.5px] font-medium`;
+  const glassBtn =
+    `relative inline-flex h-8 w-full items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg px-3 text-[11.5px] font-medium text-zinc-100 transition duration-150 hover:brightness-115 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 ${FOCUS}`;
   const smallBtn = `${FLAT_BUTTON} h-7 px-2.5 text-[11px]`;
   const arrow = `grid h-full w-6 shrink-0 place-items-center pb-0.5 leading-none text-[#9ca3af] transition duration-100 hover:text-white ${FOCUS}`;
 
   return (
     <section aria-label="Mix overrides and track tools" className={`${PANEL} flex shrink-0 flex-col gap-2.5 px-3.5 py-3`}>
       <div className="grid grid-cols-3 gap-2">
-        <button type="button" className={actionBtn} disabled={fetchingInfo} aria-busy={fetchingInfo} onClick={onFetchInfo}>
-          {fetchingInfo && <Spinner />}
-          Fetch Info
+        <button type="button" className={glassBtn} disabled={fetchingInfo} aria-busy={fetchingInfo} onClick={onFetchInfo}>
+          <FrostedGlassLayer accentColor={chromeAccentColor} radiusClass="rounded-lg" />
+          <span className="relative z-10 inline-flex items-center gap-1.5">
+            {fetchingInfo && <Spinner />}
+            Fetch Info
+          </span>
         </button>
-        <button type="button" className={actionBtn} disabled={reanalyzing} aria-busy={reanalyzing} onClick={onReanalyze}>
-          {reanalyzing && <Spinner />}
-          Re-analyze Structure
+        <button type="button" className={glassBtn} disabled={reanalyzing} aria-busy={reanalyzing} onClick={onReanalyze}>
+          <FrostedGlassLayer accentColor={chromeAccentColor} radiusClass="rounded-lg" />
+          <span className="relative z-10 inline-flex items-center gap-1.5">
+            {reanalyzing && <Spinner />}
+            Re-analyze Structure
+          </span>
         </button>
         <div
-          className={`flex h-8 min-w-0 items-center justify-center rounded-md border px-2.5 text-[11.5px] font-medium ${
-            stemsCached
-              ? "border-white/[0.07] bg-[#0f1117] text-zinc-300"
-              : "border-amber-500/20 bg-amber-500/[0.06] text-amber-400/90"
+          className={`relative flex h-8 min-w-0 items-center justify-center overflow-hidden rounded-lg px-2.5 text-[11.5px] font-medium ${
+            stemsCached ? "text-zinc-100" : "text-amber-300"
           }`}
         >
-          <span className="truncate">{stemsCached ? "Stems Cached ✓" : "Stems Uncached"}</span>
+          <FrostedGlassLayer
+            accentColor={stemsCached ? chromeAccentColor : "#f59e0b"}
+            radiusClass="rounded-lg"
+            borderClass={
+              stemsCached ? "border border-white/[0.14]" : "border border-amber-500/30"
+            }
+          />
+          <span className="relative z-10 truncate">
+            {stemsCached ? "Stems Cached ✓" : "Stems Uncached"}
+          </span>
         </div>
       </div>
 
@@ -784,13 +802,13 @@ export function PresetsStudio(props: PresetsStudioProps) {
 
         <aside aria-label="Preset inspector" className={`${PANEL} flex min-h-0 w-[260px] shrink-0 flex-col overflow-hidden`}>
           <div key={selected?.id ?? "empty"} className="ps-in flex min-h-0 flex-1 flex-col">
-            <header className="relative h-[186px] shrink-0 overflow-hidden bg-[#0f1117]">
+            <div className="relative h-[196px] shrink-0 overflow-hidden bg-[#0f1117]">
               {selected?.imageUrl ? (
                 <img
                   src={selected.imageUrl}
                   alt=""
                   draggable={false}
-                  className="size-full object-cover"
+                  className="size-full object-cover object-center"
                 />
               ) : (
                 <span
@@ -807,19 +825,24 @@ export function PresetsStudio(props: PresetsStudioProps) {
               )}
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0a0b0f] via-[#0a0b0f]/55 to-transparent"
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    "linear-gradient(to bottom, transparent 0%, transparent 56%, rgba(10,11,15,0.68) 82%, #0a0b0f 100%)",
+                }}
               />
-              <div className="absolute inset-x-0 bottom-0 px-4 pb-2.5">
+            </div>
+
+            <div className="mt-auto flex min-h-0 flex-col px-4 pb-3 pt-1">
+              <header className="mb-4 shrink-0">
                 <h3 className="truncate text-[16px] font-bold leading-tight text-white">
                   {selected?.name ?? "No preset"}
                 </h3>
-                <p className="mt-1 line-clamp-2 text-[12px] leading-snug text-zinc-300/90">
+                <p className="mt-1 line-clamp-2 text-[12px] leading-snug text-zinc-400">
                   {selected?.description ?? "Add a preset to see its settings here."}
                 </p>
-              </div>
-            </header>
+              </header>
 
-            <div className="flex min-h-0 flex-1 flex-col justify-end px-4 pb-3 pt-1">
               <dl className="max-h-full divide-y divide-white/[0.06] overflow-y-auto border-y border-white/[0.06] py-1">
                 {selected?.settings.map((setting, index) => (
                   <div key={`${setting.label}-${index}`} className="flex items-baseline justify-between gap-3 py-1.5 text-[12px]">

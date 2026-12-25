@@ -334,7 +334,7 @@ export function TapeReelToast({
   };
 
   return (
-    <div className="pointer-events-none fixed left-1/2 top-[58px] z-50 -translate-x-1/2">
+    <div className="pointer-events-none fixed left-1/2 top-[68px] z-50 -translate-x-1/2">
       <style href="wavecraft-tape-reel-toast" precedence="default">{STYLES}</style>
 
       <div

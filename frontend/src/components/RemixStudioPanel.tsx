@@ -64,6 +64,7 @@ import {
   type PreviewStatus,
   type SpatialMode as PresetsSpatialMode,
 } from "./studio/PresetsStudio";
+import { activeGlassPillStyle, FrostedGlassLayer } from "./studio/FrostedGlassSurface";
 import {
   MOOD_ACCENT,
   resolvePresetVisual,
@@ -1043,15 +1044,13 @@ export function RemixStudioPanel({
 
   const needsStemsWarning = stemsModified && !stemsCached;
   const moodAccent = accentColor ?? MOOD_ACCENT[mood];
-  const activeTabStyle = {
-    background: `linear-gradient(180deg, color-mix(in srgb, ${moodAccent} 28%, rgba(255,255,255,0.08)) 0%, color-mix(in srgb, ${moodAccent} 15%, rgba(13,17,24,0.65)) 100%)`,
-    boxShadow: `inset 0 1px 0 rgba(255,255,255,0.22), 0 0 16px color-mix(in srgb, ${moodAccent} 24%, transparent)`,
-  };
+  const activeTabStyle = activeGlassPillStyle(moodAccent);
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       <div className="flex shrink-0 flex-col gap-2.5">
-        <div className="inline-flex w-full rounded-full border border-white/[0.06] bg-[#0a0b0f] p-1 text-xs">
+        <div className="relative inline-flex w-full rounded-full p-1 text-xs shadow-[0_8px_24px_rgba(0,0,0,0.4)]">
+          <FrostedGlassLayer accentColor={moodAccent} radiusClass="rounded-full" />
           {(
             [
               { id: "presets", label: "Presets", icon: null },
@@ -1067,10 +1066,10 @@ export function RemixStudioPanel({
                 type="button"
                 onClick={() => setTab(item.id)}
                 style={active ? activeTabStyle : undefined}
-                className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 font-medium transition-all duration-250 ${
+                className={`relative z-10 flex-1 inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 font-medium transition-all duration-250 ${
                   active
-                    ? "text-white backdrop-blur-xl backdrop-saturate-150"
-                    : "text-white/55 hover:text-white/90"
+                    ? "text-white"
+                    : "text-white/60 hover:text-white/95"
                 }`}
               >
                 {item.icon}
@@ -1086,6 +1085,7 @@ export function RemixStudioPanel({
           <PresetsStudio
             presets={presetItems}
             selectedPresetId={effectiveSelectedPresetId}
+            chromeAccentColor={moodAccent}
             onSelectPreset={(id) => {
               const found = presets.find((p) => p.id === id);
               if (found) triggerPreset(found, spatialMode, ambienceName);
