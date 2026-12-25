@@ -1,21 +1,41 @@
-# WaveCraft
-
-**WaveCraft** is a local-first, song-adaptive AI music remix studio built for desktop web execution on consumer hardware. Instead of applying static filters, it extracts each track's **Song DNA** (BPM, key, LUFS, true peak, dynamic range, spectral centroid, bass ratio, beat grid, and structural sections) and adapts **43 DSP controls** (`37` numeric knobs + `6` categorical modes) via 15 studio presets, hardware-style rotary dials, or an English/Hinglish conversational AI assistant.
+<div align="center">
+  <img src="frontend/public/brand/wavecraft-ribbon.png" alt="WaveCraft" height="44" />
+  <h1>WaveCraft</h1>
+  <p><strong>Studio-grade remixes without learning a DAW — local-first, song-adaptive, and built for how you actually listen.</strong></p>
+  <p>
+    <img src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React 19" />
+    <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5.7" />
+    <img src="https://img.shields.io/badge/FastAPI-0.168-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI" />
+    <img src="https://img.shields.io/badge/PostgreSQL-pgvector-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL pgvector" />
+    <img src="https://img.shields.io/badge/Redis-RQ-DC382D?style=flat-square&logo=redis&logoColor=white" alt="Redis RQ" />
+    <img src="https://img.shields.io/badge/Ollama-qwen3%3A4b-111827?style=flat-square" alt="Ollama qwen3:4b" />
+    <img src="https://img.shields.io/badge/License-GPL--3.0-blue?style=flat-square" alt="GPL-3.0 License" />
+  </p>
+</div>
 
 ---
 
-## Key Features
+## Why WaveCraft Exists
 
-- **Song DNA & Structure Analysis:** Extracts BPM, musical key, integrated LUFS, 4× oversampled true peak dBTP, 600-point waveform peaks, embedded cover art (`mutagen`), iTunes metadata enrichment, and `intro/verse/chorus/outro` sections (`all-in-one-infer`).
-- **4-Stem GPU Separation:** `HTDemucs` (`demucs 4.1.0`) with CUDA OOM segment backoff (`7s → 5s → 3s → CPU`) and cached 24-bit FLAC stems (`vocals`, `drums`, `bass`, `other`).
-- **15 Adaptive Presets & 43-Control Studio Rack:** 15 system presets (*Slowed + Reverb*, *Lo-Fi Chill*, *Instrumental Only*, *Speed Up*, *Gentle Reverb*, *Nightcore*, *In Another Room*, *Underwater*, *Old Radio*, *Late Night Drive*, *Sad / Heartbreak*, *Gym / Bass Boost*, *Vocal Focus*, *Phonk / Drift*, *Club / DJ Edit*) plus a 37-knob / 6-mode `KnobsConsole` with Abbey Road wet-send reverb, BPM-synced filtered delay, chorus/wobble, 4D/8D stereo-preserving panning, DJ filter sweeps, sidechain pump, section-aware chorus boost, and `-14 LUFS` true-peak mastering.
-- **Conversational AI Remix Studio (English + Hinglish):** Local **Ollama (`qwen3:4b`)** with `think: false` + streaming `ThinkFilter` emitting deterministic `recipe_ops` diffs, backed by `pgvector` RAG (`paraphrase-multilingual-MiniLM-L12-v2`), Groq fallback, thread version undo/revert, and validated **Recipe JSON Import** (`<= 64 KB`, unknown-key stripping, DSP bounds clamping).
-- **Hybrid Synced Lyrics Engine:** Tier-1 `LRCLIB` official lookup + `.lrc` import/export, Tier-2 `faster-whisper` (`large-v3-turbo` / `large-v3`) vocal transcription with tempo-scaled cues, and batched Groq romanization/translation.
-- **Real-Time Streaming & Storage Hygiene:** SSE job progress (`EventSource` + Redis pub/sub) with stage-by-stage `TapeReelToast` feedback, content-addressed `.flac` render caching, preview-only LRU/TTL eviction (`25` clips / `7` days), and full DB + disk cleanup on track deletion.
+Millions of listeners on YouTube and Instagram Reels gravitate toward alternate versions of tracks—*Slowed + Reverb, Sped Up, Lo-Fi Chill, Phonk, Nightcore, In Another Room*—because changing tempo, space, and tone completely reshapes a song's mood.
+
+Full DAWs like FL Studio or Ableton have a steep learning curve for casual listeners, while free web converters apply blind one-size-fits-all filters, compress audio quality, clutter the screen with ads, and force you to upload private tracks to third-party clouds—with poor support for multilingual music or natural Hinglish requests. **WaveCraft** bridges that gap: it analyzes each track's real **Song DNA** first, separates its stems locally, and gives you 1-click adaptive presets, an offline English/Hinglish AI remix chat, and a full 43-control studio rack running privately on your own hardware.
 
 ---
 
-## System Architecture
+## What You Can Do
+
+- **15 Song-Adaptive Presets:** *Slowed + Reverb*, *Lo-Fi Chill*, *Instrumental Only*, *Speed Up*, *Gentle Reverb*, *Nightcore*, *In Another Room*, *Underwater*, *Old Radio*, *Late Night Drive*, *Sad / Heartbreak*, *Gym / Bass Boost*, *Vocal Focus*, *Phonk / Drift*, and *Club / DJ Edit*—each resolving dynamically to the track's BPM, bass ratio, and drum density.
+- **Offline AI Remix Chat (`qwen3:4b`, English & Hinglish):** Ask for tweaks in plain English or Hinglish (*"thoda slowed aur dreamy reverb kar de"*, *"bass aur heavy"*). Changes apply as atomic, reversible recipe diffs with full thread history and undo/revert.
+- **43-Control Hardware-Style DSP Rack & Recipe JSON:** Fine-tune **37 numeric knobs + 6 categorical modes** (Abbey Road wet-send reverb, BPM-synced filtered delay, chorus/wobble, 4D/8D stereo-preserving panning, DJ filter sweeps, sidechain pump, section-aware chorus boost, `-14 LUFS` true-peak mastering), or export/import validated Recipe JSON files (`<= 64 KB` cap + bounds clamping).
+- **Demucs 4-Stem Separation & Structure Detection:** Extract cached 24-bit FLAC stems (`vocals`, `drums`, `bass`, `other`) with `HTDemucs` (`demucs 4.1.0`) and detect beats, downbeats, and `intro/verse/chorus/outro` sections via `all-in-one-infer`.
+- **Multilingual Synced Lyrics (`LRCLIB` + `faster-whisper` + Romanization):** Tier-1 `LRCLIB` lookup and `.lrc` import/export, Tier-2 `faster-whisper` (`large-v3-turbo` / `large-v3`) vocal transcription across 25+ languages with tempo-scaled cues, and optional batched Groq romanization/translation.
+- **Live A/B Player & Reel-to-Reel Job Progress:** Instant `Original ↔ Remix` toggling with tempo-aligned seeking, floating frosted transport dock, real-time SSE `TapeReelToast` progress, and lossless FLAC/WAV/MP3 (`320k`/`192k`) export.
+- **Content-Addressed Caching & Storage Hygiene:** Deduplicated `.flac` render hashing (`compute_render_hash`), preview-only LRU/TTL eviction (`25` clips / `7` days), and full database + disk cascade cleanup on track deletion.
+
+---
+
+## How It Works Under the Hood
 
 ```mermaid
 flowchart LR
@@ -30,17 +50,23 @@ flowchart LR
     API -.->|optional| EX["Groq / LRCLIB / iTunes"]
 ```
 
----
+### Hard Engineering Problems Solved
+- **3 Isolated Python Environments:** `all-in-one-infer` and `faster-whisper` (`ctranslate2` / cuDNN 9) have conflicting pins with `demucs 4.1.0`. Isolating them in `.venv_struct` and `.venv_lyrics` via `subprocess.Popen` keeps the main `.venv` API and workers dependency-clean.
+- **8 GB VRAM Contention (`wavecraft:gpu_lease`):** A Redis `NX` + `TTL` mutex with atomic Lua release coordinates `qwen3:4b` chat turns and CUDA audio jobs so both never fight for VRAM on an 8 GB laptop GPU.
+- **Zero Reasoning Leakage (`ThinkFilter`):** Native Ollama `/api/chat` (`think: false`) paired with a streaming `<think>...</think>` chunk filter keeps Qwen3 chain-of-thought out of user-facing chat replies.
+- **Truthful Streamed Progress:** Rate-limited Demucs `tqdm` stderr capture (`>=2%` / `0.5s`) and `PROGRESS <pct> <step>` stdout parsing from `Popen` subprocesses replace coarse `20% → 100%` jumps with live SSE checkpoints.
+- **43/43 DSP Parity & Safe Imports:** Shared `PARAMS`/`MODES` registries keep all 37 knobs and 6 modes aligned across `RemixPlan`, `recipe_ops.py`, `ChatStudio`, and `KnobsConsole`, while `import-recipe` strips unknown keys and clamps values to safe bounds.
+- **Cache Deduplication Without Disk Bloat:** Content-addressed `.flac` caching enables instant `Preview 30s` hits while preview-only LRU/TTL eviction and `DELETE /api/tracks/{id}` directory cleanup prevent unbounded storage growth.
 
-## Tech Stack
+### Tech Stack
 
-| Layer | Technologies |
+| Layer | Technologies & Versions |
 | --- | --- |
-| **Frontend** | React `19`, TypeScript `5.7`, Vite `6`, Tailwind CSS `4`, `lucide-react`, `wavesurfer.js` `7.8` |
-| **Backend API & Workers** | FastAPI `0.168`, SQLAlchemy `2.1`, Alembic, Pydantic `2.14`, Redis `8.2`, RQ `3.1` |
-| **Database** | PostgreSQL `16` + `pgvector` `0.5` (`384-d` multilingual embeddings) |
-| **Audio & DSP** | `pedalboard` `0.9.26`, `librosa` `0.11`, `pyloudnorm` `0.2`, `soundfile` `0.14`, `soxr`, `mutagen` `1.48`, `ffmpeg` |
-| **ML & AI** | `demucs` `4.1.0` (`torch 2.6.0+cu124`), `all-in-one-infer` `3.1.0`, `faster-whisper` `1.2.1`, Ollama `qwen3:4b`, `langgraph`, `sentence-transformers`, optional Groq |
+| **Frontend** | React `19.0`, TypeScript `5.7`, Vite `6.0`, Tailwind CSS `4.0`, `lucide-react`, `wavesurfer.js` `7.8` |
+| **Backend API & Workers** | FastAPI `0.168.4`, SQLAlchemy `2.1.10`, Alembic, Pydantic `2.14.4`, Redis `8.2.1`, RQ `3.1.0` |
+| **Database** | PostgreSQL `16` + `pgvector` `0.5.1` (`384-d` multilingual embeddings) |
+| **Audio & DSP** | `pedalboard` `0.9.26`, `librosa` `0.11.0`, `pyloudnorm` `0.2.0`, `soundfile` `0.14.0`, `soxr`, `mutagen` `1.48.1`, `ffmpeg` |
+| **ML & AI** | `demucs` `4.1.0` (`torch 2.6.0+cu124`), `all-in-one-infer` `3.1.0`, `faster-whisper` `1.2.1`, Ollama `qwen3:4b`, `langgraph` `1.3.5`, `sentence-transformers` `6.3.0`, optional Groq |
 
 ---
 
@@ -48,7 +74,7 @@ flowchart LR
 
 ### Prerequisites
 - **Python 3.11**, **Node.js 20+**, **Docker Desktop**, and **`ffmpeg`** on `PATH`
-- **Ollama** installed locally with `ollama pull qwen3:4b`
+- **Ollama** installed locally (`ollama pull qwen3:4b`)
 - *(Optional)* NVIDIA CUDA GPU (tested on RTX 4070 Laptop 8 GB VRAM) and `GROQ_API_KEY` in `.env`
 
 ### 1. Infrastructure, Environment & Database
@@ -66,7 +92,7 @@ cd backend
 cd ..
 ```
 
-*(For structure analysis and Whisper transcription, create isolated `.venv_struct` with `all-in-one-infer` and `.venv_lyrics` with `faster-whisper` + CUDA 12 cuBLAS/cuDNN.)*
+*(To enable structure detection and Whisper transcription, create isolated `.venv_struct` with `all-in-one-infer` and `.venv_lyrics` with `faster-whisper` + CUDA 12 cuBLAS/cuDNN.)*
 
 ### 2. Run API, Workers, Ollama & Frontend
 ```powershell
@@ -90,10 +116,14 @@ Open `http://localhost:5173`.
 
 ---
 
-## Current Status & Verification
+## Current Status & Roadmap
 
 - **Verified Checks (`feat/v1.4-ui`):** `94 passed` (`pytest -q`), `0 warnings, 0 errors` (`npx oxlint src`), clean `tsc -b && vite build`.
-- **Planned Next (Phase 6):** Full `Visualizer` frequency/spatial orbit canvas and `LyricsStage` matte-obsidian redesign (currently represented by the `Visualizer` placeholder view and `LyricsPanel`).
+- **In Progress / Planned Next:**
+  - **Phase 6 `Visualizer` Tab:** Real-time frequency spectrum and 4D/8D spatial orbit stage (currently a placeholder view).
+  - **`LyricsStage` Redesign:** Full-stage matte-obsidian synced lyrics canvas replacing the existing `LyricsPanel` wireframe layout.
+  - **Multi-Turn Hinglish Eval Suite:** Automated scoring harness for multi-turn `qwen3:4b` Hinglish conversations.
+  - **Taste Memory UI Promotion:** Surfacing cross-session `taste_events` / `taste_preferences` into studio recommendations.
 
 ---
 
