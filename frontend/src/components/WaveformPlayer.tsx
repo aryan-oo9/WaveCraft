@@ -70,6 +70,7 @@ export interface PlaybackStateSnapshot {
 
 export interface WaveformPlayerHandle {
   togglePlay: () => void;
+  pause: () => void;
   seekBy: (deltaSec: number) => void;
   seekTo: (timeSec: number) => void;
   toggleAbMode: () => void;
@@ -325,6 +326,9 @@ export const WaveformPlayer = forwardRef<WaveformPlayerHandle, WaveformPlayerPro
         togglePlay: () => {
           if (track.status !== "ready") return;
           wsRef.current?.playPause();
+        },
+        pause: () => {
+          wsRef.current?.pause();
         },
         seekBy: (deltaSec: number) => {
           const ws = wsRef.current;

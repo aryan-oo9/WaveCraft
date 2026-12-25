@@ -40,6 +40,7 @@ import FloatingTransportDock from "./components/studio/FloatingTransportDock";
 import LibrarySidebar, { type LibraryTrackItem } from "./components/studio/LibrarySidebar";
 import MarqueeText from "./components/studio/MarqueeText";
 import MiniDiscProgress from "./components/studio/MiniDiscProgress";
+import type { PreviewStatus } from "./components/studio/PresetsStudio";
 import RemixSleeveDeck, { type RemixSleeveItem } from "./components/studio/RemixSleeveDeck";
 import SectionProgressBar from "./components/studio/SectionProgressBar";
 import type { VinylMood } from "./components/studio/VinylDock";
@@ -182,6 +183,14 @@ export function App() {
   } | null>(null);
 
   const playerRef = useRef<WaveformPlayerHandle | null>(null);
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  const previewEsRef = useRef<EventSource | null>(null);
+  const ephemeralPreviewIdsRef = useRef<Set<string>>(new Set());
+  const [previewStatus, setPreviewStatus] = useState<PreviewStatus>("idle");
+  const [previewPlaying, setPreviewPlaying] = useState(false);
+  const [previewCurrentSec, setPreviewCurrentSec] = useState(0);
+  const [previewDurationSec, setPreviewDurationSec] = useState(30);
+  const [previewAudioUrl, setPreviewAudioUrl] = useState<string | null>(null);
   const [playbackState, setPlaybackState] = useState<PlaybackStateSnapshot>({
     playing: false,
     currentTime: 0,
@@ -210,7 +219,8 @@ export function App() {
 
   const refreshRemixes = useCallback(async (trackId: string, selectRemixId?: string) => {
     try {
-      const items = await listTrackRemixes(trackId);
+      const allItems = await listTrackRemixes(trackId);
+      const items = allItems.filter((r) => !ephemeralPreviewIdsRef.current.has(r.id));
       setRemixes(items);
       if (selectRemixId) {
         setActiveRemixId(selectRemixId);
@@ -239,7 +249,23 @@ export function App() {
     void listAmbience().then(setAmbienceItems).catch(() => undefined);
   }, [refreshTracks, refreshPresets]);
 
+  const resetInlinePreview = useCallback(() => {
+    previewEsRef.current?.close();
+    previewEsRef.current = null;
+    const el = previewAudioRef.current;
+    if (el) {
+      el.pause();
+      el.currentTime = 0;
+    }
+    setPreviewStatus("idle");
+    setPreviewPlaying(false);
+    setPreviewCurrentSec(0);
+    setPreviewDurationSec(30);
+    setPreviewAudioUrl(null);
+  }, []);
+
   useEffect(() => {
+    resetInlinePreview();
     setSelectedPresetId(null);
     setCurrentPlan(null);
     setPromptPlan(null);
@@ -249,7 +275,13 @@ export function App() {
       setRemixes([]);
       setActiveRemixId(null);
     }
-  }, [selectedId, refreshRemixes]);
+  }, [selectedId, refreshRemixes, resetInlinePreview]);
+
+  useEffect(() => {
+    if (playbackState.playing) {
+      previewAudioRef.current?.pause();
+    }
+  }, [playbackState.playing]);
 
   // Global keyboard shortcuts (ignored inside inputs, textareas, selects)
   useEffect(() => {
@@ -554,6 +586,67 @@ export function App() {
       setError(err instanceof ApiError ? err.detail : "Failed to parse AI prompt.");
     } finally {
       setPromptPlanning(false);
+    }
+  }
+
+  async function handlePreviewPreset(plan: RemixPlan) {
+    if (!selectedTrack) return;
+    resetInlinePreview();
+    setPreviewStatus("loading");
+    setError(null);
+    try {
+      const res = await createRemix(selectedTrack.id, {
+        remix_plan: plan,
+        mode: "preset",
+        prompt_text: null,
+        intent: currentPlan?.intent ?? null,
+        rule_traces: currentPlan?.rule_traces ?? [],
+        preview: true,
+      });
+      ephemeralPreviewIdsRef.current.add(res.remix_id);
+      const url = remixAudioUrl(res.remix_id);
+
+      const startPlayback = () => {
+        setPreviewAudioUrl(url);
+        setPreviewStatus("ready");
+        playerRef.current?.pause();
+        window.setTimeout(() => {
+          void previewAudioRef.current?.play().catch(() => {});
+        }, 40);
+      };
+
+      if (!res.job_id) {
+        startPlayback();
+        return;
+      }
+
+      const es = new EventSource(`/api/jobs/${res.job_id}/events`);
+      previewEsRef.current = es;
+      es.addEventListener("job", (ev) => {
+        try {
+          const parsed = JSON.parse((ev as MessageEvent).data) as JobEvent;
+          if (parsed.status === "completed") {
+            es.close();
+            if (previewEsRef.current === es) previewEsRef.current = null;
+            startPlayback();
+          } else if (parsed.status === "failed" || parsed.status === "cancelled") {
+            es.close();
+            if (previewEsRef.current === es) previewEsRef.current = null;
+            setPreviewStatus("idle");
+            setError(parsed.error_message || "Preview render failed.");
+          }
+        } catch {
+          // ignore malformed SSE event
+        }
+      });
+      es.onerror = () => {
+        es.close();
+        if (previewEsRef.current === es) previewEsRef.current = null;
+        setPreviewStatus("idle");
+      };
+    } catch (err) {
+      setPreviewStatus("idle");
+      setError(err instanceof ApiError ? err.detail : "Failed to start preview render.");
     }
   }
 
@@ -891,6 +984,29 @@ export function App() {
                     onRenderPlan={(plan, mode, preview, promptText) =>
                       void handleRenderPlan(plan, mode, preview, promptText)
                     }
+                    previewStatus={previewStatus}
+                    previewPlaying={previewPlaying}
+                    previewCurrentSec={previewCurrentSec}
+                    previewDurationSec={previewDurationSec}
+                    onPreviewPreset={(plan) => void handlePreviewPreset(plan)}
+                    onPreviewTogglePlay={() => {
+                      const el = previewAudioRef.current;
+                      if (!el) return;
+                      if (el.paused) {
+                        playerRef.current?.pause();
+                        void el.play().catch(() => {});
+                      } else {
+                        el.pause();
+                      }
+                    }}
+                    onPreviewSeek={(sec) => {
+                      const el = previewAudioRef.current;
+                      if (el) {
+                        el.currentTime = sec;
+                        setPreviewCurrentSec(sec);
+                      }
+                    }}
+                    onResetPreview={resetInlinePreview}
                     requestedTab={studioTabRequest}
                     infoContent={
                       <SongDnaPanel
@@ -1068,6 +1184,24 @@ export function App() {
           )}
         </aside>
       </div>
+
+      {/* Dedicated ephemeral inline preview audio element */}
+      <audio
+        ref={previewAudioRef}
+        src={previewAudioUrl ?? undefined}
+        onPlay={() => {
+          playerRef.current?.pause();
+          setPreviewPlaying(true);
+        }}
+        onPause={() => setPreviewPlaying(false)}
+        onEnded={() => setPreviewPlaying(false)}
+        onTimeUpdate={(e) => setPreviewCurrentSec(e.currentTarget.currentTime)}
+        onLoadedMetadata={(e) => {
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d) && d > 0) setPreviewDurationSec(d);
+        }}
+        className="hidden"
+      />
 
       {/* Upload Modal */}
       {uploadModalOpen && (

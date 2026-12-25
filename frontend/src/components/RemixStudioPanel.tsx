@@ -1,14 +1,10 @@
 import {
   Box,
-  Check,
-  ChevronDown,
-  ChevronUp,
   Coffee,
   Disc3,
   Droplets,
   Dumbbell,
   Flame,
-  Globe,
   Headphones,
   Heart,
   Info,
@@ -18,7 +14,6 @@ import {
   Radio,
   Sliders,
   Sparkles,
-  Trash2,
   Waves,
   Zap,
 } from "lucide-react";
@@ -62,6 +57,13 @@ import {
   type KnobsState,
   type ReverbProfile,
 } from "./studio/KnobsConsole";
+import {
+  PresetsStudio,
+  type AmbienceName as PresetsAmbienceName,
+  type PresetItem,
+  type PreviewStatus,
+  type SpatialMode as PresetsSpatialMode,
+} from "./studio/PresetsStudio";
 import type { VinylMood } from "./studio/VinylDock";
 
 const PRESET_MOOD_STYLES: Record<VinylMood, { accent: string; deep: string }> = {
@@ -126,12 +128,120 @@ function resolvePresetMood(preset: Preset): VinylMood {
   return "custom";
 }
 
-const WAVE_PATHS = [
-  "M0 40 C 35 16, 65 54, 110 26 C 145 4, 175 44, 210 18",
-  "M0 32 C 40 52, 75 10, 120 34 C 155 50, 180 14, 210 28",
-  "M0 24 C 30 44, 70 46, 105 20 C 140 2, 175 38, 210 22",
-  "M0 44 C 45 26, 80 12, 125 38 C 160 54, 185 18, 210 30",
-];
+const PRESET_TAGLINES: Record<string, string> = {
+  "Slowed + Reverb": "Dreamy · Deep",
+  "Lo-Fi Chill": "Warm · Dusty",
+  "Instrumental Only": "Vocals · Removed",
+  "Speed Up": "Upbeat · Crisp",
+  "Gentle Headphone Reverb": "Subtle · Clean",
+  Nightcore: "Fast · Bright",
+  "In Another Room": "Distant · Muffled",
+  Underwater: "Submerged · Deep",
+  "Old Radio": "Vintage · Lo-Fi",
+  "Late Night Drive": "Wide · Nocturnal",
+  "Sad / Heartbreak": "Ultra · Slowed",
+  "Gym / Bass Boost": "Heavy · Punchy",
+  "Vocal Focus": "Clear · Forward",
+  "Phonk / Drift": "Gritty · Pump",
+  "Club / DJ Edit": "Sweep · Pump",
+};
+
+const AMBIENCE_LABELS: Record<string, string> = {
+  none: "None",
+  light_rain: "Light Rain",
+  vinyl_crackle: "Vinyl Crackle",
+  cafe_hum: "Cafe Hum",
+  night_ambience: "Night Ambience",
+};
+
+const SPATIAL_LABELS: Record<string, string> = {
+  off: "Off",
+  stereo_wide: "Wide",
+  "4d": "4D",
+  "8d": "8D",
+};
+
+function buildPresetSettings(
+  preset: Preset,
+  plan: RemixPlan | null,
+  spatialMode: PresetsSpatialMode,
+  ambienceName: PresetsAmbienceName,
+): Array<{ label: string; value: string }> {
+  if (plan) {
+    const tempo = `${plan.time_pitch.tempo_ratio.toFixed(2)}×`;
+    const bassDb = plan.tone_lofi.bass_boost_db ?? 0;
+    const bass = `${bassDb > 0 ? "+" : ""}${bassDb.toFixed(1)} dB`;
+    const reverb = plan.reverb.enabled
+      ? `${Math.round((plan.reverb.wet_level ?? 0.22) * 100)}%`
+      : "Off";
+    const effSpatial = plan.spatial_8d.mode ?? (plan.spatial_8d.enabled ? "8d" : "off");
+    const spatial = SPATIAL_LABELS[effSpatial] ?? "Off";
+    const amb = plan.ambience[0]?.name ?? "none";
+    const ambience = AMBIENCE_LABELS[amb] ?? amb;
+    return [
+      { label: "Tempo", value: tempo },
+      { label: "Bass", value: bass },
+      { label: "Reverb", value: reverb },
+      { label: "Spatial", value: spatial },
+      { label: "Ambience", value: ambience },
+    ];
+  }
+
+  const intent = preset.intent;
+  const fixed = preset.remix_plan;
+  if (fixed) {
+    return buildPresetSettings(preset, fixed, spatialMode, ambienceName);
+  }
+  const style = (intent?.style ?? "custom").toLowerCase();
+  const tempo =
+    intent?.explicit_tempo_ratio != null
+      ? `${intent.explicit_tempo_ratio.toFixed(2)}×`
+      : style === "sad_heartbreak"
+        ? "0.78×"
+        : style === "slowed_reverb" || style === "lofi" || style === "late_night_drive"
+          ? "0.86×"
+          : style === "nightcore"
+            ? "1.22×"
+            : style === "speed_up" || style === "club_dj"
+              ? "1.12×"
+              : "1.00×";
+  const bass =
+    intent?.bass === "more" || style === "gym_bass" || style === "phonk_drift"
+      ? "+4.5 dB"
+      : intent?.bass === "less"
+        ? "-2.0 dB"
+        : "0.0 dB";
+  const reverbMap: Record<string, string> = {
+    none: "Off",
+    headphone_light: "22%",
+    room: "28%",
+    hall: "34%",
+    cathedral: "42%",
+  };
+  const reverb = reverbMap[intent?.reverb_feel ?? "none"] ?? "Off";
+  const spatial =
+    SPATIAL_LABELS[spatialMode !== "off" ? spatialMode : (intent?.spatial_mode ?? "off")] ?? "Off";
+  const ambKey =
+    ambienceName !== "none" ? ambienceName : (intent?.ambience?.[0]?.name ?? "none");
+  const ambience = AMBIENCE_LABELS[ambKey] ?? ambKey;
+  return [
+    { label: "Tempo", value: tempo },
+    { label: "Bass", value: bass },
+    { label: "Reverb", value: reverb },
+    { label: "Spatial", value: spatial },
+    { label: "Ambience", value: ambience },
+  ];
+}
+
+function withAmbienceDb(plan: RemixPlan, ambienceName: PresetsAmbienceName, ambienceDb: number): RemixPlan {
+  if (ambienceName === "none") {
+    return { ...plan, ambience: [] };
+  }
+  return {
+    ...plan,
+    ambience: [{ name: ambienceName, relative_db: ambienceDb }],
+  };
+}
 
 function PresetIcon({ preset, mood }: { preset: Preset; mood: VinylMood }) {
   const cls = "h-4 w-4 shrink-0";
@@ -176,12 +286,6 @@ function PresetIcon({ preset, mood }: { preset: Preset; mood: VinylMood }) {
   }
 }
 
-const SPATIAL_OPTIONS: Array<{ value: SpatialMode; label: string }> = [
-  { value: "off", label: "Off" },
-  { value: "stereo_wide", label: "Wide" },
-  { value: "4d", label: "4D" },
-  { value: "8d", label: "8D" },
-];
 
 function createDefaultKnobPlan(): RemixPlan {
   return {
@@ -523,6 +627,14 @@ interface RemixStudioPanelProps {
     preview: boolean,
     promptText?: string,
   ) => void;
+  previewStatus?: PreviewStatus;
+  previewPlaying?: boolean;
+  previewCurrentSec?: number;
+  previewDurationSec?: number;
+  onPreviewPreset?: (plan: RemixPlan) => void;
+  onPreviewTogglePlay?: () => void;
+  onPreviewSeek?: (sec: number) => void;
+  onResetPreview?: () => void;
   mood?: VinylMood;
   infoContent?: ReactNode;
   requestedTab?: { tab: "presets" | "prompt" | "knobs" | "info"; seq: number } | null;
@@ -536,40 +648,42 @@ export function RemixStudioPanel({
   trackReady,
   trackBpm,
   stemsCached,
-  hasStructure = false,
   separating,
   analyzingStructure = false,
   presets,
-  ambienceItems,
   selectedPresetId,
   currentPlan,
-  planning,
   rendering,
   onFetchInfo,
   onSeparate,
   onAnalyzeStructure,
   onUpdateBpm,
   onSelectPreset,
-  onDeletePreset,
   onSavePreset,
   onRenderPlan,
+  previewStatus = "idle",
+  previewPlaying = false,
+  previewCurrentSec = 0,
+  previewDurationSec = 30,
+  onPreviewPreset,
+  onPreviewTogglePlay,
+  onPreviewSeek,
+  onResetPreview,
   mood = "original",
   infoContent,
   requestedTab,
 }: RemixStudioPanelProps) {
   const moodAccent = PRESET_MOOD_STYLES[mood].accent;
   const [tab, setTab] = useState<"presets" | "prompt" | "knobs" | "info">("presets");
-  const [rationaleOpen, setRationaleOpen] = useState(false);
 
   useEffect(() => {
     if (requestedTab) {
       setTab(requestedTab.tab);
     }
   }, [requestedTab]);
-  const [spatialMode, setSpatialMode] = useState<SpatialMode>("off");
-  const [ambienceName, setAmbienceName] = useState("");
-  const [ambienceLevel, setAmbienceLevel] = useState<"subtle" | "medium" | "present">("medium");
-  const [customBpm, setCustomBpm] = useState("");
+  const [spatialMode, setSpatialMode] = useState<PresetsSpatialMode>("off");
+  const [ambienceName, setAmbienceName] = useState<PresetsAmbienceName>("none");
+  const [ambienceDb, setAmbienceDb] = useState(-18);
 
   const [knobPlan, setKnobPlan] = useState<RemixPlan>(() => createDefaultKnobPlan());
   const [delayDivision, setDelayDivision] = useState<DelayDivision>("1/4");
@@ -883,16 +997,44 @@ export function RemixStudioPanel({
 
   function triggerPreset(
     preset: Preset,
-    nextSpatial = spatialMode,
-    nextAmb = ambienceName,
-    nextLvl = ambienceLevel,
+    nextSpatial: PresetsSpatialMode = spatialMode,
+    nextAmb: PresetsAmbienceName = ambienceName,
   ) {
+    onResetPreview?.();
     onSelectPreset(preset, {
       spatialMode: nextSpatial,
-      ambienceName: nextAmb,
-      ambienceLevel: nextLvl,
+      ambienceName: nextAmb === "none" ? "" : nextAmb,
+      ambienceLevel: ambienceDb > -12 ? "present" : ambienceDb < -26 ? "subtle" : "medium",
     });
   }
+
+  const presetItems: PresetItem[] = useMemo(
+    () =>
+      presets.map((p) => {
+        const pMood = resolvePresetMood(p);
+        const isSelected = p.id === selectedPresetId;
+        const planForItem = isSelected && currentPlan ? currentPlan.remix_plan : null;
+        return {
+          id: p.id,
+          name: p.name,
+          tagline: PRESET_TAGLINES[p.name] ?? (p.is_system ? "Studio · Preset" : "Custom · Saved"),
+          description: p.description,
+          mood: pMood,
+          icon: <PresetIcon preset={p} mood={pMood} />,
+          settings: buildPresetSettings(p, planForItem, spatialMode, ambienceName),
+        };
+      }),
+    [presets, selectedPresetId, currentPlan, spatialMode, ambienceName],
+  );
+
+  const effectiveSelectedPresetId = selectedPresetId ?? presetItems[0]?.id ?? "";
+
+  useEffect(() => {
+    if (tab === "presets" && trackReady && !selectedPresetId && presets.length > 0) {
+      triggerPreset(presets[0], spatialMode, ambienceName);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, trackReady, presets.length]);
 
   const stemsModified =
     Math.abs(knobPlan.stems.vocals - 1.0) > 1e-4 ||
@@ -939,367 +1081,68 @@ export function RemixStudioPanel({
             );
           })}
         </div>
-
-        {tab === "presets" && (
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs w-full">
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-medium text-white/50">Spatial</span>
-              <div className="inline-flex items-center rounded-full border border-white/10 bg-black/30 p-0.5">
-                {SPATIAL_OPTIONS.map((opt) => {
-                  const active = spatialMode === opt.value;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onClick={() => {
-                        setSpatialMode(opt.value);
-                        if (activePreset) {
-                          triggerPreset(activePreset, opt.value, ambienceName, ambienceLevel);
-                        }
-                      }}
-                      style={
-                        active
-                          ? {
-                              backgroundColor: `${moodAccent}30`,
-                              borderColor: `${moodAccent}80`,
-                            }
-                          : undefined
-                      }
-                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-all duration-200 ${
-                        active
-                          ? "text-white"
-                          : "border-transparent text-white/55 hover:text-white/90"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {ambienceItems.length > 0 && (
-              <div className="flex items-center gap-1.5">
-                <span className="text-[11px] font-medium text-white/50">Ambience</span>
-                <select
-                  value={ambienceName}
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    setAmbienceName(next);
-                    if (activePreset) triggerPreset(activePreset, spatialMode, next, ambienceLevel);
-                  }}
-                  className="rounded-full border border-white/10 bg-black/30 px-2.5 py-1 text-[11px] text-zinc-200 outline-none focus:border-white/25"
-                >
-                  <option value="">None</option>
-                  {ambienceItems.map((item) => (
-                    <option key={item.name} value={item.name}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-                {ambienceName && (
-                  <select
-                    value={ambienceLevel}
-                    onChange={(e) => {
-                      const next = e.target.value as "subtle" | "medium" | "present";
-                      setAmbienceLevel(next);
-                      if (activePreset) triggerPreset(activePreset, spatialMode, ambienceName, next);
-                    }}
-                    className="rounded-full border border-white/10 bg-black/30 px-2.5 py-1 text-[11px] text-zinc-200 outline-none focus:border-white/25"
-                  >
-                    <option value="subtle">subtle</option>
-                    <option value="medium">medium</option>
-                    <option value="present">present</option>
-                  </select>
-                )}
-              </div>
-            )}
-
-            <div className="ml-auto flex flex-wrap items-center gap-1.5">
-              {onFetchInfo && (
-                <button
-                  type="button"
-                  onClick={onFetchInfo}
-                  className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-[#0f1117] px-2 py-1 text-[11px] font-medium text-zinc-200 hover:border-white/20 hover:bg-[#151821]"
-                >
-                  <Globe className="h-3 w-3 text-zinc-400" />
-                  Fetch Info
-                </button>
-              )}
-
-              {stemsCached ? (
-                <span className="rounded-md border border-sky-700/60 bg-sky-950/50 px-2 py-1 text-[11px] font-medium text-sky-300">
-                  Stems Cached
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  disabled={!trackReady || separating}
-                  onClick={onSeparate}
-                  className="rounded-md border border-white/15 bg-white/10 px-2 py-1 text-[11px] font-medium text-zinc-100 hover:bg-white/15 disabled:opacity-40"
-                >
-                  {separating ? "Starting..." : "Separate Stems"}
-                </button>
-              )}
-
-              {onAnalyzeStructure && stemsCached && (
-                <button
-                  type="button"
-                  disabled={!trackReady || analyzingStructure}
-                  onClick={onAnalyzeStructure}
-                  className="inline-flex items-center gap-1 rounded-md border border-sky-700/60 bg-sky-950/40 px-2 py-1 text-[11px] font-medium text-sky-200 hover:bg-sky-900/50 disabled:opacity-40"
-                >
-                  <Sparkles className="h-3 w-3" />
-                  {analyzingStructure
-                    ? "Queuing..."
-                    : hasStructure
-                      ? "Re-analyze Structure"
-                      : "Analyze Structure"}
-                </button>
-              )}
-
-              {onUpdateBpm && typeof trackBpm === "number" && (
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => onUpdateBpm(Math.max(30, Number((trackBpm * 0.5).toFixed(1))))}
-                    className="rounded border border-white/10 bg-[#0f1117] px-1.5 py-0.5 font-mono text-[10.5px] text-zinc-300 hover:border-white/25 hover:text-white"
-                    title="Half-time BPM"
-                  >
-                    ½×
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onUpdateBpm(Math.min(300, Number((trackBpm * 2.0).toFixed(1))))}
-                    className="rounded border border-white/10 bg-[#0f1117] px-1.5 py-0.5 font-mono text-[10.5px] text-zinc-300 hover:border-white/25 hover:text-white"
-                    title="Double-time BPM"
-                  >
-                    2×
-                  </button>
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const parsed = Number(customBpm);
-                      if (Number.isFinite(parsed) && parsed >= 30 && parsed <= 300) {
-                        onUpdateBpm(parsed);
-                        setCustomBpm("");
-                      }
-                    }}
-                    className="flex items-center gap-1"
-                  >
-                    <input
-                      type="number"
-                      min={30}
-                      max={300}
-                      step="0.1"
-                      value={customBpm}
-                      onChange={(e) => setCustomBpm(e.target.value)}
-                      placeholder={`${trackBpm}`}
-                      className="w-14 rounded border border-white/10 bg-[#0f1117] px-1.5 py-0.5 font-mono text-[10.5px] text-zinc-100 placeholder:text-zinc-500 focus:border-white/25 focus:outline-none"
-                    />
-                    <button
-                      type="submit"
-                      className="rounded border border-white/10 bg-[#0f1117] px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-200 hover:border-white/25"
-                    >
-                      Set
-                    </button>
-                  </form>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
       </div>
 
       {tab === "presets" ? (
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
-          <div className="min-h-0 flex-1 overflow-y-auto pr-1 [scrollbar-width:thin]">
-            <div className="grid grid-cols-2 min-[1100px]:grid-cols-3 gap-2.5">
-            {presets.map((preset, idx) => {
-              const isSelected = preset.id === selectedPresetId;
-              const pMood = resolvePresetMood(preset);
-              const { accent } = PRESET_MOOD_STYLES[pMood];
-              const wavePath = WAVE_PATHS[idx % WAVE_PATHS.length];
-              return (
-                <div key={preset.id} className="group relative">
-                  <button
-                    type="button"
-                    disabled={!trackReady || planning}
-                    title={preset.description}
-                    onClick={() => triggerPreset(preset)}
-                    style={{
-                      backgroundImage: `radial-gradient(85% 95% at 88% 55%, ${accent}${
-                        isSelected ? "42" : "2e"
-                      }, transparent 70%)`,
-                      borderColor: isSelected ? `${accent}cc` : undefined,
-                      boxShadow: isSelected ? `0 0 18px ${accent}38` : undefined,
-                    }}
-                    className={`relative flex min-h-[54px] w-full items-center gap-2.5 overflow-hidden rounded-xl border bg-[#0d1118]/80 px-3 py-2.5 text-left text-xs font-medium text-zinc-100 transition-all duration-200 hover:-translate-y-px disabled:cursor-not-allowed disabled:opacity-40 ${
-                      isSelected ? "" : "border-white/[0.08] hover:border-white/20"
-                    }`}
-                  >
-                    {/* Flowing SVG silk wave across the right half */}
-                    <svg
-                      aria-hidden
-                      viewBox="0 0 210 56"
-                      preserveAspectRatio="none"
-                      className="pointer-events-none absolute inset-y-0 right-0 h-full w-3/4 opacity-45"
-                      fill="none"
-                    >
-                      <path
-                        d={wavePath}
-                        stroke={accent}
-                        strokeOpacity={isSelected ? "0.85" : "0.55"}
-                        strokeWidth="1.5"
-                      />
-                    </svg>
-
-                    <span className="relative z-10 shrink-0" style={{ color: accent }}>
-                      <PresetIcon preset={preset} mood={pMood} />
-                    </span>
-                    <span className="relative z-10 min-w-0 flex-1 leading-snug text-zinc-100">
-                      {preset.name}
-                    </span>
-                    {isSelected && (
-                      <span
-                        className="relative z-10 grid size-4 shrink-0 place-items-center rounded-full text-[#05070a]"
-                        style={{ backgroundColor: accent }}
-                      >
-                        <Check className="h-2.5 w-2.5 stroke-[3]" />
-                      </span>
-                    )}
-                  </button>
-                  {!preset.is_system && (
-                    <button
-                      type="button"
-                      title="Delete custom preset"
-                      onClick={() => onDeletePreset(preset)}
-                      className="absolute right-1.5 top-1.5 z-20 rounded-md bg-black/70 p-1 text-zinc-400 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-rose-400 transition-opacity"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          </div>
-
-          {/* Selected Preset Action Dock + Collapsible DSP Rationale */}
-          {(() => {
-            const dockMood = activePreset ? resolvePresetMood(activePreset) : mood;
-            const dockAccent = PRESET_MOOD_STYLES[dockMood].accent;
-
-            if (!currentPlan) {
-              return (
-                <div className="shrink-0 flex min-h-[54px] items-center justify-between rounded-xl border border-white/[0.08] bg-black/30 px-3.5 py-2.5 text-xs text-white/45">
-                  <span>Select a preset above to preview or render</span>
-                </div>
-              );
-            }
-
-            return (
-              <div className="shrink-0 rounded-xl border border-white/10 bg-black/30 overflow-hidden">
-                <div className="flex min-h-[54px] flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5">
-                  <div className="flex flex-wrap items-center gap-2 min-w-0 text-xs">
-                    {activePreset && (
-                      <span
-                        className="grid size-6 shrink-0 place-items-center rounded-lg"
-                        style={{ backgroundColor: `${dockAccent}22`, color: dockAccent }}
-                      >
-                        <PresetIcon preset={activePreset} mood={dockMood} />
-                      </span>
-                    )}
-                    <span className="font-semibold text-white truncate">
-                      {activePreset?.name ?? "Selected Preset"}
-                    </span>
-                    <span className="font-mono text-[11px] text-white/55">
-                      Tempo {currentPlan.remix_plan.time_pitch.tempo_ratio.toFixed(2)}× · Reverb{" "}
-                      {currentPlan.remix_plan.reverb.enabled
-                        ? `${currentPlan.remix_plan.reverb.profile} ${Math.round(
-                            (currentPlan.remix_plan.reverb.wet_level ?? 0) * 100,
-                          )}%`
-                        : "off"}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setKnobPlan(hydrateKnobPlan(currentPlan.remix_plan));
-                        setTab("knobs");
-                      }}
-                      className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-white/10 transition-colors"
-                    >
-                      Tweak in Knobs
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!trackReady || rendering}
-                      onClick={() => onRenderPlan(currentPlan.remix_plan, "preset", true)}
-                      className="rounded-lg border border-white/15 bg-white/[0.06] px-2.5 py-1 text-xs font-medium text-zinc-100 hover:bg-white/10 disabled:opacity-40 transition-colors"
-                    >
-                      Preview 30s
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!trackReady || rendering}
-                      onClick={() => onRenderPlan(currentPlan.remix_plan, "preset", false)}
-                      style={{
-                        backgroundColor: dockAccent,
-                        boxShadow: `0 0 16px ${dockAccent}44`,
-                      }}
-                      className="rounded-lg px-3.5 py-1 text-xs font-semibold text-[#05070a] hover:brightness-110 disabled:opacity-40 transition-all"
-                    >
-                      {rendering ? "Queuing..." : "Render Full"}
-                    </button>
-                  </div>
-                </div>
-
-                {currentPlan.rule_traces.length > 0 && (
-                  <div className="border-t border-white/[0.07]">
-                    <button
-                      type="button"
-                      onClick={() => setRationaleOpen((prev) => !prev)}
-                      aria-expanded={rationaleOpen}
-                      className="flex w-full items-center justify-between gap-2 px-3.5 py-1.5 text-[11px] text-white/60 hover:bg-white/[0.03] hover:text-white/85 transition-colors"
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        <span
-                          className="size-1.5 rounded-full"
-                          style={{ backgroundColor: dockAccent }}
-                        />
-                        <span className="font-medium">DSP Rationale</span>
-                        <span className="rounded-full bg-white/10 px-1.5 py-0.2 font-mono text-[10px] text-white/65">
-                          {currentPlan.rule_traces.length}
-                        </span>
-                      </span>
-                      {rationaleOpen ? (
-                        <ChevronUp className="h-3.5 w-3.5 text-white/50" />
-                      ) : (
-                        <ChevronDown className="h-3.5 w-3.5 text-white/50" />
-                      )}
-                    </button>
-
-                    {rationaleOpen && (
-                      <div className="flex flex-wrap gap-1.5 px-3.5 pb-2.5 pt-1">
-                        {currentPlan.rule_traces.map((chip, idx) => (
-                          <span
-                            key={`${chip}-${idx}`}
-                            className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono text-[10px] text-zinc-300"
-                          >
-                            {chip}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })()}
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <PresetsStudio
+            presets={presetItems}
+            selectedPresetId={effectiveSelectedPresetId}
+            onSelectPreset={(id) => {
+              const found = presets.find((p) => p.id === id);
+              if (found) triggerPreset(found, spatialMode, ambienceName);
+            }}
+            spatialMode={spatialMode}
+            onSpatialModeChange={(next) => {
+              setSpatialMode(next);
+              const target = activePreset ?? presets[0];
+              if (target) triggerPreset(target, next, ambienceName);
+            }}
+            ambienceName={ambienceName}
+            onAmbienceNameChange={(next) => {
+              setAmbienceName(next);
+              const target = activePreset ?? presets[0];
+              if (target) triggerPreset(target, spatialMode, next);
+            }}
+            ambienceDb={ambienceDb}
+            onAmbienceDbChange={(db) => {
+              setAmbienceDb(db);
+              onResetPreview?.();
+            }}
+            onFetchInfo={() => onFetchInfo?.()}
+            onReanalyze={() => onAnalyzeStructure?.()}
+            reanalyzing={analyzingStructure}
+            stemsCached={stemsCached}
+            detectedBpm={trackBpm ?? undefined}
+            onBpmOverride={(bpm) => onUpdateBpm?.(bpm)}
+            previewStatus={previewStatus}
+            previewPlaying={previewPlaying}
+            previewCurrentSec={previewCurrentSec}
+            previewDurationSec={previewDurationSec}
+            onPreview={() => {
+              if (!currentPlan) return;
+              const planToRender = withAmbienceDb(currentPlan.remix_plan, ambienceName, ambienceDb);
+              if (onPreviewPreset) {
+                onPreviewPreset(planToRender);
+              } else {
+                onRenderPlan(planToRender, "preset", true);
+              }
+            }}
+            onPreviewTogglePlay={() => onPreviewTogglePlay?.()}
+            onPreviewSeek={(sec) => onPreviewSeek?.(sec)}
+            onTweakInKnobs={() => {
+              if (!currentPlan) return;
+              const planToLoad = withAmbienceDb(currentPlan.remix_plan, ambienceName, ambienceDb);
+              setKnobPlan(hydrateKnobPlan(planToLoad));
+              setTab("knobs");
+            }}
+            onRenderFull={() => {
+              if (!currentPlan) return;
+              const planToRender = withAmbienceDb(currentPlan.remix_plan, ambienceName, ambienceDb);
+              onRenderPlan(planToRender, "preset", false);
+            }}
+            renderingFull={rendering}
+          />
         </div>
       ) : tab === "info" ? (
         <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-1.5 [scrollbar-width:thin]">{infoContent}</div>
