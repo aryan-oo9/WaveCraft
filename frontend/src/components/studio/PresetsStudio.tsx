@@ -334,7 +334,7 @@ function PosterCarousel({ presets, activeId, onSelectPreset }: CarouselProps) {
   };
 
   const navArrow =
-    `absolute top-1/2 z-10 grid size-7 -translate-y-1/2 place-items-center rounded-full border border-white/[0.14] bg-[#0a0b0f]/85 text-sm leading-none text-white shadow-lg transition duration-150 hover:scale-105 hover:border-white/[0.28] hover:bg-[#12151c] active:scale-95 disabled:pointer-events-none disabled:opacity-0 ${FOCUS}`;
+    `absolute top-1/2 z-10 grid size-8 -translate-y-1/2 place-items-center rounded-full border border-white/[0.12] bg-[#050608]/95 text-white shadow-lg transition duration-150 hover:scale-105 hover:border-white/[0.28] hover:bg-black active:scale-95 disabled:pointer-events-none disabled:opacity-0 ${FOCUS}`;
 
   return (
     <section
@@ -397,7 +397,9 @@ function PosterCarousel({ presets, activeId, onSelectPreset }: CarouselProps) {
                   disabled={currentPage === 0}
                   onClick={() => goTo(currentPage - 1)}
                 >
-                  ‹
+                  <svg viewBox="0 0 24 24" className="size-4 -translate-x-px" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M14.5 6.5 9 12l5.5 5.5" />
+                  </svg>
                 </button>
                 <button
                   type="button"
@@ -406,7 +408,9 @@ function PosterCarousel({ presets, activeId, onSelectPreset }: CarouselProps) {
                   disabled={currentPage >= pageCount - 1}
                   onClick={() => goTo(currentPage + 1)}
                 >
-                  ›
+                  <svg viewBox="0 0 24 24" className="size-4 translate-x-px" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M9.5 6.5 15 12l-5.5 5.5" />
+                  </svg>
                 </button>
               </>
             )}
