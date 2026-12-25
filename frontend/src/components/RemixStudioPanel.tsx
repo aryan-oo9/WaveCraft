@@ -68,6 +68,7 @@ import {
 import { activeGlassPillStyle, FrostedGlassLayer } from "./studio/FrostedGlassSurface";
 import {
   MOOD_ACCENT,
+  PRESET_DESCRIPTION_MAP,
   resolvePresetVisual,
 } from "./studio/presetVisuals";
 import type { VinylMood } from "./studio/VinylDock";
@@ -1046,7 +1047,7 @@ export function RemixStudioPanel({
           id: p.id,
           name: p.name === "Gentle Headphone Reverb" ? "Gentle Reverb" : p.name,
           tagline: PRESET_TAGLINES[p.name] ?? (p.is_system ? "Studio · Preset" : "Custom · Saved"),
-          description: p.description,
+          description: PRESET_DESCRIPTION_MAP[p.name] ?? p.description,
           mood: pMood,
           accentColor: visual?.accentColor,
           imageUrl: visual?.imageUrl,

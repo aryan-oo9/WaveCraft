@@ -52,6 +52,41 @@ export const PRESET_IMAGE_MAP: Record<string, string> = {
   "Vocal Focus": "/presets/vocal-focus.webp",
 };
 
+export const PRESET_DESCRIPTION_MAP: Record<string, string> = {
+  "Club / DJ Edit":
+    "Built for the floor — punchy kicks, clean transitions, and rhythmic energy that swells into every drop.",
+  "Gentle Headphone Reverb":
+    "A soft cushion of air around the mix, adding subtle warmth and depth without washing out the clarity.",
+  "Gentle Reverb":
+    "A soft cushion of air around the mix, adding subtle warmth and depth without washing out the clarity.",
+  "Gym / Bass Boost":
+    "Hits harder in the chest with tighter, heavier low-end drive made for workouts and loud speakers.",
+  "In Another Room":
+    "Softened highs and warm low rumble that sounds like your favorite track drifting in from down the hall.",
+  "Instrumental Only":
+    "Strips away the vocals to leave a crisp, open backing track ready for covers, focus, or late-night loops.",
+  "Late Night Drive":
+    "Wide, atmospheric, and unhurried — smooth stereo depth tailored for empty highways and city lights.",
+  "Lo-Fi Chill":
+    "Rolled-off warmth, cozy grain, and relaxed pacing that turns any track into a rainy-window study vibe.",
+  Nightcore:
+    "Bright, breathless, and full of spark — pitched-up adrenaline built for high-energy gaming and rush edits.",
+  "Old Radio":
+    "Nostalgic narrow-band warmth with vintage mid-range character that feels pulled straight from an AM dial.",
+  "Phonk / Drift":
+    "Raw, aggressive grit with boosted sub-pressure and hard-hitting punch made for midnight speed.",
+  "Sad / Heartbreak":
+    "Stripped back and intimate, soaking the track in quiet space and heavy, lingering melancholy.",
+  "Slowed + Reverb":
+    "Stretched out and floating in deep shimmer — dreamy, echoing ambience made for headphones after dark.",
+  "Speed Up":
+    "An instant upbeat lift that keeps vocals crisp and lively while pushing the groove into feel-good territory.",
+  Underwater:
+    "Submerged, velvety depth with muted highs and liquid echo that feels like listening beneath the surface.",
+  "Vocal Focus":
+    "Pulls the singer right up front with crisp presence, tucking the heavy instrumentation cleanly behind them.",
+};
+
 const SLUG_TO_CANONICAL: Record<string, string> = {
   club_dj: "Club / DJ Edit",
   club_dj_edit: "Club / DJ Edit",
