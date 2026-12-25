@@ -868,6 +868,61 @@ export function App() {
 
   return (
     <div className="relative h-dvh overflow-hidden flex flex-col bg-[#050607] text-zinc-100">
+      {/* Locked Viewport-Centered Floating Frosted Glass Nav Pill */}
+      <div className="pointer-events-none fixed left-1/2 top-3 z-40 w-[min(760px,calc(100vw-2rem))] -translate-x-1/2">
+        <nav
+          aria-label="Studio views"
+          className="pointer-events-auto relative flex min-h-[48px] w-full items-center justify-between rounded-full px-2.5 py-1.5 shadow-[0_14px_36px_rgba(0,0,0,0.55)]"
+        >
+          <FrostedGlassLayer accentColor={activeAccentColor} radiusClass="rounded-full" />
+
+          <div className="relative z-10 flex items-center gap-2.5 pl-1.5">
+            <span className="flex size-6 items-center justify-center rounded-full border border-white/[0.16] bg-white/[0.08] font-mono text-[11px] font-bold text-white">
+              W
+            </span>
+            <span className="text-[13.5px] font-semibold tracking-tight text-white">
+              WaveCraft
+            </span>
+          </div>
+
+          <div className="relative z-10 flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setActiveView("studio")}
+              style={activeView === "studio" ? navActiveStyle : undefined}
+              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12.5px] font-medium transition-all duration-200 ${
+                activeView === "studio" ? "text-white" : "text-zinc-400 hover:text-zinc-100"
+              }`}
+            >
+              <Disc3 className="h-4 w-4" />
+              Studio
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveView("lyrics")}
+              style={activeView === "lyrics" ? navActiveStyle : undefined}
+              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12.5px] font-medium transition-all duration-200 ${
+                activeView === "lyrics" ? "text-white" : "text-zinc-400 hover:text-zinc-100"
+              }`}
+            >
+              <Languages className="h-4 w-4" />
+              Lyrics
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveView("visualizer")}
+              style={activeView === "visualizer" ? navActiveStyle : undefined}
+              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12.5px] font-medium transition-all duration-200 ${
+                activeView === "visualizer" ? "text-white" : "text-zinc-400 hover:text-zinc-100"
+              }`}
+            >
+              <Activity className="h-4 w-4" />
+              Visualizer
+            </button>
+          </div>
+        </nav>
+      </div>
+
       {/* Main 3-Column Body (no horizontal overflow-hidden so sidebar popout/tooltips never clip) */}
       <div className="flex-1 min-h-0 flex">
         <LibrarySidebar
@@ -886,62 +941,8 @@ export function App() {
           className="hidden md:block"
         />
 
-        {/* Center Workspace Column (flex-1, hosts floating top nav, scrollable content, and contained FloatingTransportDock) */}
+        {/* Center Workspace Column (flex-1, hosts scrollable content + contained FloatingTransportDock) */}
         <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
-          <div className="pointer-events-none absolute inset-x-0 top-3 z-40 pl-7 pr-5">
-            <nav
-              aria-label="Studio views"
-              className="pointer-events-auto relative mx-auto flex min-h-[48px] w-full max-w-[820px] items-center justify-between rounded-full px-2.5 py-1.5 shadow-[0_14px_36px_rgba(0,0,0,0.55)]"
-            >
-              <FrostedGlassLayer accentColor={activeAccentColor} radiusClass="rounded-full" />
-
-              <div className="relative z-10 flex items-center gap-2.5 pl-1.5">
-                <span className="flex size-6 items-center justify-center rounded-full border border-white/[0.16] bg-white/[0.08] font-mono text-[11px] font-bold text-white">
-                  W
-                </span>
-                <span className="text-[13.5px] font-semibold tracking-tight text-white">
-                  WaveCraft
-                </span>
-              </div>
-
-              <div className="relative z-10 flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setActiveView("studio")}
-                  style={activeView === "studio" ? navActiveStyle : undefined}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12.5px] font-medium transition-all duration-200 ${
-                    activeView === "studio" ? "text-white" : "text-zinc-400 hover:text-zinc-100"
-                  }`}
-                >
-                  <Disc3 className="h-4 w-4" />
-                  Studio
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveView("lyrics")}
-                  style={activeView === "lyrics" ? navActiveStyle : undefined}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12.5px] font-medium transition-all duration-200 ${
-                    activeView === "lyrics" ? "text-white" : "text-zinc-400 hover:text-zinc-100"
-                  }`}
-                >
-                  <Languages className="h-4 w-4" />
-                  Lyrics
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveView("visualizer")}
-                  style={activeView === "visualizer" ? navActiveStyle : undefined}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12.5px] font-medium transition-all duration-200 ${
-                    activeView === "visualizer" ? "text-white" : "text-zinc-400 hover:text-zinc-100"
-                  }`}
-                >
-                  <Activity className="h-4 w-4" />
-                  Visualizer
-                </button>
-              </div>
-            </nav>
-          </div>
-
           <main
             className={
               activeView === "studio" && selectedTrack
