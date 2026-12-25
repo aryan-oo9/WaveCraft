@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from "react";
+import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode, WheelEvent } from "react";
 
 /* ────────────────────────────────────────────────────────────────────────────
  * Types
@@ -30,8 +30,8 @@ export interface PresetsStudioProps {
   onSpatialModeChange: (mode: SpatialMode) => void;
   ambienceName: AmbienceName;
   onAmbienceNameChange: (name: AmbienceName) => void;
-  ambienceDb: number;
-  onAmbienceDbChange: (db: number) => void;
+  ambienceDb?: number;
+  onAmbienceDbChange?: (db: number) => void;
 
   onFetchInfo: () => void;
   fetchingInfo?: boolean;
@@ -84,8 +84,6 @@ const AMBIENCE_OPTIONS: ReadonlyArray<{ value: AmbienceName; label: string }> = 
 
 const PAGE_SIZE = 8;
 const COLUMNS = 4;
-const DB_MIN = -48;
-const DB_MAX = 0;
 const BPM_MIN = 20;
 const BPM_MAX = 400;
 
@@ -283,6 +281,7 @@ function PosterCarousel({ presets, activeId, onSelectPreset }: CarouselProps) {
   const [mounted, setMounted] = useState(false);
   const cardRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const pendingFocus = useRef<number | null>(null);
+  const lastWheelAt = useRef(0);
 
   // Follow selection changes made by the parent (adjusting state during render).
   if (activeId !== syncedId) {
@@ -317,7 +316,25 @@ function PosterCarousel({ presets, activeId, onSelectPreset }: CarouselProps) {
     goTo(next);
   };
 
-  const pageButton = `${FLAT_BUTTON} size-6 text-sm leading-none`;
+  const handleWheel = (event: WheelEvent<HTMLElement>) => {
+    if (pageCount <= 1) return;
+    const isHorizontal = Math.abs(event.deltaX) > 25;
+    const isShiftVertical = event.shiftKey && Math.abs(event.deltaY) > 25;
+    if (!isHorizontal && !isShiftVertical) return;
+
+    const now = performance.now();
+    if (now - lastWheelAt.current < 350) return;
+
+    const delta = isHorizontal ? event.deltaX : event.deltaY;
+    const next = clamp(currentPage + (delta > 0 ? 1 : -1), 0, pageCount - 1);
+    if (next === currentPage) return;
+
+    lastWheelAt.current = now;
+    goTo(next);
+  };
+
+  const navArrow =
+    `absolute top-1/2 z-10 grid size-7 -translate-y-1/2 place-items-center rounded-full border border-white/[0.14] bg-[#0a0b0f]/85 text-sm leading-none text-white shadow-lg transition duration-150 hover:scale-105 hover:border-white/[0.28] hover:bg-[#12151c] active:scale-95 disabled:pointer-events-none disabled:opacity-0 ${FOCUS}`;
 
   return (
     <section
@@ -325,67 +342,97 @@ function PosterCarousel({ presets, activeId, onSelectPreset }: CarouselProps) {
       aria-roledescription="carousel"
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      className={`${PANEL} ${FOCUS} flex min-h-0 flex-1 flex-col p-3.5`}
+      onWheel={handleWheel}
+      className={`${PANEL} ${FOCUS} flex min-h-0 flex-1 flex-col p-3`}
     >
-      <header className="mb-2.5 flex shrink-0 items-center justify-between">
-        <div className="flex items-baseline gap-2">
-          <h2 className="text-[13px] font-semibold text-white">Presets</h2>
-          <span aria-live="polite" className="text-[11px] text-[#6b7280]">
-            {currentPage + 1} / {pageCount}
-          </span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <button type="button" aria-label="Previous page" className={pageButton} disabled={currentPage === 0} onClick={() => goTo(currentPage - 1)}>
-            ‹
-          </button>
-          <button type="button" aria-label="Next page" className={pageButton} disabled={currentPage >= pageCount - 1} onClick={() => goTo(currentPage + 1)}>
-            ›
-          </button>
-        </div>
-      </header>
-
       {presets.length === 0 ? (
         <p className="m-auto text-xs text-[#6b7280]">No presets available</p>
       ) : (
-        <div className="min-h-0 flex-1 overflow-clip">
-          <div
-            className="flex h-full transition-transform duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
-            style={{ transform: `translateX(-${currentPage * 100}%)` }}
-          >
-            {Array.from({ length: pageCount }, (_, pageIndex) => {
-              const visible = pageIndex === currentPage;
-              const start = pageIndex * PAGE_SIZE;
-              return (
-                <div
-                  key={pageIndex}
-                  inert={!visible}
-                  className={`grid h-full w-full shrink-0 grid-cols-4 grid-rows-2 gap-2.5 transition-opacity duration-300 ${visible ? "opacity-100" : "opacity-0"}`}
+        <>
+          <div className="relative min-h-0 flex-1 overflow-clip">
+            <div
+              className="flex h-full transition-transform duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+              style={{ transform: `translateX(-${currentPage * 100}%)` }}
+            >
+              {Array.from({ length: pageCount }, (_, pageIndex) => {
+                const visible = pageIndex === currentPage;
+                const start = pageIndex * PAGE_SIZE;
+                return (
+                  <div
+                    key={pageIndex}
+                    inert={!visible}
+                    className={`grid h-full w-full shrink-0 grid-cols-4 grid-rows-2 gap-2.5 transition-opacity duration-300 ${visible ? "opacity-100" : "opacity-0"}`}
+                  >
+                    {presets.slice(start, start + PAGE_SIZE).map((preset, slot) => {
+                      const shown = visible && mounted;
+                      const delay = shown ? (slot % COLUMNS) * 25 + Math.floor(slot / COLUMNS) * 30 : 0;
+                      return (
+                        <div
+                          key={preset.id}
+                          className={`min-h-0 min-w-0 transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${shown ? "translate-y-0 opacity-100" : "translate-y-1.5 opacity-0"}`}
+                          style={{ transitionDelay: `${delay}ms` }}
+                        >
+                          <PosterCard
+                            preset={preset}
+                            selected={preset.id === activeId}
+                            onSelect={() => onSelectPreset(preset.id)}
+                            buttonRef={(node) => {
+                              cardRefs.current[start + slot] = node;
+                            }}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+
+            {pageCount > 1 && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Previous page"
+                  className={`${navArrow} left-2`}
+                  disabled={currentPage === 0}
+                  onClick={() => goTo(currentPage - 1)}
                 >
-                  {presets.slice(start, start + PAGE_SIZE).map((preset, slot) => {
-                    const shown = visible && mounted;
-                    const delay = shown ? (slot % COLUMNS) * 25 + Math.floor(slot / COLUMNS) * 30 : 0;
-                    return (
-                      <div
-                        key={preset.id}
-                        className={`min-h-0 min-w-0 transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${shown ? "translate-y-0 opacity-100" : "translate-y-1.5 opacity-0"}`}
-                        style={{ transitionDelay: `${delay}ms` }}
-                      >
-                        <PosterCard
-                          preset={preset}
-                          selected={preset.id === activeId}
-                          onSelect={() => onSelectPreset(preset.id)}
-                          buttonRef={(node) => {
-                            cardRefs.current[start + slot] = node;
-                          }}
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })}
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  aria-label="Next page"
+                  className={`${navArrow} right-2`}
+                  disabled={currentPage >= pageCount - 1}
+                  onClick={() => goTo(currentPage + 1)}
+                >
+                  ›
+                </button>
+              </>
+            )}
           </div>
-        </div>
+
+          {pageCount > 1 && (
+            <div role="tablist" aria-label="Preset pages" className="mt-2.5 flex shrink-0 items-center justify-center gap-1.5">
+              {Array.from({ length: pageCount }, (_, i) => {
+                const active = i === currentPage;
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    aria-label={`Page ${i + 1} of ${pageCount}`}
+                    onClick={() => goTo(i)}
+                    className={`h-1.5 rounded-full transition-all duration-200 ${FOCUS} ${
+                      active ? "w-4 bg-[var(--accent)]" : "w-1.5 bg-white/25 hover:bg-white/45"
+                    }`}
+                  />
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
     </section>
   );
@@ -401,8 +448,6 @@ type UtilityStripProps = Pick<
   | "onSpatialModeChange"
   | "ambienceName"
   | "onAmbienceNameChange"
-  | "ambienceDb"
-  | "onAmbienceDbChange"
   | "onFetchInfo"
   | "fetchingInfo"
   | "onReanalyze"
@@ -417,8 +462,6 @@ function UtilityStrip({
   onSpatialModeChange,
   ambienceName,
   onAmbienceNameChange,
-  ambienceDb,
-  onAmbienceDbChange,
   onFetchInfo,
   fetchingInfo = false,
   onReanalyze,
@@ -431,7 +474,6 @@ function UtilityStrip({
   const draftValue = Number(bpmDraft);
   const draftValid = bpmDraft.trim() !== "" && draftValue >= BPM_MIN && draftValue <= BPM_MAX;
 
-  const ambienceOff = ambienceName === "none";
   const ambienceIndex = Math.max(0, AMBIENCE_OPTIONS.findIndex((o) => o.value === ambienceName));
   const stepAmbience = (delta: number) => {
     const length = AMBIENCE_OPTIONS.length;
@@ -452,82 +494,80 @@ function UtilityStrip({
   const half = scaledBpm(0.5);
   const double = scaledBpm(2);
 
-  const label = "shrink-0 text-[11px] text-[#9ca3af]";
-  const small = `${FLAT_BUTTON} h-6 px-2 text-[11px]`;
-  const arrow = `grid h-full w-5 shrink-0 place-items-center pb-0.5 leading-none text-[#9ca3af] transition duration-100 hover:text-white ${FOCUS}`;
+  const label = "shrink-0 text-[11px] font-medium text-[#9ca3af]";
+  const actionBtn = `${FLAT_BUTTON} h-8 w-full px-3 text-[11.5px] font-medium`;
+  const smallBtn = `${FLAT_BUTTON} h-7 px-2.5 text-[11px]`;
+  const arrow = `grid h-full w-6 shrink-0 place-items-center pb-0.5 leading-none text-[#9ca3af] transition duration-100 hover:text-white ${FOCUS}`;
 
   return (
-    <section aria-label="Mix overrides and track tools" className={`${PANEL} flex shrink-0 flex-col gap-2 px-3.5 py-2.5`}>
-      <div className="flex min-w-0 items-center gap-1.5">
-        <span className={label}>Spatial</span>
-        <div role="group" aria-label="Spatial mode" className="flex shrink-0 rounded-md border border-white/[0.07] bg-[#0f1117] p-px">
-          {SPATIAL_OPTIONS.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              aria-pressed={spatialMode === option.value}
-              onClick={() => onSpatialModeChange(option.value)}
-              className={`h-[22px] rounded-[5px] px-[7px] text-[11px] transition-colors duration-[180ms] ${FOCUS} ${spatialMode === option.value ? "bg-white/[0.11] text-white" : "text-[#6b7280] hover:text-zinc-200"}`}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
-
-        <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-white/[0.09]" />
-
-        <span className={label}>Ambience</span>
-        <div className="flex h-6 shrink-0 items-center rounded-md border border-white/[0.07] bg-[#0f1117]">
-          <button type="button" aria-label="Previous ambience" className={`${arrow} active:-translate-x-px`} onClick={() => stepAmbience(-1)}>
-            ‹
-          </button>
-          <span aria-live="polite" className="w-[86px] text-center text-[11px] text-white">
-            <span key={ambienceName} className="ps-fade block truncate">
-              {AMBIENCE_OPTIONS[ambienceIndex].label}
-            </span>
-          </span>
-          <button type="button" aria-label="Next ambience" className={`${arrow} active:translate-x-px`} onClick={() => stepAmbience(1)}>
-            ›
-          </button>
-        </div>
-
-        <label className={`ml-0.5 flex min-w-0 flex-1 items-center gap-1.5 transition-opacity duration-200 ${ambienceOff ? "opacity-35" : "opacity-100"}`}>
-          <span className={label}>Level</span>
-          <input
-            type="range"
-            aria-label="Ambience Level"
-            aria-valuetext={`${ambienceDb} decibels`}
-            min={DB_MIN}
-            max={DB_MAX}
-            step={1}
-            value={ambienceDb}
-            disabled={ambienceOff}
-            onChange={(e) => onAmbienceDbChange(Number(e.target.value))}
-            className="ps-range w-full min-w-0 flex-1"
-          />
-          <span className="w-10 shrink-0 text-right text-[11px] text-white">{Math.round(ambienceDb)} dB</span>
-        </label>
-      </div>
-
-      <div className="flex min-w-0 items-center gap-1.5">
-        <button type="button" className={small} disabled={fetchingInfo} aria-busy={fetchingInfo} onClick={onFetchInfo}>
+    <section aria-label="Mix overrides and track tools" className={`${PANEL} flex shrink-0 flex-col gap-2.5 px-3.5 py-3`}>
+      <div className="grid grid-cols-3 gap-2">
+        <button type="button" className={actionBtn} disabled={fetchingInfo} aria-busy={fetchingInfo} onClick={onFetchInfo}>
           {fetchingInfo && <Spinner />}
           Fetch Info
         </button>
-        <button type="button" className={small} disabled={reanalyzing} aria-busy={reanalyzing} onClick={onReanalyze}>
+        <button type="button" className={actionBtn} disabled={reanalyzing} aria-busy={reanalyzing} onClick={onReanalyze}>
           {reanalyzing && <Spinner />}
           Re-analyze Structure
         </button>
-        <span className={`min-w-0 truncate text-[11px] ${stemsCached ? "text-[#9ca3af]" : "text-amber-500/80"}`}>
-          {stemsCached ? "Stems Cached ✓" : "Stems Uncached"}
-        </span>
+        <div
+          className={`flex h-8 min-w-0 items-center justify-center rounded-md border px-2.5 text-[11.5px] font-medium ${
+            stemsCached
+              ? "border-white/[0.07] bg-[#0f1117] text-zinc-300"
+              : "border-amber-500/20 bg-amber-500/[0.06] text-amber-400/90"
+          }`}
+        >
+          <span className="truncate">{stemsCached ? "Stems Cached ✓" : "Stems Uncached"}</span>
+        </div>
+      </div>
 
-        <div className="ml-auto flex shrink-0 items-center gap-1">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="flex shrink-0 items-center gap-2">
+          <span className={label}>Spatial</span>
+          <div role="group" aria-label="Spatial mode" className="flex h-7 shrink-0 items-center rounded-md border border-white/[0.07] bg-[#0f1117] p-0.5">
+            {SPATIAL_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={spatialMode === option.value}
+                onClick={() => onSpatialModeChange(option.value)}
+                className={`h-6 rounded-[4px] px-2 text-[11px] transition-colors duration-[180ms] ${FOCUS} ${
+                  spatialMode === option.value ? "bg-white/[0.12] text-white" : "text-[#6b7280] hover:text-zinc-200"
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <span aria-hidden="true" className="h-4 w-px shrink-0 bg-white/[0.08]" />
+
+        <div className="flex shrink-0 items-center gap-2">
+          <span className={label}>Ambience</span>
+          <div className="flex h-7 shrink-0 items-center rounded-md border border-white/[0.07] bg-[#0f1117]">
+            <button type="button" aria-label="Previous ambience" className={`${arrow} active:-translate-x-px`} onClick={() => stepAmbience(-1)}>
+              ‹
+            </button>
+            <span aria-live="polite" className="w-[92px] text-center text-[11px] text-white">
+              <span key={ambienceName} className="ps-fade block truncate">
+                {AMBIENCE_OPTIONS[ambienceIndex].label}
+              </span>
+            </span>
+            <button type="button" aria-label="Next ambience" className={`${arrow} active:translate-x-px`} onClick={() => stepAmbience(1)}>
+              ›
+            </button>
+          </div>
+        </div>
+
+        <span aria-hidden="true" className="h-4 w-px shrink-0 bg-white/[0.08]" />
+
+        <div className="flex shrink-0 items-center gap-1.5">
           <span className={label}>BPM</span>
-          <button type="button" aria-label="Halve BPM" className={`${small} !px-1.5`} disabled={half === null} onClick={() => half !== null && onBpmOverride(half)}>
+          <button type="button" aria-label="Halve BPM" className={`${smallBtn} !px-2`} disabled={half === null} onClick={() => half !== null && onBpmOverride(half)}>
             ½×
           </button>
-          <button type="button" aria-label="Double BPM" className={`${small} !px-1.5`} disabled={double === null} onClick={() => double !== null && onBpmOverride(double)}>
+          <button type="button" aria-label="Double BPM" className={`${smallBtn} !px-2`} disabled={double === null} onClick={() => double !== null && onBpmOverride(double)}>
             2×
           </button>
           <input
@@ -542,9 +582,9 @@ function UtilityStrip({
             onKeyDown={(e) => {
               if (e.key === "Enter") submitBpm();
             }}
-            className={`ps-no-spinner h-6 w-12 rounded-md border border-white/[0.07] bg-[#0f1117] text-center text-[11px] text-white placeholder:text-[#6b7280] ${FOCUS}`}
+            className={`ps-no-spinner h-7 w-13 rounded-md border border-white/[0.07] bg-[#0f1117] text-center text-[11px] text-white placeholder:text-[#6b7280] ${FOCUS}`}
           />
-          <button type="button" className={small} disabled={!draftValid} onClick={submitBpm}>
+          <button type="button" className={smallBtn} disabled={!draftValid} onClick={submitBpm}>
             Set
           </button>
         </div>
