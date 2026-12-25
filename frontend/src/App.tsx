@@ -48,6 +48,7 @@ import RemixSleeveDeck, { type RemixSleeveItem } from "./components/studio/Remix
 import SectionProgressBar from "./components/studio/SectionProgressBar";
 import type { VinylMood } from "./components/studio/VinylDock";
 import { WaveCraftLogo } from "./components/studio/WaveCraftLogo";
+import { WaveCraftWordmark } from "./components/studio/WaveCraftWordmark";
 import WaveVolumeBar from "./components/studio/WaveVolumeBar";
 import { UploadForm } from "./components/UploadForm";
 import {
@@ -902,10 +903,8 @@ export function App() {
           <FrostedGlassLayer accentColor={activeAccentColor} radiusClass="rounded-full" />
 
           <div className="relative z-10 flex items-center gap-2.5 pl-2">
-            <WaveCraftLogo accentColor={activeAccentColor} className="h-[32px]" />
-            <span className="text-[13.5px] font-semibold tracking-tight text-white">
-              WaveCraft
-            </span>
+            <WaveCraftLogo accentColor={activeAccentColor} className="h-[30px]" />
+            <WaveCraftWordmark accentColor={activeAccentColor} className="h-[17px]" />
           </div>
 
           <div className="relative z-10 flex items-center gap-1">
