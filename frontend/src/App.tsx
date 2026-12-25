@@ -32,10 +32,11 @@ import {
 } from "./api/client";
 import { getTrackInitials } from "./components/CoverArt";
 import { ItunesEnrichModal } from "./components/ItunesEnrichModal";
-import { JobStatusBar } from "./components/JobStatusBar";
 import { LyricsPanel } from "./components/LyricsPanel";
 import { RemixStudioPanel } from "./components/RemixStudioPanel";
 import { SongDnaPanel } from "./components/SongDnaPanel";
+import { ConfirmDialog } from "./components/studio/ConfirmDialog";
+import { FloatingToastStack, type StudioToast } from "./components/studio/FloatingToastStack";
 import FloatingTransportDock from "./components/studio/FloatingTransportDock";
 import LibrarySidebar, { type LibraryTrackItem } from "./components/studio/LibrarySidebar";
 import MarqueeText from "./components/studio/MarqueeText";
@@ -164,7 +165,34 @@ export function App() {
   const [playbackTimeSec, setPlaybackTimeSec] = useState(0);
   const [seekRequest, setSeekRequest] = useState<{ time: number; seq: number } | null>(null);
   const [clearNoticeSignal, setClearNoticeSignal] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<StudioToast[]>([]);
+  const [confirmDeleteRemix, setConfirmDeleteRemix] = useState<RemixItem | null>(null);
+  const toastIdRef = useRef(0);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const pushToast = useCallback((kind: StudioToast["kind"], text: string) => {
+    const id = `toast-${++toastIdRef.current}`;
+    setToasts((prev) => [...prev.slice(-3), { id, kind, text }]);
+    if (kind !== "error") {
+      window.setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 3500);
+    }
+  }, []);
+
+  const setError = useCallback(
+    (msg: string | null) => {
+      if (msg === null) {
+        setToasts((prev) => prev.filter((t) => t.kind !== "error"));
+        return;
+      }
+      pushToast("error", msg);
+    },
+    [pushToast],
+  );
 
   const [presets, setPresets] = useState<Preset[]>([]);
   const [ambienceItems, setAmbienceItems] = useState<AmbienceItem[]>([]);
@@ -930,22 +958,6 @@ export function App() {
                 : "flex-1 min-h-0 overflow-y-auto pl-7 pr-5 pt-5 pb-40 space-y-4"
             }
           >
-          {activeJobId && (
-            <JobStatusBar jobId={activeJobId} onFinished={handleJobFinished} />
-          )}
-          {error && (
-            <div className="flex items-center justify-between gap-3 rounded-lg border border-red-800/70 bg-red-950/50 px-3.5 py-2 text-xs text-red-300">
-              <span>{error}</span>
-              <button
-                type="button"
-                onClick={() => setError(null)}
-                className="text-red-400 hover:text-red-200"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          )}
-
           {/* Keep WaveformPlayer mounted across views so playback never interrupts */}
           {selectedTrack ? (
             <>
@@ -1184,8 +1196,8 @@ export function App() {
               onExportRecipe={(id) => triggerFileDownload(remixRecipeUrl(id))}
               onDeleteRemix={(id) => {
                 const target = remixes.find((r) => r.id === id);
-                if (target && window.confirm("Delete this remix?")) {
-                  void handleDeleteRemix(target);
+                if (target) {
+                  setConfirmDeleteRemix(target);
                 }
               }}
             />
@@ -1196,6 +1208,31 @@ export function App() {
           )}
         </aside>
       </div>
+
+      {/* Floating Job Progress & Notification Toasts */}
+      <FloatingToastStack
+        jobId={activeJobId}
+        mood={vinylMood}
+        toasts={toasts}
+        onJobFinished={handleJobFinished}
+        onDismissToast={dismissToast}
+      />
+
+      {/* Custom Matte-Obsidian Confirm Dialog */}
+      <ConfirmDialog
+        open={Boolean(confirmDeleteRemix)}
+        title="Delete remix?"
+        description="This permanently removes the rendered edition."
+        confirmLabel="Delete"
+        danger
+        onCancel={() => setConfirmDeleteRemix(null)}
+        onConfirm={() => {
+          if (confirmDeleteRemix) {
+            void handleDeleteRemix(confirmDeleteRemix);
+          }
+          setConfirmDeleteRemix(null);
+        }}
+      />
 
       {/* Dedicated ephemeral inline preview audio element */}
       <audio
