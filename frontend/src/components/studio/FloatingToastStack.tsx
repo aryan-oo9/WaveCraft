@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { JobEvent } from "../../types/wavecraft";
+import { TapeReelToast, type TapeReelStage } from "./TapeReelToast";
 import type { VinylMood } from "./VinylDock";
 
 const MOOD_HEX: Record<VinylMood, string> = {
@@ -25,17 +26,14 @@ interface FloatingToastStackProps {
   onDismissToast: (id: string) => void;
 }
 
-type JobDisplayState =
-  | {
-      phase: "active" | "done" | "error";
-      jobId: string;
-      title: string;
-      subtitle: string | null;
-      pct: number;
-      errorText: string | null;
-      exiting: boolean;
-    }
-  | null;
+interface JobToastState {
+  open: boolean;
+  jobId: string;
+  stage: TapeReelStage;
+  progress: number;
+  title: string;
+  subtitle?: string;
+}
 
 const TOAST_STYLES = `
 @keyframes ft-in {
@@ -47,25 +45,100 @@ const TOAST_STYLES = `
 }
 @media (prefers-reduced-motion: reduce) {
   .ft-in { animation: none !important; }
-  .ft-transition { transition: none !important; }
 }
 `;
 
-function formatJobTitle(job: JobEvent | null): string {
-  if (!job) return "Connecting…";
+function stageForProgress(progress: number): TapeReelStage {
+  if (progress <= 0) return "idle";
+  if (progress <= 10) return "starting";
+  if (progress <= 90) return "processing";
+  return "finalizing";
+}
+
+function describeJob(
+  job: JobEvent,
+  phase: "active" | "completed" | "error",
+  step: string | null,
+): { title: string; subtitle?: string } {
+  const isPreview = job.stage === "preview";
   switch (job.job_type) {
-    case "render":
-      return "Rendering remix";
-    case "structure":
-      return "Analyzing structure";
     case "separate":
-      return "Separating stems";
+      if (phase === "completed") {
+        return { title: "Stems Extracted", subtitle: "4 stems ready · Vocals, Drums, Bass, Other" };
+      }
+      if (phase === "error") {
+        return { title: "Extraction Failed", subtitle: job.error_message || "Stem separation failed." };
+      }
+      return {
+        title: "Extracting Stems",
+        subtitle: step ? `Stage: ${step}` : "Separating vocals, drums, bass, other…",
+      };
+
+    case "render":
+      if (phase === "completed") {
+        return {
+          title: isPreview ? "Preview Ready" : "Remix Ready",
+          subtitle: isPreview ? "30s preview ready to play" : "Mastered at -14 LUFS",
+        };
+      }
+      if (phase === "error") {
+        return {
+          title: isPreview ? "Preview Failed" : "Render Failed",
+          subtitle: job.error_message || "Audio render failed.",
+        };
+      }
+      return {
+        title: isPreview ? "Generating Preview" : "Rendering Remix",
+        subtitle: step ? `Stage: ${step}` : "Applying DSP chain…",
+      };
+
+    case "structure":
+      if (phase === "completed") {
+        return { title: "Structure Ready", subtitle: "Sections & beat grid saved" };
+      }
+      if (phase === "error") {
+        return { title: "Analysis Failed", subtitle: job.error_message || "Structure analysis failed." };
+      }
+      return {
+        title: "Analyzing Structure",
+        subtitle: step ? `Stage: ${step}` : "Detecting beats and song sections…",
+      };
+
     case "lyrics":
-      return "Transcribing lyrics";
+      if (phase === "completed") {
+        return { title: "Lyrics Ready", subtitle: "Synced lyric cues saved" };
+      }
+      if (phase === "error") {
+        return { title: "Transcription Failed", subtitle: job.error_message || "Lyrics job failed." };
+      }
+      return {
+        title: "Transcribing Lyrics",
+        subtitle: step ? `Stage: ${step}` : "Aligning vocal timestamps…",
+      };
+
     case "analyze":
-      return "Analyzing track";
+      if (phase === "completed") {
+        return { title: "Track Ready", subtitle: "BPM, key & loudness extracted" };
+      }
+      if (phase === "error") {
+        return { title: "Analysis Failed", subtitle: job.error_message || "Track analysis failed." };
+      }
+      return {
+        title: "Analyzing Track",
+        subtitle: step ? `Stage: ${step}` : "Detecting BPM, key & loudness…",
+      };
+
     default:
-      return job.stage ? job.stage.replace(/_/g, " ") : "Processing";
+      if (phase === "completed") {
+        return { title: "Job Completed", subtitle: "Ready" };
+      }
+      if (phase === "error") {
+        return { title: "Job Failed", subtitle: job.error_message || "Processing failed." };
+      }
+      return {
+        title: job.stage ? job.stage.replace(/_/g, " ") : "Processing",
+        subtitle: step ?? "Working…",
+      };
   }
 }
 
@@ -76,36 +149,30 @@ export function FloatingToastStack({
   onJobFinished,
   onDismissToast,
 }: FloatingToastStackProps) {
-  const [jobDisplay, setJobDisplay] = useState<JobDisplayState>(null);
-  const finishTimerRef = useRef<number | null>(null);
-  const exitTimerRef = useRef<number | null>(null);
+  const [jobToast, setJobToast] = useState<JobToastState>({
+    open: false,
+    jobId: "",
+    stage: "idle",
+    progress: 0,
+    title: "Starting",
+  });
   const onJobFinishedRef = useRef(onJobFinished);
   onJobFinishedRef.current = onJobFinished;
 
   const accent = MOOD_HEX[mood];
 
   useEffect(() => {
-    if (finishTimerRef.current !== null) {
-      window.clearTimeout(finishTimerRef.current);
-      finishTimerRef.current = null;
-    }
-    if (exitTimerRef.current !== null) {
-      window.clearTimeout(exitTimerRef.current);
-      exitTimerRef.current = null;
-    }
-
     if (!jobId) {
       return;
     }
 
-    setJobDisplay({
-      phase: "active",
+    setJobToast({
+      open: true,
       jobId,
-      title: "Connecting…",
-      subtitle: null,
-      pct: 0,
-      errorText: null,
-      exiting: false,
+      stage: "idle",
+      progress: 0,
+      title: "Connecting",
+      subtitle: "Starting background worker…",
     });
 
     const es = new EventSource(`/api/jobs/${encodeURIComponent(jobId)}/events`);
@@ -117,81 +184,69 @@ export function FloatingToastStack({
           typeof parsed.stage_timings?.current_step === "string"
             ? parsed.stage_timings.current_step.replace(/_/g, " ")
             : null;
-        const title = formatJobTitle(parsed);
+        const pct = Math.min(100, Math.max(0, parsed.progress_pct ?? 0));
 
         if (parsed.status === "completed") {
           es.close();
           onJobFinishedRef.current(parsed);
-          setJobDisplay({
-            phase: "done",
+          const copy = describeJob(parsed, "completed", step);
+          setJobToast({
+            open: true,
             jobId,
-            title,
-            subtitle: null,
-            pct: 100,
-            errorText: null,
-            exiting: false,
+            stage: "completed",
+            progress: 100,
+            title: copy.title,
+            subtitle: copy.subtitle,
           });
-          finishTimerRef.current = window.setTimeout(() => {
-            setJobDisplay((prev) =>
-              prev && prev.jobId === jobId ? { ...prev, exiting: true } : prev,
-            );
-            exitTimerRef.current = window.setTimeout(() => {
-              setJobDisplay((prev) => (prev && prev.jobId === jobId ? null : prev));
-            }, 220);
-          }, 1800);
           return;
         }
 
         if (parsed.status === "failed" || parsed.status === "cancelled") {
           es.close();
           onJobFinishedRef.current(parsed);
-          setJobDisplay({
-            phase: "error",
+          const copy = describeJob(parsed, "error", step);
+          setJobToast({
+            open: true,
             jobId,
-            title,
-            subtitle: null,
-            pct: parsed.progress_pct ?? 0,
-            errorText: parsed.error_message || `Job ${parsed.status}.`,
-            exiting: false,
+            stage: "error",
+            progress: pct,
+            title: copy.title,
+            subtitle: copy.subtitle,
           });
           return;
         }
 
-        setJobDisplay({
-          phase: "active",
+        const copy = describeJob(parsed, "active", step);
+        setJobToast({
+          open: true,
           jobId,
-          title,
-          subtitle: step,
-          pct: Math.min(100, Math.max(0, parsed.progress_pct ?? 0)),
-          errorText: null,
-          exiting: false,
+          stage: stageForProgress(pct),
+          progress: pct,
+          title: copy.title,
+          subtitle: copy.subtitle,
         });
       } catch {
         es.close();
-        setJobDisplay({
-          phase: "error",
-          jobId,
-          title: "Job stream",
-          subtitle: null,
-          pct: 0,
-          errorText: "Failed to parse job progress event.",
-          exiting: false,
-        });
+        setJobToast((prev) => ({
+          ...prev,
+          open: true,
+          stage: "error",
+          title: "Job Stream Error",
+          subtitle: "Failed to parse job progress event.",
+        }));
       }
     });
 
     es.onerror = () => {
       es.close();
-      setJobDisplay((prev) => {
-        if (prev && prev.phase === "done") return prev;
+      setJobToast((prev) => {
+        if (prev.stage === "completed") return prev;
         return {
-          phase: "error",
-          jobId,
-          title: prev?.title || "Job stream",
-          subtitle: null,
-          pct: prev?.pct ?? 0,
-          errorText: "Lost connection to job stream.",
-          exiting: false,
+          ...prev,
+          open: true,
+          stage: "error",
+          title: "Connection Lost",
+          subtitle: "Lost connection to job stream.",
         };
       });
     };
@@ -201,137 +256,70 @@ export function FloatingToastStack({
     };
   }, [jobId]);
 
-  useEffect(() => {
-    return () => {
-      if (finishTimerRef.current !== null) window.clearTimeout(finishTimerRef.current);
-      if (exitTimerRef.current !== null) window.clearTimeout(exitTimerRef.current);
-    };
-  }, []);
-
-  if (!jobDisplay && toasts.length === 0) return null;
-
   return (
-    <div
-      aria-live="polite"
-      className="pointer-events-none fixed right-5 top-[68px] z-50 flex w-[320px] flex-col gap-2"
-    >
-      <style href="wavecraft-floating-toast-stack" precedence="default">
-        {TOAST_STYLES}
-      </style>
+    <>
+      <TapeReelToast
+        open={jobToast.open}
+        stage={jobToast.stage}
+        progress={jobToast.progress}
+        title={jobToast.title}
+        subtitle={jobToast.subtitle}
+        accentColor={accent}
+        autoDismissMs={1800}
+        onDismiss={() => setJobToast((prev) => ({ ...prev, open: false }))}
+      />
 
-      {jobDisplay && (
+      {toasts.length > 0 && (
         <div
-          className={`ft-in ft-transition pointer-events-auto rounded-xl border bg-[#0d1016]/90 px-3.5 py-3 shadow-2xl backdrop-blur-md transition-all duration-200 ${
-            jobDisplay.phase === "error" ? "border-rose-500/30" : "border-white/[0.1]"
-          } ${jobDisplay.exiting ? "-translate-y-1 opacity-0" : "translate-y-0 opacity-100"}`}
+          aria-live="polite"
+          className="pointer-events-none fixed right-5 top-[68px] z-50 flex w-[320px] flex-col gap-2"
         >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2">
-              {jobDisplay.phase === "active" && (
-                <span
-                  aria-hidden="true"
-                  className="inline-block size-3 shrink-0 animate-spin rounded-full border-[1.5px] border-t-transparent"
-                  style={{ borderColor: `${accent} transparent ${accent} ${accent}` }}
-                />
-              )}
-              {jobDisplay.phase === "done" && (
-                <span
-                  aria-hidden="true"
-                  className="grid size-4 shrink-0 place-items-center rounded-full text-[10px] font-bold text-[#050608]"
-                  style={{ backgroundColor: accent }}
-                >
-                  ✓
-                </span>
-              )}
-              {jobDisplay.phase === "error" && (
-                <span
-                  aria-hidden="true"
-                  className="grid size-4 shrink-0 place-items-center rounded-full bg-rose-500/20 text-[10px] font-bold text-rose-400"
-                >
-                  !
-                </span>
-              )}
-              <span className="truncate text-[12px] font-medium text-zinc-100">
-                {jobDisplay.phase === "done" ? "Done ✓" : jobDisplay.title}
-                {jobDisplay.phase === "active" && jobDisplay.subtitle
-                  ? ` · ${jobDisplay.subtitle}`
-                  : ""}
-              </span>
-            </div>
+          <style href="wavecraft-floating-toast-stack" precedence="default">
+            {TOAST_STYLES}
+          </style>
 
-            <div className="flex shrink-0 items-center gap-2">
-              <span className="text-[11px] font-medium tabular-nums text-zinc-400">
-                {jobDisplay.pct}%
-              </span>
-              {jobDisplay.phase === "error" && (
+          {toasts.map((toast) => {
+            const isError = toast.kind === "error";
+            return (
+              <div
+                key={toast.id}
+                role={isError ? "alert" : "status"}
+                className={`ft-in pointer-events-auto flex items-start justify-between gap-2.5 rounded-xl border bg-[#0d1016]/90 px-3.5 py-2.5 shadow-2xl backdrop-blur-md ${
+                  isError ? "border-rose-500/30" : "border-white/[0.1]"
+                }`}
+              >
+                <div className="flex min-w-0 items-start gap-2">
+                  <span
+                    aria-hidden="true"
+                    className={`mt-0.5 size-1.5 shrink-0 rounded-full ${
+                      isError
+                        ? "bg-rose-400"
+                        : toast.kind === "success"
+                          ? "bg-emerald-400"
+                          : "bg-zinc-400"
+                    }`}
+                  />
+                  <span
+                    className={`text-[12px] leading-snug ${
+                      isError ? "text-rose-200" : "text-zinc-200"
+                    }`}
+                  >
+                    {toast.text}
+                  </span>
+                </div>
                 <button
                   type="button"
-                  aria-label="Dismiss job error"
-                  onClick={() => setJobDisplay(null)}
-                  className="grid size-5 place-items-center rounded text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-white"
+                  aria-label="Dismiss notification"
+                  onClick={() => onDismissToast(toast.id)}
+                  className="grid size-5 shrink-0 place-items-center rounded text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-white"
                 >
                   ×
                 </button>
-              )}
-            </div>
-          </div>
-
-          <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-white/[0.08]">
-            <div
-              className="ft-transition h-full rounded-full transition-all duration-300 ease-out"
-              style={{
-                width: `${Math.min(100, Math.max(0, jobDisplay.pct))}%`,
-                backgroundColor: jobDisplay.phase === "error" ? "#f43f5e" : accent,
-              }}
-            />
-          </div>
-
-          {jobDisplay.errorText && (
-            <p className="mt-1.5 text-[11px] leading-snug text-rose-300">{jobDisplay.errorText}</p>
-          )}
+              </div>
+            );
+          })}
         </div>
       )}
-
-      {toasts.map((toast) => {
-        const isError = toast.kind === "error";
-        return (
-          <div
-            key={toast.id}
-            role={isError ? "alert" : "status"}
-            className={`ft-in pointer-events-auto flex items-start justify-between gap-2.5 rounded-xl border bg-[#0d1016]/90 px-3.5 py-2.5 shadow-2xl backdrop-blur-md ${
-              isError ? "border-rose-500/30" : "border-white/[0.1]"
-            }`}
-          >
-            <div className="flex min-w-0 items-start gap-2">
-              <span
-                aria-hidden="true"
-                className={`mt-0.5 size-1.5 shrink-0 rounded-full ${
-                  isError
-                    ? "bg-rose-400"
-                    : toast.kind === "success"
-                      ? "bg-emerald-400"
-                      : "bg-zinc-400"
-                }`}
-              />
-              <span
-                className={`text-[12px] leading-snug ${
-                  isError ? "text-rose-200" : "text-zinc-200"
-                }`}
-              >
-                {toast.text}
-              </span>
-            </div>
-            <button
-              type="button"
-              aria-label="Dismiss notification"
-              onClick={() => onDismissToast(toast.id)}
-              className="grid size-5 shrink-0 place-items-center rounded text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-white"
-            >
-              ×
-            </button>
-          </div>
-        );
-      })}
-    </div>
+    </>
   );
 }
