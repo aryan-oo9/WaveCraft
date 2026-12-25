@@ -902,7 +902,7 @@ export function App() {
           <FrostedGlassLayer accentColor={activeAccentColor} radiusClass="rounded-full" />
 
           <div className="relative z-10 flex items-center gap-2.5 pl-2">
-            <WaveCraftLogo accentColor={activeAccentColor} className="h-[25px]" />
+            <WaveCraftLogo accentColor={activeAccentColor} className="h-[32px]" />
             <span className="text-[13.5px] font-semibold tracking-tight text-white">
               WaveCraft
             </span>

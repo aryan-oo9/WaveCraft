@@ -377,7 +377,7 @@ export default function LibrarySidebar({
             className={`wc-lib-ui absolute inset-y-0 left-3.5 flex items-center gap-2 whitespace-nowrap ${fade}`}
             aria-hidden={collapsed}
           >
-            <WaveCraftLogo accentColor={accent} className="h-5" />
+            <WaveCraftLogo accentColor={accent} className="h-[28px]" />
             <h2 className="text-[13px] font-semibold">Your Library</h2>
             <span className="rounded-full bg-white/10 px-2 py-0.5 font-mono text-[11px] text-white/65 tabular-nums">
               {tracks.length}
