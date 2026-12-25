@@ -46,11 +46,13 @@ interface LyricsPanelProps {
   activeTempoRatio: number;
   fetching: boolean;
   transcribing: boolean;
+  separating?: boolean;
   importing: boolean;
   romanizing: boolean;
   hideLyricsBox?: boolean;
   fullHeight?: boolean;
   onFetchOfficial: () => void;
+  onSeparate?: () => void;
   onTranscribe: (language: WhisperLanguage, model: WhisperModel) => void;
   onImportLrc: (lrcText: string) => Promise<void>;
   onRomanize: () => void;
@@ -67,11 +69,13 @@ export function LyricsPanel({
   activeTempoRatio,
   fetching,
   transcribing,
+  separating = false,
   importing,
   romanizing,
   hideLyricsBox = false,
   fullHeight = false,
   onFetchOfficial,
+  onSeparate,
   onTranscribe,
   onImportLrc,
   onRomanize,
@@ -173,10 +177,22 @@ export function LyricsPanel({
             <option value="large-v3-turbo">Fast (Turbo)</option>
             <option value="large-v3">Accurate (v3)</option>
           </select>
+          {trackReady && !stemsCached && onSeparate && (
+            <button
+              type="button"
+              disabled={separating}
+              aria-busy={separating}
+              onClick={onSeparate}
+              className="inline-flex items-center gap-1.5 rounded border border-amber-600/60 bg-amber-950/40 px-2.5 py-1 text-xs font-medium text-amber-200 hover:bg-amber-900/50 disabled:opacity-40"
+            >
+              {separating && <Loader2 className="h-3 w-3 animate-spin" />}
+              {separating ? "Separating…" : "Separate Stems"}
+            </button>
+          )}
           <button
             type="button"
             disabled={!trackReady || !stemsCached || transcribing}
-            title={!stemsCached ? "Separate Stems first to transcribe vocals with Whisper" : ""}
+            title={!stemsCached ? "Separate stems first" : ""}
             onClick={() => onTranscribe(language, whisperModel)}
             className="inline-flex items-center gap-1.5 rounded border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-100 hover:bg-zinc-700 disabled:opacity-40"
           >

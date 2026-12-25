@@ -39,6 +39,8 @@ export interface PresetsStudioProps {
   fetchingInfo?: boolean;
   onReanalyze: () => void;
   reanalyzing?: boolean;
+  onSeparate?: () => void;
+  separating?: boolean;
   stemsCached: boolean;
   detectedBpm?: number;
   onBpmOverride: (bpm: number) => void;
@@ -482,6 +484,8 @@ type UtilityStripProps = Pick<
   | "fetchingInfo"
   | "onReanalyze"
   | "reanalyzing"
+  | "onSeparate"
+  | "separating"
   | "stemsCached"
   | "detectedBpm"
   | "onBpmOverride"
@@ -497,6 +501,8 @@ function UtilityStrip({
   fetchingInfo = false,
   onReanalyze,
   reanalyzing = false,
+  onSeparate,
+  separating = false,
   stemsCached,
   detectedBpm,
   onBpmOverride,
@@ -542,29 +548,48 @@ function UtilityStrip({
             Fetch Info
           </span>
         </button>
-        <button type="button" className={glassBtn} disabled={reanalyzing} aria-busy={reanalyzing} onClick={onReanalyze}>
+        <button
+          type="button"
+          className={glassBtn}
+          disabled={!stemsCached || reanalyzing}
+          aria-busy={reanalyzing}
+          title={!stemsCached ? "Separate stems first" : undefined}
+          onClick={onReanalyze}
+        >
           <FrostedGlassLayer accentColor={chromeAccentColor} radiusClass="rounded-lg" />
           <span className="relative z-10 inline-flex items-center gap-1.5">
             {reanalyzing && <Spinner />}
             Re-analyze Structure
           </span>
         </button>
-        <div
-          className={`relative flex h-8 min-w-0 items-center justify-center overflow-hidden rounded-lg px-2.5 text-[11.5px] font-medium ${
-            stemsCached ? "text-zinc-100" : "text-amber-300"
-          }`}
-        >
-          <FrostedGlassLayer
-            accentColor={stemsCached ? chromeAccentColor : "#f59e0b"}
-            radiusClass="rounded-lg"
-            borderClass={
-              stemsCached ? "border border-white/[0.14]" : "border border-amber-500/30"
-            }
-          />
-          <span className="relative z-10 truncate">
-            {stemsCached ? "Stems Cached ✓" : "Stems Uncached"}
-          </span>
-        </div>
+        {stemsCached ? (
+          <div className="relative flex h-8 min-w-0 items-center justify-center overflow-hidden rounded-lg px-2.5 text-[11.5px] font-medium text-zinc-100">
+            <FrostedGlassLayer
+              accentColor={chromeAccentColor}
+              radiusClass="rounded-lg"
+              borderClass="border border-white/[0.14]"
+            />
+            <span className="relative z-10 truncate">Stems Cached ✓</span>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className={`${glassBtn} hover:text-white`}
+            disabled={separating || !onSeparate}
+            aria-busy={separating}
+            onClick={onSeparate}
+          >
+            <FrostedGlassLayer
+              accentColor={chromeAccentColor}
+              radiusClass="rounded-lg"
+              borderClass="border border-white/[0.16]"
+            />
+            <span className="relative z-10 inline-flex items-center gap-1.5">
+              {separating && <Spinner />}
+              {separating ? "Separating…" : "Separate Stems"}
+            </span>
+          </button>
+        )}
       </div>
 
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">

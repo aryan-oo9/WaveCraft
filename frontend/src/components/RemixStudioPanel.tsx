@@ -1141,6 +1141,8 @@ export function RemixStudioPanel({
             onFetchInfo={() => onFetchInfo?.()}
             onReanalyze={() => onAnalyzeStructure?.()}
             reanalyzing={analyzingStructure}
+            onSeparate={onSeparate}
+            separating={separating}
             stemsCached={stemsCached}
             detectedBpm={trackBpm ?? undefined}
             onBpmOverride={(bpm) => onUpdateBpm?.(bpm)}

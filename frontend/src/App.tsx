@@ -1087,10 +1087,12 @@ export function App() {
                   activeTempoRatio={activeTempoRatio}
                   fullHeight
                   transcribing={transcribingLyrics}
+                  separating={separating}
                   importing={importingLyrics}
                   fetching={fetchingLyrics}
                   romanizing={romanizingLyrics}
                   onFetchOfficial={() => void handleFetchLyrics(selectedTrack)}
+                  onSeparate={() => void handleSeparate(selectedTrack)}
                   onTranscribe={(lang, model) =>
                     void handleTranscribeLyrics(selectedTrack, lang, model)
                   }
