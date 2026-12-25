@@ -891,7 +891,7 @@ export function App() {
           <div className="pointer-events-none absolute inset-x-0 top-3 z-40 pl-7 pr-5">
             <nav
               aria-label="Studio views"
-              className="pointer-events-auto relative mx-auto flex min-h-[48px] w-full max-w-[960px] items-center justify-between rounded-full px-2.5 py-1.5 shadow-[0_14px_36px_rgba(0,0,0,0.55)]"
+              className="pointer-events-auto relative mx-auto flex min-h-[48px] w-full max-w-[820px] items-center justify-between rounded-full px-2.5 py-1.5 shadow-[0_14px_36px_rgba(0,0,0,0.55)]"
             >
               <FrostedGlassLayer accentColor={activeAccentColor} radiusClass="rounded-full" />
 
