@@ -116,14 +116,9 @@ Open `http://localhost:5173`.
 
 ---
 
-## Current Status & Roadmap
+## Verification
 
-- **Verified Checks (`feat/v1.4-ui`):** `94 passed` (`pytest -q`), `0 warnings, 0 errors` (`npx oxlint src`), clean `tsc -b && vite build`.
-- **In Progress / Planned Next:**
-  - **Phase 6 `Visualizer` Tab:** Real-time frequency spectrum and 4D/8D spatial orbit stage (currently a placeholder view).
-  - **`LyricsStage` Redesign:** Full-stage matte-obsidian synced lyrics canvas replacing the existing `LyricsPanel` wireframe layout.
-  - **Multi-Turn Hinglish Eval Suite:** Automated scoring harness for multi-turn `qwen3:4b` Hinglish conversations.
-  - **Taste Memory UI Promotion:** Surfacing cross-session `taste_events` / `taste_preferences` into studio recommendations.
+`94 passed` in `pytest -q`, `0 warnings, 0 errors` in `npx oxlint src`, clean `tsc -b && vite build`.
 
 ---
 
