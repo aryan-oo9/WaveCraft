@@ -24,6 +24,7 @@ import {
   getLlmHealth,
   getStarters,
   getThread,
+  importRecipeToThread,
   mapBackendDiff,
   mapBackendRecipe,
   mapThreadMessages,
@@ -707,6 +708,8 @@ export function RemixStudioPanel({
   const [chatStarters, setChatStarters] = useState<StarterCard[]>([]);
   const [llmHealth, setLlmHealth] = useState<LlmHealth | null>(null);
   const [turnStage, setTurnStage] = useState<TurnStage>("idle");
+  const [importingChatRecipe, setImportingChatRecipe] = useState(false);
+  const [chatImportError, setChatImportError] = useState<string | null>(null);
   const chatAbortRef = useRef<AbortController | null>(null);
   const warmedOnceRef = useRef(false);
   const lastFailedPromptRef = useRef<string | null>(null);
@@ -965,6 +968,33 @@ export function RemixStudioPanel({
     [],
   );
 
+  const handleImportChatRecipe = useCallback(
+    async (file: File) => {
+      if (!chatThreadId) return;
+      setImportingChatRecipe(true);
+      setChatImportError(null);
+      try {
+        const res = await importRecipeToThread(chatThreadId, file);
+        const mappedVer = mapBackendRecipe(res.version, "Imported recipe");
+        const assistantMsg: StudioChatMessage = {
+          id: res.message.id,
+          role: "assistant",
+          content: res.message.content,
+          status: "complete",
+          recipe: mappedVer,
+          created_at: res.message.created_at,
+        };
+        setChatMessages((prev) => [...prev, assistantMsg]);
+        setChatActiveVersionId(res.active_version_id);
+      } catch (err) {
+        setChatImportError(err instanceof Error ? err.message : "Failed to import recipe JSON.");
+      } finally {
+        setImportingChatRecipe(false);
+      }
+    },
+    [chatThreadId],
+  );
+
   const activePreset = presets.find((p) => p.id === selectedPresetId) ?? null;
 
   async function handleImportRecipe(e: React.ChangeEvent<HTMLInputElement>) {
@@ -1172,6 +1202,9 @@ export function RemixStudioPanel({
             onPreview30s={handleChatPreview30s}
             onRenderFull={handleChatRenderFull}
             onTweakInKnobs={handleChatTweakInKnobs}
+            onImportRecipe={(file) => void handleImportChatRecipe(file)}
+            importingRecipe={importingChatRecipe}
+            importError={chatImportError}
             onWarmModel={() => {
               void warmLlm().then((w) => {
                 if (w.warmed) {

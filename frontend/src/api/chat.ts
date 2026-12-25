@@ -208,6 +208,56 @@ export async function clearThread(threadId: string): Promise<void> {
   if (!res.ok) throw new Error(`Failed to clear thread (${res.status})`);
 }
 
+export interface ImportRecipeResult {
+  thread_id: string;
+  active_version_id: string;
+  version: BackendRecipeVersion;
+  message: {
+    id: string;
+    thread_id: string;
+    role: "assistant";
+    content: string;
+    recipe_version_id: string | null;
+    recipe?: BackendRecipeVersion | null;
+    status: string;
+    created_at: string;
+  };
+  summary: string;
+  warnings: string[];
+}
+
+export async function importRecipeToThread(
+  threadId: string,
+  file: File,
+): Promise<ImportRecipeResult> {
+  if (file.size > 64 * 1024) {
+    throw new Error("Recipe JSON exceeds 64 KB limit.");
+  }
+  const rawText = await file.text();
+  try {
+    JSON.parse(rawText);
+  } catch {
+    throw new Error("Invalid JSON file.");
+  }
+
+  const res = await fetch(`/api/chat/threads/${threadId}/import-recipe`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: rawText,
+  });
+  if (!res.ok) {
+    let detail = `Failed to import recipe (${res.status})`;
+    try {
+      const errBody = (await res.json()) as { error?: { detail?: string }; detail?: string };
+      detail = errBody.error?.detail || errBody.detail || detail;
+    } catch {
+      // ignore parse error
+    }
+    throw new Error(detail);
+  }
+  return (await res.json()) as ImportRecipeResult;
+}
+
 export async function streamTurn(
   threadId: string,
   payload: TurnPayload,

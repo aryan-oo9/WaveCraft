@@ -13,6 +13,7 @@ from app.api.routes.recipes import router as recipes_router
 from app.api.routes.remixes import router as remixes_router
 from app.api.routes.system import router as system_router
 from app.api.routes.tracks import router as tracks_router
+from app.audio.preview_cache import prune_preview_cache_safe
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 
@@ -24,6 +25,7 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     configure_logging(settings.log_level)
     settings.storage_path.mkdir(parents=True, exist_ok=True)
+    prune_preview_cache_safe(settings)
     logger.info("Starting %s v%s", settings.app_name, settings.app_version)
     yield
     logger.info("Shutting down %s", settings.app_name)

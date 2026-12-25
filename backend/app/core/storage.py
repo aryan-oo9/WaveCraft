@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import tempfile
 from abc import ABC, abstractmethod
 from pathlib import Path
@@ -26,6 +27,10 @@ class StorageBackend(ABC):
     @abstractmethod
     def delete(self, key: str) -> bool:
         """Delete key if present; return True if deleted."""
+
+    def delete_dir(self, key_prefix: str) -> bool:
+        """Delete a directory prefix if present; return True if deleted."""
+        return False
 
 
 class LocalDiskStorage(StorageBackend):
@@ -96,5 +101,12 @@ class LocalDiskStorage(StorageBackend):
         target = self.resolve_key(key)
         if target.is_file():
             target.unlink()
+            return True
+        return False
+
+    def delete_dir(self, key_prefix: str) -> bool:
+        target = self.resolve_key(key_prefix)
+        if target.is_dir():
+            shutil.rmtree(target, ignore_errors=True)
             return True
         return False

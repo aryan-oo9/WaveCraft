@@ -521,6 +521,7 @@ def delete_track(
         storage.delete(cover_key)
     for stem_key in stem_keys:
         storage.delete(stem_key)
+    storage.delete_dir(f"remixes/{track_id}")
     return {"deleted": True, "track_id": str(track_id)}
 
 

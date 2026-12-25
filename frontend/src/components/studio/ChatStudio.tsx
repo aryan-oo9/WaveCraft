@@ -28,6 +28,7 @@ import {
   Download,
   Headphones,
   Play,
+  Plus,
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
@@ -119,6 +120,9 @@ export interface ChatStudioProps {
   onPreview30s: (versionId: string) => void;
   onRenderFull: (versionId: string) => void;
   onTweakInKnobs: (versionId: string, params: Params) => void;
+  onImportRecipe?: (file: File) => void;
+  importingRecipe?: boolean;
+  importError?: string | null;
   onWarmModel?: () => void;
   /** Local model name shown for the `ollama` provider. */
   localModelName?: string;
@@ -745,11 +749,25 @@ interface ComposerProps {
   inputRef: React.RefObject<HTMLTextAreaElement | null>;
   onSend: (text: string) => void;
   onCancel?: () => void;
+  onImportRecipe?: (file: File) => void;
+  importingRecipe?: boolean;
+  importError?: string | null;
 }
 
-function Composer({ isStreaming, lastPrompt, inputRef, onSend, onCancel }: ComposerProps) {
+function Composer({
+  isStreaming,
+  lastPrompt,
+  inputRef,
+  onSend,
+  onCancel,
+  onImportRecipe,
+  importingRecipe = false,
+  importError = null,
+}: ComposerProps) {
   const [draft, setDraft] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const canSend = draft.trim().length > 0 && !isStreaming;
+  const canImport = Boolean(onImportRecipe) && !isStreaming && !importingRecipe;
 
   useLayoutEffect(() => {
     const el = inputRef.current;
@@ -779,7 +797,42 @@ function Composer({ isStreaming, lastPrompt, inputRef, onSend, onCancel }: Compo
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4">
-      <div className="cs-panel flex items-end gap-2 rounded-2xl p-1.5 pl-3.5 transition-colors focus-within:![border-color:color-mix(in_srgb,var(--cs-accent)_45%,transparent)]">
+      {importError && (
+        <p role="alert" className="mb-1.5 px-1 text-[11px] text-rose-300">
+          {importError}
+        </p>
+      )}
+      <div className="cs-panel flex items-end gap-2 rounded-2xl p-1.5 transition-colors focus-within:![border-color:color-mix(in_srgb,var(--cs-accent)_45%,transparent)]">
+        {onImportRecipe && (
+          <>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) onImportRecipe(file);
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={!canImport}
+              title="Import recipe JSON"
+              aria-label="Import recipe JSON"
+              style={
+                canImport
+                  ? { backgroundColor: "var(--cs-accent)", color: "#050607" }
+                  : { backgroundColor: "#1a1d24", color: "rgba(255,255,255,0.35)" }
+              }
+              className="cs-focus flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-all hover:brightness-110 active:scale-95 disabled:cursor-default"
+            >
+              <Plus size={17} strokeWidth={2.75} />
+            </button>
+          </>
+        )}
         <textarea
           ref={inputRef}
           rows={1}
@@ -788,7 +841,7 @@ function Composer({ isStreaming, lastPrompt, inputRef, onSend, onCancel }: Compo
           onKeyDown={onKeyDown}
           aria-label="Message the remix assistant"
           placeholder="Describe a vibe or tweak (English / Hinglish)..."
-          className="cs-scroll min-w-0 flex-1 resize-none bg-transparent py-2 text-sm leading-5 text-white/90 outline-none placeholder:text-white/35"
+          className={`cs-scroll min-w-0 flex-1 resize-none bg-transparent py-2 text-sm leading-5 text-white/90 outline-none placeholder:text-white/35 ${onImportRecipe ? "pl-1" : "pl-2"}`}
           style={{ caretColor: "var(--cs-accent)" }}
         />
         <button
@@ -797,10 +850,19 @@ function Composer({ isStreaming, lastPrompt, inputRef, onSend, onCancel }: Compo
           disabled={isStreaming ? !onCancel : !canSend}
           aria-label={isStreaming ? "Stop generating" : "Send message"}
           title={isStreaming ? "Stop (Esc)" : "Send (Enter)"}
-          className="cs-primary cs-focus flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+          style={
+            (isStreaming ? Boolean(onCancel) : canSend)
+              ? { backgroundColor: "var(--cs-accent)", color: "#050607" }
+              : { backgroundColor: "#1a1d24", color: "rgba(255,255,255,0.35)" }
+          }
+          className="cs-focus flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-all hover:brightness-110 active:scale-95 disabled:cursor-default"
         >
           <span key={isStreaming ? "stop" : "send"} className="cs-rise flex">
-            {isStreaming ? <Square size={13} fill="currentColor" /> : <ArrowUp size={17} />}
+            {isStreaming ? (
+              <Square size={13} strokeWidth={2.5} fill="currentColor" />
+            ) : (
+              <ArrowUp size={17} strokeWidth={2.75} />
+            )}
           </span>
         </button>
       </div>
@@ -814,7 +876,8 @@ export function ChatStudio(props: ChatStudioProps) {
   const {
     mood, accentColor, health, messages, activeVersionId, turnStage, isStreaming,
     onSendMessage, onCancelStream, onRetryLast, onUndo, onClearChat,
-    onRevertToVersion, onPreview30s, onRenderFull, onTweakInKnobs, onWarmModel,
+    onRevertToVersion, onPreview30s, onRenderFull, onTweakInKnobs,
+    onImportRecipe, importingRecipe, importError, onWarmModel,
     localModelName = "qwen3:4b",
     bottomInset = 24,
   } = props;
@@ -993,6 +1056,9 @@ export function ChatStudio(props: ChatStudioProps) {
           lastPrompt={userTurns.at(-1)?.content ?? ""}
           onSend={onSendMessage}
           onCancel={onCancelStream}
+          onImportRecipe={onImportRecipe}
+          importingRecipe={importingRecipe}
+          importError={importError}
         />
       </div>
     </div>

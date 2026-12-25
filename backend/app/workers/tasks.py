@@ -703,6 +703,10 @@ def render_remix_job(job_id_str: str, preview: bool = False) -> None:
                 logger.debug("Background iTunes enrichment skipped for %s", track.id, exc_info=True)
 
             publish_job_event(redis_client, job)
+            if is_preview:
+                from app.audio.preview_cache import prune_preview_cache_safe
+
+                prune_preview_cache_safe(settings)
             logger.info(
                 "Rendered remix %s (LUFS=%.2f, peak=%.2f dBTP)",
                 render.id,
