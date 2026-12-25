@@ -888,53 +888,26 @@ export function App() {
                     }
                     requestedTab={studioTabRequest}
                     infoContent={
-                      <>
-                        <SongDnaPanel
-                          trackId={selectedTrack.id}
-                          trackTitle={selectedTrack.title}
-                          trackArtist={selectedTrack.artist}
-                          mood={vinylMood}
-                          currentTimeSec={playbackTimeSec}
-                          dna={selectedTrack.song_dna}
-                          status={selectedTrack.status}
-                          stemsCached={selectedTrack.stems_cached}
-                          stems={selectedTrack.stems}
-                          separating={separating}
-                          analyzingStructure={analyzingStructure}
-                          onFetchInfo={() => setEnrichModalOpen(true)}
-                          onSeparate={() => void handleSeparate(selectedTrack)}
-                          onAnalyzeStructure={() => void handleAnalyzeStructure(selectedTrack)}
-                          onSeekTo={(time) =>
-                            setSeekRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))
-                          }
-                          onUpdateBpm={(bpm) => void handleUpdateBpm(selectedTrack.id, bpm)}
-                        />
-                        <LyricsPanel
-                          trackId={selectedTrack.id}
-                          trackReady={selectedTrack.status === "ready"}
-                          stemsCached={selectedTrack.stems_cached}
-                          lyrics={selectedTrack.song_dna?.lyrics}
-                          currentTimeSec={playbackTimeSec}
-                          activeTempoRatio={activeTempoRatio}
-                          hideLyricsBox
-                          transcribing={transcribingLyrics}
-                          importing={importingLyrics}
-                          fetching={fetchingLyrics}
-                          romanizing={romanizingLyrics}
-                          onFetchOfficial={() => void handleFetchLyrics(selectedTrack)}
-                          onTranscribe={(lang, model) =>
-                            void handleTranscribeLyrics(selectedTrack, lang, model)
-                          }
-                          onImportLrc={(lrcText) => handleImportLrc(selectedTrack, lrcText)}
-                          onRomanize={() => void handleRomanizeLyrics(selectedTrack)}
-                          onUpdateOffset={(nextOffset) =>
-                            void handleOffsetLyrics(selectedTrack, nextOffset)
-                          }
-                          onSeekTo={(time) =>
-                            setSeekRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))
-                          }
-                        />
-                      </>
+                      <SongDnaPanel
+                        trackId={selectedTrack.id}
+                        trackTitle={selectedTrack.title}
+                        trackArtist={selectedTrack.artist}
+                        mood={vinylMood}
+                        currentTimeSec={playbackTimeSec}
+                        dna={selectedTrack.song_dna}
+                        status={selectedTrack.status}
+                        stemsCached={selectedTrack.stems_cached}
+                        stems={selectedTrack.stems}
+                        separating={separating}
+                        analyzingStructure={analyzingStructure}
+                        onFetchInfo={() => setEnrichModalOpen(true)}
+                        onSeparate={() => void handleSeparate(selectedTrack)}
+                        onAnalyzeStructure={() => void handleAnalyzeStructure(selectedTrack)}
+                        onSeekTo={(time) =>
+                          setSeekRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))
+                        }
+                        onUpdateBpm={(bpm) => void handleUpdateBpm(selectedTrack.id, bpm)}
+                      />
                     }
                   />
                 </div>
