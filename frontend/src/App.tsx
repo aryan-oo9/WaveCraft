@@ -900,10 +900,13 @@ export function App() {
         >
           <FrostedGlassLayer accentColor={activeAccentColor} radiusClass="rounded-full" />
 
-          <div className="relative z-10 flex items-center gap-2.5 pl-1.5">
-            <span className="flex size-6 items-center justify-center rounded-full border border-white/[0.16] bg-white/[0.08] font-mono text-[11px] font-bold text-white">
-              W
-            </span>
+          <div className="relative z-10 flex items-center gap-2.5 pl-2">
+            <img
+              src="/brand/wavecraft-logo.webp"
+              alt=""
+              draggable={false}
+              className="h-[25px] w-auto shrink-0 object-contain"
+            />
             <span className="text-[13.5px] font-semibold tracking-tight text-white">
               WaveCraft
             </span>

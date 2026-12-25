@@ -376,9 +376,12 @@ export default function LibrarySidebar({
             className={`wc-lib-ui absolute inset-y-0 left-3.5 flex items-center gap-2 whitespace-nowrap ${fade}`}
             aria-hidden={collapsed}
           >
-            <span className="flex size-5 shrink-0 items-center justify-center rounded border border-emerald-500/40 bg-emerald-500/15 font-mono text-[10px] font-bold text-emerald-300">
-              W
-            </span>
+            <img
+              src="/brand/wavecraft-logo.webp"
+              alt=""
+              draggable={false}
+              className="h-5 w-auto shrink-0 object-contain"
+            />
             <h2 className="text-[13px] font-semibold">Your Library</h2>
             <span className="rounded-full bg-white/10 px-2 py-0.5 font-mono text-[11px] text-white/65 tabular-nums">
               {tracks.length}
