@@ -1152,6 +1152,7 @@ export function RemixStudioPanel({
             trackBpm={trackBpm}
             trackKey={trackKey}
             mood={mood}
+            accentColor={moodAccent}
             health={llmHealth}
             starters={chatStarters}
             messages={chatMessages}

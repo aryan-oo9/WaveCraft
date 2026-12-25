@@ -102,6 +102,7 @@ export interface ChatStudioProps {
   trackBpm?: number | null;
   trackKey?: string | null;
   mood: VinylMood;
+  accentColor?: string;
   health: LlmHealth | null;
   starters: StarterCard[];
   messages: ChatMessage[];
@@ -144,8 +145,6 @@ const MOOD_ICON: Record<VinylMood, LucideIcon> = {
   spatial: Headphones,
   custom: Wand2,
 };
-
-const QUICK_NUDGES = ["Bass aur heavy", "Echo kam kar", "Awaz soft rakh", "Slow down"];
 
 /* ─────────────────────────── Param formatting ────────────────────────── */
 
@@ -290,10 +289,8 @@ const STYLES = `
 @property --cs-deep { syntax: "<color>"; inherits: true; initial-value: #064e3b; }
 
 .cs-root { transition: --cs-accent .4s ease, --cs-deep .4s ease; }
-.cs-surface { background: rgba(15,18,26,.72); border: 1px solid rgba(255,255,255,.07);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.04); backdrop-filter: blur(18px); }
-.cs-panel { background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.07);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.045); }
+.cs-surface { background: #08090c; border: 1px solid rgba(255,255,255,.06); }
+.cs-panel { background: #0f1116; border: 1px solid rgba(255,255,255,.06); }
 .cs-scroll { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.1) transparent; }
 .cs-focus:focus-visible { outline: 2px solid var(--cs-accent); outline-offset: 2px; }
 .cs-ghost { color: rgba(255,255,255,.55); transition: background-color .15s, color .15s; }
@@ -744,14 +741,13 @@ function EmptyState({
 
 interface ComposerProps {
   isStreaming: boolean;
-  showNudges: boolean;
   lastPrompt: string;
   inputRef: React.RefObject<HTMLTextAreaElement | null>;
   onSend: (text: string) => void;
   onCancel?: () => void;
 }
 
-function Composer({ isStreaming, showNudges, lastPrompt, inputRef, onSend, onCancel }: ComposerProps) {
+function Composer({ isStreaming, lastPrompt, inputRef, onSend, onCancel }: ComposerProps) {
   const [draft, setDraft] = useState("");
   const canSend = draft.trim().length > 0 && !isStreaming;
 
@@ -770,15 +766,6 @@ function Composer({ isStreaming, showNudges, lastPrompt, inputRef, onSend, onCan
     setDraft("");
   };
 
-  const nudge = (text: string) => {
-    if (draft.trim()) {
-      setDraft(`${draft.trimEnd()}, ${text}`);
-      inputRef.current?.focus();
-    } else {
-      onSend(text);
-    }
-  };
-
   const onKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing) return; // IME (e.g. Hindi transliteration)
     if (e.key === "Enter" && !e.shiftKey) {
@@ -792,21 +779,6 @@ function Composer({ isStreaming, showNudges, lastPrompt, inputRef, onSend, onCan
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4">
-      {showNudges && (
-        <div className="mb-2 flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
-          {QUICK_NUDGES.map((n) => (
-            <button
-              key={n}
-              type="button"
-              disabled={isStreaming}
-              onClick={() => nudge(n)}
-              className="cs-ghost cs-focus h-6 shrink-0 rounded-full border border-white/[0.07] px-2.5 text-[11px]"
-            >
-              {n}
-            </button>
-          ))}
-        </div>
-      )}
       <div className="cs-panel flex items-end gap-2 rounded-2xl p-1.5 pl-3.5 transition-colors focus-within:![border-color:color-mix(in_srgb,var(--cs-accent)_45%,transparent)]">
         <textarea
           ref={inputRef}
@@ -840,7 +812,7 @@ function Composer({ isStreaming, showNudges, lastPrompt, inputRef, onSend, onCan
 
 export function ChatStudio(props: ChatStudioProps) {
   const {
-    mood, health, messages, activeVersionId, turnStage, isStreaming,
+    mood, accentColor, health, messages, activeVersionId, turnStage, isStreaming,
     onSendMessage, onCancelStream, onRetryLast, onUndo, onClearChat,
     onRevertToVersion, onPreview30s, onRenderFull, onTweakInKnobs, onWarmModel,
     localModelName = "qwen3:4b",
@@ -893,12 +865,13 @@ export function ChatStudio(props: ChatStudioProps) {
   // The turn has started but the parent hasn't added the assistant message yet.
   const awaitingReply = stageActive && last?.role === "user";
   const palette = MOOD_PALETTE[mood];
+  const activeAccent = accentColor ?? palette.accent;
 
   return (
     <div
       ref={rootRef}
       className="cs-root cs-surface flex h-full min-h-0 w-full flex-col overflow-hidden rounded-2xl text-white antialiased"
-      style={{ "--cs-accent": palette.accent, "--cs-deep": palette.deep, paddingBottom: bottomInset } as CSSProperties}
+      style={{ "--cs-accent": activeAccent, "--cs-deep": palette.deep, paddingBottom: bottomInset } as CSSProperties}
       onKeyDown={(e) => {
         if (e.key === "Escape" && isStreaming) onCancelStream?.();
       }}
@@ -942,8 +915,8 @@ export function ChatStudio(props: ChatStudioProps) {
                 return (
                   <div key={m.id} className="cs-rise flex justify-end" style={{ animationDelay: `${delay}ms` }}>
                     <p
-                      className="max-w-[78%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md border bg-white/[0.05] px-3.5 py-2 text-sm leading-6 text-white/90"
-                      style={{ borderColor: "color-mix(in srgb, var(--cs-accent) 24%, transparent)" }}
+                      className="max-w-[78%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md border bg-[#0f1116] px-3.5 py-2 text-sm leading-6 text-white/90"
+                      style={{ borderColor: "color-mix(in srgb, var(--cs-accent) 26%, transparent)" }}
                     >
                       {m.content}
                     </p>
@@ -1017,7 +990,6 @@ export function ChatStudio(props: ChatStudioProps) {
         <Composer
           inputRef={inputRef}
           isStreaming={isStreaming}
-          showNudges={!isEmpty}
           lastPrompt={userTurns.at(-1)?.content ?? ""}
           onSend={onSendMessage}
           onCancel={onCancelStream}
