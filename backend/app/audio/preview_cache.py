@@ -85,7 +85,11 @@ def prune_preview_cache(
             try:
                 storage.delete(render.output_file_key)
             except Exception:
-                logger.warning("Failed to delete preview file %s", render.output_file_key, exc_info=True)
+                logger.warning(
+                    "Failed to delete preview file %s",
+                    render.output_file_key,
+                    exc_info=True,
+                )
         evict_ids.append(render.id)
 
     if evict_ids:

@@ -657,7 +657,8 @@ def _sanitize_recipe_plan(raw_plan: dict[str, Any]) -> tuple[RemixPlan, list[str
             "delay",
             warnings,
         )
-        if "note_division" in dl and dl["note_division"] not in {"1/4", "1/8", "dotted_1/8", "1/16"}:
+        valid_divisions = {"1/4", "1/8", "dotted_1/8", "1/16"}
+        if "note_division" in dl and dl["note_division"] not in valid_divisions:
             dl.pop("note_division")
         cleaned["delay"] = dl
 

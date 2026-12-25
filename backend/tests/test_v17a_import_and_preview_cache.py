@@ -198,7 +198,7 @@ def test_delete_track_cleans_remixes_directory_and_preview_eviction_keeps_full()
             preview_keys.append(p_key)
         db.commit()
 
-        # Keep max_clips=2, ttl_days=7 -> idx 2 (over cap) and idx 3 (expired) evicted; full untouched
+        # Keep max_clips=2, ttl_days=7 -> idx 2 (over cap) and idx 3 (expired) evicted
         evicted = prune_preview_cache(db, storage, max_clips=2, ttl_days=7, now=now)
         assert evicted >= 2
         assert db.get(Render, full_render.id) is not None
@@ -210,7 +210,7 @@ def test_delete_track_cleans_remixes_directory_and_preview_eviction_keeps_full()
         assert db.get(Render, preview_ids[3]) is None
         assert not storage.exists(preview_keys[3])
 
-    # Delete track -> remixes/<track_id>/, tracks/<track_id>/, stems/<track_id>/, layers/<track_id>/ removed
+    # Delete track -> remixes/, tracks/, stems/, and layers/ dirs removed
     client = TestClient(app)
     del_res = client.delete(f"/api/tracks/{track_id}")
     assert del_res.status_code == 200
