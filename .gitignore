@@ -15,12 +15,23 @@ dist/
 
 # Environment & Secrets
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
 # Local media storage & spike artifacts
+storage/
 storage/*
 !storage/.gitkeep
+remixes/
+tracks/
+stems/
+layers/
+*.mp3
+*.flac
+*.wav
+*.m4a
+*.ogg
+!assets/ambience/*.flac
 spike/input/*
 !spike/input/.gitkeep
 spike/output/*

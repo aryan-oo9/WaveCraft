@@ -1,19 +1,17 @@
-# WaveCraft — Song-Adaptive AI Remix Studio
+# WaveCraft
 
-**WaveCraft** is a local-first, song-adaptive audio remix engine and studio web app built for **RTX 4070 + CPU DSP** execution. Instead of letting an LLM guess raw Hz/dB values, WaveCraft extracts each song's **Acoustic DNA** (`librosa` + `pyloudnorm`), translates natural English or Hinglish prompts via **LangGraph + `pgvector` RAG** into a structured `Intent`, and deterministically resolves that `Intent` into a tailored `RemixPlan` with transparent `rule_traces`.
+**WaveCraft** is a local-first, song-adaptive AI music remix studio built for desktop web execution on consumer hardware. Instead of applying static filters, it extracts each track's **Song DNA** (BPM, key, LUFS, true peak, dynamic range, spectral centroid, bass ratio, beat grid, and structural sections) and adapts **43 DSP controls** (`37` numeric knobs + `6` categorical modes) via 15 studio presets, hardware-style rotary dials, or an English/Hinglish conversational AI assistant.
 
 ---
 
-## Why WaveCraft Stands Out
+## Key Features
 
-- **Song-Adaptive DSP (Zero Hardcoded Presets):** Every preset and AI prompt adapts to each track's `BPM`, `bass_energy_ratio`, `onset_density`, `spectral_centroid_hz`, and `vocal_ratio`. High-bass tracks automatically get bass-protected reverb high-passing (`250–550 Hz`); busy drum tracks get tighter wet levels.
-- **English + Hinglish AI Prompt Composer (`v1.0` / `v1.1d`):** Powered by **LangGraph**, **PostgreSQL `pgvector`** (`88` curated EN + Hinglish examples embedded with `paraphrase-multilingual-MiniLM-L12-v2`), **Groq** (`openai/gpt-oss-20b`), **Redis** intent caching, and a deterministic **offline fallback** (`98.0%` eval accuracy) when offline or rate-limited.
-- **13 Studio Styles + Composable Hybrid Composer:** Includes *Slowed + Reverb*, *Lo-Fi Chill*, *Instrumental Only*, *Speed Up*, *Nightcore*, *In Another Room*, *Underwater*, *Old Radio*, *Late Night Drive*, *Sad / Heartbreak*, *Gym / Bass Boost*, *Vocal Focus*, plus composable `custom` dials (`muffle`, `delay_feel`, `wobble`, `warmth_drive`, `stereo_feel`) and 1-click **Save as Preset**.
-- **Studio-Grade Audio Pipeline (`ENGINE_VERSION = 0.4.0`):**
-  - **Demucs `htdemucs` (`4.1.0`)** 4-stem separation & caching on a dedicated single-job CUDA `gpu` worker (`~1.1 GB` peak VRAM).
-  - **Abbey Road Reverb Trick:** `pre_delay_ms` + band-pass EQ (`HPF` + `LPF`) applied strictly to the wet reverb send with padded tails.
-  - **Mid/Side Stereo & Spatial Modes:** `Off | Wide | 4D | 8D` with mono sub-bass (`<120 Hz`), BPM-synced filtered delay (`1/4`, `1/8`, `Dot 1/8`, `Slapback`), chorus/tape wobble, parallel warm drive, and `pedalboard.time_stretch` layer caching.
-  - **Loudness-Matched A/B Player:** Instant `Original ↔ Remix` toggling with tempo-aligned seeking (`t_remix = t_original / tempo_ratio`), LUFS trim matching, 4× oversampled `-1.5 dBTP` true-peak ceiling, and `206` HTTP Range streaming + on-the-fly MP3 export.
+- **Song DNA & Structure Analysis:** Extracts BPM, musical key, integrated LUFS, 4× oversampled true peak dBTP, 600-point waveform peaks, embedded cover art (`mutagen`), iTunes metadata enrichment, and `intro/verse/chorus/outro` sections (`all-in-one-infer`).
+- **4-Stem GPU Separation:** `HTDemucs` (`demucs 4.1.0`) with CUDA OOM segment backoff (`7s → 5s → 3s → CPU`) and cached 24-bit FLAC stems (`vocals`, `drums`, `bass`, `other`).
+- **15 Adaptive Presets & 43-Control Studio Rack:** 15 system presets (*Slowed + Reverb*, *Lo-Fi Chill*, *Instrumental Only*, *Speed Up*, *Gentle Reverb*, *Nightcore*, *In Another Room*, *Underwater*, *Old Radio*, *Late Night Drive*, *Sad / Heartbreak*, *Gym / Bass Boost*, *Vocal Focus*, *Phonk / Drift*, *Club / DJ Edit*) plus a 37-knob / 6-mode `KnobsConsole` with Abbey Road wet-send reverb, BPM-synced filtered delay, chorus/wobble, 4D/8D stereo-preserving panning, DJ filter sweeps, sidechain pump, section-aware chorus boost, and `-14 LUFS` true-peak mastering.
+- **Conversational AI Remix Studio (English + Hinglish):** Local **Ollama (`qwen3:4b`)** with `think: false` + streaming `ThinkFilter` emitting deterministic `recipe_ops` diffs, backed by `pgvector` RAG (`paraphrase-multilingual-MiniLM-L12-v2`), Groq fallback, thread version undo/revert, and validated **Recipe JSON Import** (`<= 64 KB`, unknown-key stripping, DSP bounds clamping).
+- **Hybrid Synced Lyrics Engine:** Tier-1 `LRCLIB` official lookup + `.lrc` import/export, Tier-2 `faster-whisper` (`large-v3-turbo` / `large-v3`) vocal transcription with tempo-scaled cues, and batched Groq romanization/translation.
+- **Real-Time Streaming & Storage Hygiene:** SSE job progress (`EventSource` + Redis pub/sub) with stage-by-stage `TapeReelToast` feedback, content-addressed `.flac` render caching, preview-only LRU/TTL eviction (`25` clips / `7` days), and full DB + disk cleanup on track deletion.
 
 ---
 
@@ -21,94 +19,84 @@
 
 ```mermaid
 flowchart LR
-    UI["React 19 + WaveSurfer.js\n(Presets · AI Prompt · Knobs · A/B)"] -->|/api/* + SSE| API["FastAPI API\n(Zero torch imports)"]
-    API -->|Intent & RAG| LG["LangGraph Parser\n(Groq + Offline Fallback)"]
-    LG -->|Cosine Top-4| PG[("PostgreSQL 16\n+ pgvector (384-d)")]
-    API <-->|Intent Cache · Pub/Sub| RD[("Redis 7\nQueues + Cache")]
-    RD -->|cpu queue| CPU["RQ CPU Worker\n(librosa · soxr · pedalboard)"]
-    RD -->|gpu queue| GPU["RQ GPU Worker\n(Demucs 4.1.0 CUDA)"]
-    CPU <-->|FLAC / Layers| ST[("Local Disk Storage\n+ assets/ambience")]
-    GPU <-->|24-bit FLAC Stems| ST
+    UI["React 19 Studio UI\n(Vite + Tailwind v4)"] -->|REST + SSE| API["FastAPI API\n(Zero torch/demucs imports)"]
+    API -->|SQL + pgvector| PG[("PostgreSQL 16\n+ pgvector")]
+    API -->|Enqueue + Pub/Sub| RD[("Redis 7\nQueues + GPU Lease")]
+    RD -->|cpu queue| CPU["RQ CPU Worker\n(librosa, pedalboard)"]
+    RD -->|gpu queue| GPU["RQ GPU Worker\n(HTDemucs + Subprocesses)"]
+    GPU -->|subprocess Popen| VS[".venv_struct\n(all-in-one-infer)"]
+    GPU -->|subprocess Popen| VL[".venv_lyrics\n(faster-whisper)"]
+    API -->|POST /api/chat| OL["Ollama Local LLM\n(qwen3:4b)"]
+    API -.->|optional| EX["Groq / LRCLIB / iTunes"]
 ```
 
 ---
 
-## Verified Hardware & AI Benchmarks
+## Tech Stack
 
-Measured on **Intel Core i9-14900HX + NVIDIA RTX 4070 Laptop GPU (8 GB VRAM)** on Windows:
-
-| Benchmark | Result | Details |
-|---|---:|---|
-| **Demucs `htdemucs --segment 7`** | **3.03 – 7.88 s** | `0.82 – 1.11 GB` peak CUDA VRAM across full 2–4.5 min `.opus` songs |
-| **CPU DSP Render Pass** | **2.27 – 6.25 s** | `soxr` VHQ varispeed + Abbey Road reverb + `-14.0 LUFS` / `-1.5 dBTP` FLAC |
-| **50-Prompt AI Eval (Live Groq + RAG)** | **49 / 50 (98.0%)** | `openai/gpt-oss-20b` + `88` EN/Hinglish `pgvector` examples (`50/50` valid schema) |
-| **50-Prompt AI Eval (Offline Fallback)** | **49 / 50 (98.0%)** | Zero-network deterministic EN/Hinglish parser (`50/50` valid schema) |
-| **Blind A/B Listening Gate (`Jhol`)** | **Adaptive Won** | Preferred adaptive (`A.flac`) over static hall (`B.flac`) for vocal clarity & controlled bass |
-| **Automated Test Suite** | **48 / 48 Passed** | GPU-free CI (`ruff` + `pytest` + `oxlint` + `vite build`) |
+| Layer | Technologies |
+| --- | --- |
+| **Frontend** | React `19`, TypeScript `5.7`, Vite `6`, Tailwind CSS `4`, `lucide-react`, `wavesurfer.js` `7.8` |
+| **Backend API & Workers** | FastAPI `0.168`, SQLAlchemy `2.1`, Alembic, Pydantic `2.14`, Redis `8.2`, RQ `3.1` |
+| **Database** | PostgreSQL `16` + `pgvector` `0.5` (`384-d` multilingual embeddings) |
+| **Audio & DSP** | `pedalboard` `0.9.26`, `librosa` `0.11`, `pyloudnorm` `0.2`, `soundfile` `0.14`, `soxr`, `mutagen` `1.48`, `ffmpeg` |
+| **ML & AI** | `demucs` `4.1.0` (`torch 2.6.0+cu124`), `all-in-one-infer` `3.1.0`, `faster-whisper` `1.2.1`, Ollama `qwen3:4b`, `langgraph`, `sentence-transformers`, optional Groq |
 
 ---
 
-## Quick Start (Clone → First Remix)
+## Local Quickstart
 
 ### Prerequisites
 - **Python 3.11**, **Node.js 20+**, **Docker Desktop**, and **`ffmpeg`** on `PATH`
-- *(Optional)* NVIDIA CUDA GPU for `gpu` Demucs worker (CPU fallback works automatically)
-- *(Optional)* `GROQ_API_KEY` in `.env` for live LLM parsing (works 100% offline without it)
+- **Ollama** installed locally with `ollama pull qwen3:4b`
+- *(Optional)* NVIDIA CUDA GPU (tested on RTX 4070 Laptop 8 GB VRAM) and `GROQ_API_KEY` in `.env`
 
-### 1. Setup Environment & Infrastructure
+### 1. Infrastructure, Environment & Database
 ```powershell
-git clone <your-repo-url> WaveCraft
-cd WaveCraft
 copy .env.example .env
-
-# Start PostgreSQL (pgvector) + Redis
 docker compose up -d --wait
 
-# Create Python 3.11 venv & install backend + CUDA PyTorch
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e "backend[dev]"
 
-# Run migrations & seed 88 EN/Hinglish RAG examples
 $env:PYTHONUTF8 = "1"
 cd backend
 ..\.venv\Scripts\python.exe -m alembic upgrade head
 ..\.venv\Scripts\python.exe -m app.ai.seed_examples
 cd ..
-
-# Install frontend dependencies
-cd frontend
-npm ci
-cd ..
 ```
 
-### 2. Run the Stack
-- **One-Click Windows Launcher:**
-  ```powershell
-  .\start.bat    # Starts Docker, migrations, API, CPU/GPU workers, Frontend & opens localhost:5173
-  .\stop.bat     # Cleanly closes WaveCraft terminals & stops Docker (preserves volumes)
-  ```
-- **Or Manual Terminals:**
-  1. **API:** `cd backend && $env:PYTHONUTF8="1" && ..\.venv\Scripts\uvicorn.exe app.main:app --reload --reload-dir app --port 8000`
-  2. **CPU Worker:** `cd backend && $env:PYTHONUTF8="1" && ..\.venv\Scripts\python.exe -m app.workers.cpu_worker`
-  3. **GPU Worker:** `cd backend && $env:PYTHONUTF8="1" && ..\.venv\Scripts\python.exe -m app.workers.gpu_worker`
-  4. **Frontend:** `cd frontend && npm run dev`
+*(For structure analysis and Whisper transcription, create isolated `.venv_struct` with `all-in-one-infer` and `.venv_lyrics` with `faster-whisper` + CUDA 12 cuBLAS/cuDNN.)*
+
+### 2. Run API, Workers, Ollama & Frontend
+```powershell
+# Terminal 1: FastAPI API
+cd backend; ..\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+
+# Terminal 2: CPU Worker (analysis + pedalboard DSP renders)
+cd backend; ..\.venv\Scripts\python.exe -m app.workers.cpu_worker
+
+# Terminal 3: GPU Worker (Demucs + structure/lyrics subprocesses)
+cd backend; ..\.venv\Scripts\python.exe -m app.workers.gpu_worker
+
+# Terminal 4: Ollama (local qwen3:4b)
+ollama serve
+
+# Terminal 5: Frontend Dev Server
+cd frontend; npm ci; npm run dev
+```
+
+Open `http://localhost:5173`.
 
 ---
 
-## Key API Endpoints
+## Current Status & Verification
 
-| Method & Path | Purpose |
-|---|---|
-| `POST /api/tracks/upload` | Upload `.mp3/.wav/.flac/.m4a/.opus/.ogg`, deduplicate by SHA-256, queue Song DNA job |
-| `GET /api/tracks/{id}/audio` | HTTP `206` byte-range audio streaming |
-| `POST /api/tracks/{id}/separate` | Queue Demucs 4-stem separation on `gpu` worker (cached per track/model) |
-| `POST /api/tracks/{id}/plans` | Resolve `preset_id`, `intent`, or natural-language `prompt` into `RemixPlan` + `rule_traces` |
-| `POST /api/tracks/{id}/remixes` | Render full or `30s` preview remix (content-addressed `render_hash` cache) |
-| `GET /api/jobs/{id}/events` | Live Server-Sent Events (SSE) job progress stream |
-| `GET /api/presets` / `POST /api/presets` | List system + custom presets; save `adaptive` or `fixed` presets |
+- **Verified Checks (`feat/v1.4-ui`):** `94 passed` (`pytest -q`), `0 warnings, 0 errors` (`npx oxlint src`), clean `tsc -b && vite build`.
+- **Planned Next (Phase 6):** Full `Visualizer` frequency/spatial orbit canvas and `LyricsStage` matte-obsidian redesign (currently represented by the `Visualizer` placeholder view and `LyricsPanel`).
 
 ---
 
 ## License
 
-Licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see [LICENSE](LICENSE) and [CREDITS.md](CREDITS.md).
+Licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see [LICENSE](LICENSE) (required by Spotify `pedalboard`).
