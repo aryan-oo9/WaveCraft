@@ -146,6 +146,27 @@ const PRESET_TAGLINES: Record<string, string> = {
   "Club / DJ Edit": "Sweep · Pump",
 };
 
+const PRESET_VISUALS: Record<string, { imageUrl: string; accentColor: string }> = {
+  "Club / DJ Edit": { imageUrl: "/presets/club-dj-edit.png", accentColor: "#10B981" },
+  "Gentle Headphone Reverb": {
+    imageUrl: "/presets/gentle-headphone-reverb.png",
+    accentColor: "#06B6D4",
+  },
+  "Gym / Bass Boost": { imageUrl: "/presets/gym-bass-boost.png", accentColor: "#FF4D6D" },
+  "In Another Room": { imageUrl: "/presets/in-another-room.png", accentColor: "#38BDF8" },
+  "Instrumental Only": { imageUrl: "/presets/instrumental-only.png", accentColor: "#8B5CF6" },
+  "Late Night Drive": { imageUrl: "/presets/late-night-drive.png", accentColor: "#F59E0B" },
+  "Lo-Fi Chill": { imageUrl: "/presets/lofi-chill.png", accentColor: "#C08457" },
+  Nightcore: { imageUrl: "/presets/nightcore.png", accentColor: "#F472B6" },
+  "Old Radio": { imageUrl: "/presets/old-radio.png", accentColor: "#D4AF37" },
+  "Phonk / Drift": { imageUrl: "/presets/phonk-drift.png", accentColor: "#DC2626" },
+  "Sad / Heartbreak": { imageUrl: "/presets/sad-heartbreak.png", accentColor: "#6366F1" },
+  "Slowed + Reverb": { imageUrl: "/presets/slowed-reverb.png", accentColor: "#A78BFA" },
+  "Speed Up": { imageUrl: "/presets/speed-up.png", accentColor: "#FB923C" },
+  Underwater: { imageUrl: "/presets/underwater.png", accentColor: "#2DD4BF" },
+  "Vocal Focus": { imageUrl: "/presets/vocal-focus.png", accentColor: "#A3E635" },
+};
+
 const AMBIENCE_LABELS: Record<string, string> = {
   none: "None",
   light_rain: "Light Rain",
@@ -1011,6 +1032,7 @@ export function RemixStudioPanel({
     () =>
       presets.map((p) => {
         const pMood = resolvePresetMood(p);
+        const visual = PRESET_VISUALS[p.name];
         const isSelected = p.id === selectedPresetId;
         const planForItem = isSelected && currentPlan ? currentPlan.remix_plan : null;
         return {
@@ -1019,6 +1041,8 @@ export function RemixStudioPanel({
           tagline: PRESET_TAGLINES[p.name] ?? (p.is_system ? "Studio · Preset" : "Custom · Saved"),
           description: p.description,
           mood: pMood,
+          accentColor: visual?.accentColor,
+          imageUrl: visual?.imageUrl,
           icon: <PresetIcon preset={p} mood={pMood} />,
           settings: buildPresetSettings(p, planForItem, spatialMode, ambienceName),
         };

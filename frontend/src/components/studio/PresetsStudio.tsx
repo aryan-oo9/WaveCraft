@@ -16,6 +16,7 @@ export interface PresetItem {
   tagline: string;
   description: string;
   mood: VinylMood;
+  accentColor?: string;
   imageUrl?: string;
   icon?: ReactNode;
   settings: Array<{ label: string; value: string }>;
@@ -189,7 +190,7 @@ interface PosterCardProps {
 
 function PosterCard({ preset, selected, onSelect, buttonRef }: PosterCardProps) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const color = MOOD_COLOR[preset.mood];
+  const color = preset.accentColor ?? MOOD_COLOR[preset.mood];
   const imageUrl = preset.imageUrl && preset.imageUrl !== failedUrl ? preset.imageUrl : null;
 
   return (
@@ -229,7 +230,7 @@ function PosterCard({ preset, selected, onSelect, buttonRef }: PosterCardProps) 
 
       <span
         aria-hidden="true"
-        className="absolute inset-x-0 bottom-0 h-3/4 bg-gradient-to-t from-[#0a0b0f] via-[#0a0b0f]/75 to-transparent transition duration-300 group-hover:-translate-y-0.5 motion-reduce:group-hover:translate-y-0"
+        className="absolute inset-x-0 bottom-0 h-3/4 bg-gradient-to-t from-[#0a0b0f] via-[#0a0b0f]/80 to-transparent transition duration-300 group-hover:-translate-y-0.5 motion-reduce:group-hover:translate-y-0"
       />
 
       <span className="absolute inset-x-0 bottom-0 block p-2">
@@ -755,7 +756,9 @@ export function PresetsStudio(props: PresetsStudioProps) {
   const match = presets.find((p) => p.id === selectedPresetId);
   const selected: PresetItem | undefined = match ?? presets[0];
   const fallbackId = match ? undefined : presets[0]?.id;
-  const accent = selected ? MOOD_COLOR[selected.mood] : MOOD_COLOR.original;
+  const accent = selected
+    ? (selected.accentColor ?? MOOD_COLOR[selected.mood])
+    : MOOD_COLOR.original;
   const previewLoading = previewStatus === "loading";
 
   // Keep the parent in step with what is on screen, so actions never target an empty id.
