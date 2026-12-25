@@ -23,6 +23,7 @@ def analyze_stems_dir(stems_dir: Path, out_dir: Path, track_id: str | None = Non
         stems_dir.parent.name if stems_dir.name == "htdemucs" else stems_dir.name
     )
 
+    print("PROGRESS 12 Loading structure model…", flush=True)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     if device == "cuda":
         torch.cuda.empty_cache()
@@ -34,6 +35,7 @@ def analyze_stems_dir(stems_dir: Path, out_dir: Path, track_id: str | None = Non
         tempfile.TemporaryDirectory() as tmp_demix,
         tempfile.TemporaryDirectory() as tmp_spec,
     ):
+        print("PROGRESS 25 Preparing stems…", flush=True)
         wav_dir = Path(tmp_wavs)
         for name in ("bass", "drums", "other", "vocals"):
             data, sr = sf.read(stems_dir / f"{name}.flac", dtype="float32")
@@ -46,6 +48,7 @@ def analyze_stems_dir(stems_dir: Path, out_dir: Path, track_id: str | None = Non
             vocals=wav_dir / "vocals.wav",
             identifier=tid,
         )
+        print("PROGRESS 40 Running All-In-One inference…", flush=True)
         res = allin1_infer.analyze(
             stems_input=stems,
             device=device,
@@ -54,6 +57,7 @@ def analyze_stems_dir(stems_dir: Path, out_dir: Path, track_id: str | None = Non
             spec_dir=tmp_spec,
             keep_byproducts=False,
         )
+        print("PROGRESS 85 Finalizing structure…", flush=True)
     elapsed_sec = round(time.perf_counter() - t0, 3)
 
     peak_vram_gb = (
@@ -81,6 +85,7 @@ def analyze_stems_dir(stems_dir: Path, out_dir: Path, track_id: str | None = Non
         "segments": segments,
     }
 
+    print("PROGRESS 92 Saving beats & sections…", flush=True)
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / f"{tid}.json"
     out_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import json
 import logging
 import time
@@ -65,6 +66,44 @@ def _mark_cancelled(db: Session, redis_client: redis.Redis, job: Job, track: Tra
     publish_job_event(redis_client, job)
 
 
+def _call_with_progress(fn: Any, on_progress: Any, *args: Any, **kwargs: Any) -> Any:
+    try:
+        sig = inspect.signature(fn)
+        accepts = "on_progress" in sig.parameters or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+        )
+    except (TypeError, ValueError):
+        accepts = False
+    if accepts:
+        kwargs["on_progress"] = on_progress
+    return fn(*args, **kwargs)
+
+
+def _make_job_progress_cb(
+    db: Session,
+    redis_client: redis.Redis | None,
+    job: Job,
+    initial_pct: int = 0,
+):
+    last_pct = initial_pct
+
+    def _cb(step: str, pct: int) -> None:
+        nonlocal last_pct
+        clamped = min(99, max(0, int(pct)))
+        if clamped < last_pct:
+            return
+        last_pct = clamped
+        job.progress_pct = clamped
+        timings_snap = dict(job.stage_timings or {})
+        timings_snap["current_step"] = step
+        job.stage_timings = timings_snap
+        flag_modified(job, "stage_timings")
+        db.commit()
+        publish_job_event(redis_client, job)
+
+    return _cb
+
+
 def analyze_track_job(job_id_str: str) -> None:
     """RQ task: extract Song DNA and waveform peaks for an uploaded track."""
     settings = get_settings()
@@ -94,15 +133,18 @@ def analyze_track_job(job_id_str: str) -> None:
 
         job.status = "running"
         job.stage = JobStage.ANALYZING
-        job.progress_pct = 15
+        job.progress_pct = 5
         job.started_at = datetime.now(UTC)
         db.commit()
         publish_job_event(redis_client, job)
+        on_progress = _make_job_progress_cb(db, redis_client, job, initial_pct=5)
 
         try:
             t0 = time.perf_counter()
             audio_path = storage.resolve_key(track.file_key)
-            song_dna, peaks, sr, channels = analyze_audio_file(audio_path)
+            song_dna, peaks, sr, channels = _call_with_progress(
+                analyze_audio_file, on_progress, audio_path
+            )
             analyze_sec = round(time.perf_counter() - t0, 3)
 
             db.refresh(job)
@@ -119,22 +161,25 @@ def analyze_track_job(job_id_str: str) -> None:
             track.channels = channels
             track.analysis_version = ANALYSIS_VERSION
             track.status = "ready"
+            db.commit()
+
+            try:
+                meta = (track.song_dna or {}).get("metadata") or {}
+                if not meta.get("has_cover") or not meta.get("album") or not meta.get("year"):
+                    on_progress("Fetching cover & metadata…", 88)
+                    enrich_track_metadata(db, track, storage, force=False)
+            except Exception:
+                logger.debug("Background iTunes enrichment skipped for %s", track.id, exc_info=True)
 
             timings = dict(job.stage_timings or {})
             timings["analyzing"] = analyze_sec
+            timings["current_step"] = "Analysis complete"
             job.stage_timings = timings
             job.status = "completed"
             job.stage = JobStage.COMPLETED
             job.progress_pct = 100
             job.finished_at = datetime.now(UTC)
             db.commit()
-
-            try:
-                meta = (track.song_dna or {}).get("metadata") or {}
-                if not meta.get("has_cover") or not meta.get("album") or not meta.get("year"):
-                    enrich_track_metadata(db, track, storage, force=False)
-            except Exception:
-                logger.debug("Background iTunes enrichment skipped for %s", track.id, exc_info=True)
 
             publish_job_event(redis_client, job)
             logger.info("Analyzed track %s in %.2fs", track.id, analyze_sec)
@@ -205,15 +250,18 @@ def separate_stems_job(job_id_str: str, model_name: str = DEFAULT_STEM_MODEL) ->
 
         job.status = "running"
         job.stage = JobStage.SEPARATING
-        job.progress_pct = 20
+        job.progress_pct = 5
         job.started_at = datetime.now(UTC)
         db.commit()
         publish_job_event(redis_client, job)
+        on_progress = _make_job_progress_cb(db, redis_client, job, initial_pct=5)
 
         try:
             audio_path = storage.resolve_key(track.file_key)
             with gpu_worker_lease(settings):
-                result = separate_track_stems(
+                result = _call_with_progress(
+                    separate_track_stems,
+                    on_progress,
                     audio_path=audio_path,
                     track_id=track.id,
                     storage=storage,
@@ -253,6 +301,7 @@ def separate_stems_job(job_id_str: str, model_name: str = DEFAULT_STEM_MODEL) ->
                     "separating": result.elapsed_sec,
                     "peak_vram_gb": result.peak_vram_gb,
                     "device": result.device_used,
+                    "current_step": "Stems ready",
                 }
             )
             job.stage_timings = timings
@@ -336,10 +385,11 @@ def analyze_structure_job(job_id_str: str) -> None:
 
         job.status = "running"
         job.stage = JobStage.ANALYZING
-        job.progress_pct = 20
+        job.progress_pct = 5
         job.started_at = datetime.now(UTC)
         db.commit()
         publish_job_event(redis_client, job)
+        on_progress = _make_job_progress_cb(db, redis_client, job, initial_pct=5)
 
         try:
             stems_dir = storage.resolve_key(stem_rows[0].file_key).parent
@@ -349,7 +399,9 @@ def analyze_structure_job(job_id_str: str) -> None:
 
             t0 = time.perf_counter()
             with gpu_worker_lease(settings):
-                struct_data = analyze_structure_from_stems(
+                struct_data = _call_with_progress(
+                    analyze_structure_from_stems,
+                    on_progress,
                     stems_dir=stems_dir,
                     output_json_path=out_json,
                     struct_python_path=settings.resolved_struct_python_path,
@@ -386,6 +438,7 @@ def analyze_structure_job(job_id_str: str) -> None:
 
             timings = dict(job.stage_timings or {})
             timings["structure"] = elapsed
+            timings["current_step"] = "Structure ready"
             if struct_data.get("peak_vram_gb") is not None:
                 timings["peak_vram_gb"] = struct_data["peak_vram_gb"]
             job.stage_timings = timings
@@ -471,10 +524,11 @@ def transcribe_lyrics_job(
 
         job.status = "running"
         job.stage = JobStage.ANALYZING
-        job.progress_pct = 20
+        job.progress_pct = 5
         job.started_at = datetime.now(UTC)
         db.commit()
         publish_job_event(redis_client, job)
+        on_progress = _make_job_progress_cb(db, redis_client, job, initial_pct=5)
 
         try:
             vocals_path = storage.resolve_key(vocals_row.file_key)
@@ -489,7 +543,9 @@ def transcribe_lyrics_job(
             )
 
             with gpu_worker_lease(settings):
-                raw = transcribe_vocals_from_stems(
+                raw = _call_with_progress(
+                    transcribe_vocals_from_stems,
+                    on_progress,
                     vocals_path=vocals_path,
                     output_json_path=out_json,
                     language=language,
@@ -523,6 +579,7 @@ def transcribe_lyrics_job(
             timings = dict(job.stage_timings or {})
             if raw.get("wall_time_sec") is not None:
                 timings["lyrics"] = raw["wall_time_sec"]
+            timings["current_step"] = "Lyrics ready"
             job.stage_timings = timings
             job.status = "completed"
             job.stage = JobStage.COMPLETED

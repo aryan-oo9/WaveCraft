@@ -88,6 +88,7 @@ def main() -> int:
     vram_before = _query_vram_mb()
     t0 = time.perf_counter()
 
+    print("PROGRESS 12 Loading Whisper model…", flush=True)
     compute_type = "int8_float16" if args.model == "large-v3" else "float16"
     model = WhisperModel(args.model, device="cuda", compute_type=compute_type)
     lang_arg: str | None = None if args.language == "auto" else args.language
@@ -134,7 +135,15 @@ def main() -> int:
     segments_out: list[dict] = []
     total_words = 0
     vram_peak = vram_before
+    total_duration = float(getattr(info, "duration", 0.0) or 0.0)
+    last_emit_pct = 23
+    print("PROGRESS 25 Transcribing lyrics…", flush=True)
     for seg in segments_iter:
+        if total_duration > 0:
+            pct = 25 + int(60 * min(1.0, float(seg.end) / total_duration))
+            if pct >= last_emit_pct + 2:
+                last_emit_pct = pct
+                print(f"PROGRESS {pct} Transcribing lyrics…", flush=True)
         words_out = [
             {
                 "start": round(float(w.start), 3),
@@ -157,6 +166,7 @@ def main() -> int:
         if cur_vram is not None and (vram_peak is None or cur_vram > vram_peak):
             vram_peak = cur_vram
 
+    print("PROGRESS 88 Aligning lyric cues…", flush=True)
     wall_time = round(time.perf_counter() - t0, 3)
     vram_delta_mb = (
         (vram_peak - vram_before) if (vram_peak is not None and vram_before is not None) else None

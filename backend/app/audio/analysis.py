@@ -4,7 +4,7 @@ import math
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import librosa
 import numpy as np
@@ -219,13 +219,25 @@ def extract_waveform_peaks(audio: np.ndarray, num_peaks: int = 600) -> list[floa
     return peaks
 
 
-def analyze_audio_file(path: Path) -> tuple[dict[str, Any], list[float], int, int]:
+def analyze_audio_file(
+    path: Path,
+    on_progress: Callable[[str, int], None] | None = None,
+) -> tuple[dict[str, Any], list[float], int, int]:
     """Compute Song DNA (docs/03) and waveform peaks from an audio file."""
+    if on_progress is not None:
+        on_progress("Loading audio…", 10)
     audio, sr = load_audio_stereo_float32(path)
     duration_sec = round(float(audio.shape[0] / sr), 3)
     channels = int(audio.shape[1])
     mono = np.mean(audio, axis=1).astype(np.float32)
 
+    if on_progress is not None:
+        on_progress("Detecting BPM & key…", 28)
+    bpm, bpm_conf, tempo_candidates, onset_density, beat_times = _estimate_bpm(mono, sr)
+    musical_key, key_conf = _estimate_key(mono, sr)
+
+    if on_progress is not None:
+        on_progress("Measuring loudness & energy…", 52)
     meter = pyln.Meter(sr)
     lufs = float(meter.integrated_loudness(audio))
     if not math.isfinite(lufs):
@@ -235,12 +247,13 @@ def analyze_audio_file(path: Path) -> tuple[dict[str, Any], list[float], int, in
     peak_lin = float(np.max(np.abs(oversampled)))
     true_peak_dbtp = 20.0 * math.log10(max(peak_lin, 1e-12))
 
-    bpm, bpm_conf, tempo_candidates, onset_density, beat_times = _estimate_bpm(mono, sr)
-    musical_key, key_conf = _estimate_key(mono, sr)
     centroid = float(np.mean(librosa.feature.spectral_centroid(y=mono, sr=sr)))
     bass_ratio = _compute_bass_energy_ratio(mono, sr)
     dynamic_range = _compute_dynamic_range_db(mono, sr)
     preview_start = _compute_preview_start_sec(mono, sr)
+
+    if on_progress is not None:
+        on_progress("Building waveform peaks…", 72)
     peaks = extract_waveform_peaks(audio, num_peaks=600)
 
     song_dna: dict[str, Any] = {

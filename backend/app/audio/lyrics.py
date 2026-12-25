@@ -3,11 +3,14 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import time
+from collections import deque
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import httpx
 
+from app.audio.structure import parse_progress_line
 from app.core.config import REPO_ROOT, Settings, get_settings
 
 LYRICS_VERSION = "faster-whisper-1.2.1"
@@ -197,6 +200,7 @@ def transcribe_vocals_from_stems(
     vocal_hint_sec: float | None = None,
     lyrics_python_path: Path | None = None,
     timeout_sec: int = 300,
+    on_progress: Callable[[str, int], None] | None = None,
 ) -> dict[str, Any]:
     """Run faster-whisper in isolated .venv_lyrics subprocess on cached vocals.flac."""
     python_bin = lyrics_python_path or get_settings().resolved_lyrics_python_path
@@ -228,18 +232,39 @@ def transcribe_vocals_from_stems(
     if vocal_hint_sec is not None and vocal_hint_sec >= 0:
         cmd.extend(["--vocal-hint-sec", f"{float(vocal_hint_sec):.2f}"])
 
-    proc = subprocess.run(
+    tail: deque[str] = deque(maxlen=40)
+    proc = subprocess.Popen(
         cmd,
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
         text=True,
         encoding="utf-8",
         errors="replace",
-        timeout=timeout_sec,
-        check=False,
+        bufsize=1,
     )
-    if proc.returncode != 0:
-        err_tail = (proc.stderr or proc.stdout or "").strip()[-800:]
-        raise RuntimeError(f"faster-whisper failed (exit {proc.returncode}): {err_tail}")
+    deadline = time.monotonic() + timeout_sec
+    try:
+        assert proc.stdout is not None
+        for raw_line in proc.stdout:
+            tail.append(raw_line.rstrip())
+            if on_progress is not None:
+                parsed = parse_progress_line(raw_line)
+                if parsed is not None:
+                    pct, step = parsed
+                    on_progress(step, pct)
+            if time.monotonic() > deadline:
+                proc.kill()
+                raise subprocess.TimeoutExpired(cmd, timeout_sec)
+        returncode = proc.wait(timeout=max(1, int(deadline - time.monotonic())))
+    except Exception:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        raise
+
+    if returncode != 0:
+        err_tail = "\n".join(tail).strip()[-800:]
+        raise RuntimeError(f"faster-whisper failed (exit {returncode}): {err_tail}")
 
     if not out_path.is_file():
         raise RuntimeError(f"Lyrics script did not produce {out_path}")

@@ -56,6 +56,14 @@ function stageForProgress(progress: number): TapeReelStage {
   return "finalizing";
 }
 
+function formatStepLabel(rawStep: unknown): string | null {
+  if (typeof rawStep !== "string" || !rawStep.trim()) return null;
+  const trimmed = rawStep.trim();
+  return trimmed.includes("_") && !trimmed.includes(" ")
+    ? trimmed.replace(/_/g, " ")
+    : trimmed;
+}
+
 function describeJob(
   job: JobEvent,
   phase: "active" | "completed" | "error",
@@ -72,7 +80,7 @@ function describeJob(
       }
       return {
         title: "Extracting Stems",
-        subtitle: step ? `Stage: ${step}` : "Separating vocals, drums, bass, other…",
+        subtitle: step ?? "Working…",
       };
 
     case "render":
@@ -90,10 +98,11 @@ function describeJob(
       }
       return {
         title: isPreview ? "Generating Preview" : "Rendering Remix",
-        subtitle: step ? `Stage: ${step}` : "Applying DSP chain…",
+        subtitle: step ?? "Working…",
       };
 
     case "structure":
+    case "analyze_structure":
       if (phase === "completed") {
         return { title: "Structure Ready", subtitle: "Sections & beat grid saved" };
       }
@@ -102,10 +111,11 @@ function describeJob(
       }
       return {
         title: "Analyzing Structure",
-        subtitle: step ? `Stage: ${step}` : "Detecting beats and song sections…",
+        subtitle: step ?? "Working…",
       };
 
     case "lyrics":
+    case "transcribe_lyrics":
       if (phase === "completed") {
         return { title: "Lyrics Ready", subtitle: "Synced lyric cues saved" };
       }
@@ -114,7 +124,7 @@ function describeJob(
       }
       return {
         title: "Transcribing Lyrics",
-        subtitle: step ? `Stage: ${step}` : "Aligning vocal timestamps…",
+        subtitle: step ?? "Working…",
       };
 
     case "analyze":
@@ -126,7 +136,7 @@ function describeJob(
       }
       return {
         title: "Analyzing Track",
-        subtitle: step ? `Stage: ${step}` : "Detecting BPM, key & loudness…",
+        subtitle: step ?? "Working…",
       };
 
     default:
@@ -182,10 +192,7 @@ export function FloatingToastStack({
     es.addEventListener("job", (ev) => {
       try {
         const parsed = JSON.parse((ev as MessageEvent<string>).data) as JobEvent;
-        const step =
-          typeof parsed.stage_timings?.current_step === "string"
-            ? parsed.stage_timings.current_step.replace(/_/g, " ")
-            : null;
+        const step = formatStepLabel(parsed.stage_timings?.current_step);
         const pct = Math.min(100, Math.max(0, parsed.progress_pct ?? 0));
 
         if (parsed.status === "completed") {

@@ -232,6 +232,42 @@ function useReelMotor(target: number, tauMs: number, reduced: boolean) {
   return reels;
 }
 
+function useTweenedPercent(target: number, durationMs: number, reduced: boolean): number {
+  const [display, setDisplay] = useState(target);
+  const currentRef = useRef(target);
+
+  useEffect(() => {
+    if (reduced || target <= currentRef.current) {
+      currentRef.current = target;
+      setDisplay(target);
+      return;
+    }
+
+    const from = currentRef.current;
+    const start = performance.now();
+    let frame = 0;
+
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / durationMs);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const next = Math.min(target, Math.round(from + (target - from) * eased));
+      currentRef.current = next;
+      setDisplay(next);
+      if (t < 1 && next < target) {
+        frame = requestAnimationFrame(tick);
+      } else {
+        currentRef.current = target;
+        setDisplay(target);
+      }
+    };
+
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [target, durationMs, reduced]);
+
+  return display;
+}
+
 /* ────────────────────────────────────────────────────────────────────────────
  * Component
  * ──────────────────────────────────────────────────────────────────────────── */
@@ -318,6 +354,7 @@ export function TapeReelToast({
 
   const cleanTitle = title.replace(/[✓✔✅]\uFE0F?/g, "").trim();
   const percent = Math.round(p * 100);
+  const displayPercent = useTweenedPercent(percent, 250, reduced);
   const led = failed ? "#f43f5e" : completed ? accentColor : active ? "#f59e0b" : "#3a3f49";
 
   const shellStyle: CSSProperties = {
@@ -516,7 +553,7 @@ export function TapeReelToast({
               )}
               {active && (
                 <span aria-hidden="true" className="shrink-0 text-[10.5px] tabular-nums text-zinc-200">
-                  {percent}%
+                  {displayPercent}%
                 </span>
               )}
             </div>
