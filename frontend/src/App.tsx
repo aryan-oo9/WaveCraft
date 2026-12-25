@@ -14,6 +14,7 @@ import {
   createRemix,
   deletePreset,
   deleteRemix,
+  deleteTrack,
   fetchLrclibLyrics,
   importLrcLyrics,
   listAmbience,
@@ -601,6 +602,29 @@ export function App() {
     }
   }
 
+  async function handleDeleteTrack(trackId: string) {
+    setError(null);
+    try {
+      await deleteTrack(trackId);
+      const remaining = tracks.filter((t) => t.id !== trackId);
+      setTracks(remaining);
+      if (selectedId === trackId) {
+        pauseMainPlayer();
+        resetInlinePreview();
+        setActiveRemixId(null);
+        setRemixes([]);
+        setCurrentPlan(null);
+        setPromptPlan(null);
+        setSelectedPresetId(null);
+        setSelectedId(remaining[0]?.id ?? null);
+      }
+      pushToast("success", "Deleted track");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Failed to delete track.");
+      throw err;
+    }
+  }
+
   async function handleDeletePreset(preset: Preset) {
     setError(null);
     try {
@@ -938,6 +962,7 @@ export function App() {
           onPlayPause={() => playerRef.current?.togglePlay()}
           onChangeTab={(tab) => setActiveView(tab)}
           onUploadClick={() => setUploadModalOpen(true)}
+          onDeleteTrack={handleDeleteTrack}
           className="hidden md:block"
         />
 

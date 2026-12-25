@@ -210,9 +210,39 @@ def test_delete_track_cleans_remixes_directory_and_preview_eviction_keeps_full()
         assert db.get(Render, preview_ids[3]) is None
         assert not storage.exists(preview_keys[3])
 
-    # Delete track -> remixes/<track_id>/ directory must be removed completely
+    # Delete track -> remixes/<track_id>/, tracks/<track_id>/, stems/<track_id>/, layers/<track_id>/ removed
     client = TestClient(app)
     del_res = client.delete(f"/api/tracks/{track_id}")
     assert del_res.status_code == 200
-    remixes_dir = Path(settings.storage_path) / "remixes" / str(track_id)
-    assert not remixes_dir.exists()
+    assert del_res.json() == {"deleted": True, "track_id": str(track_id)}
+    for folder in ("remixes", "tracks", "stems", "layers"):
+        assert not (Path(settings.storage_path) / folder / str(track_id)).exists()
+
+    with SessionLocal() as db:
+        assert db.get(Track, track_id) is None
+        assert db.get(Render, full_render.id) is None
+
+
+def test_delete_track_with_missing_optional_files_succeeds() -> None:
+    settings = get_settings()
+    storage = LocalDiskStorage(settings.storage_path)
+    with SessionLocal() as db:
+        track_id = uuid.uuid4()
+        track = Track(
+            id=track_id,
+            title="Partial Test Track",
+            artist=None,
+            file_key=storage.track_original_key(track_id, "wav"),  # not written to disk
+            file_size_bytes=16,
+            sample_rate=44100,
+            channels=2,
+            content_hash=f"partial_{track_id.hex}",
+            status="ready",
+        )
+        db.add(track)
+        db.commit()
+
+    client = TestClient(app)
+    res = client.delete(f"/api/tracks/{track_id}")
+    assert res.status_code == 200
+    assert res.json() == {"deleted": True, "track_id": str(track_id)}

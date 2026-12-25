@@ -516,12 +516,23 @@ def delete_track(
     db.commit()
 
     storage = _get_storage(settings)
-    storage.delete(file_key)
-    if cover_key:
-        storage.delete(cover_key)
-    for stem_key in stem_keys:
-        storage.delete(stem_key)
-    storage.delete_dir(f"remixes/{track_id}")
+    for key in (file_key, cover_key, *stem_keys):
+        if not key:
+            continue
+        try:
+            storage.delete(key)
+        except Exception:
+            pass
+    for prefix in (
+        f"tracks/{track_id}",
+        f"stems/{track_id}",
+        f"layers/{track_id}",
+        f"remixes/{track_id}",
+    ):
+        try:
+            storage.delete_dir(prefix)
+        except Exception:
+            pass
     return {"deleted": True, "track_id": str(track_id)}
 
 
