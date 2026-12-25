@@ -145,14 +145,14 @@ async def upload_track(
     ext = Path(original_name).suffix.lower()
     if ext not in ALLOWED_EXTENSIONS:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Unsupported audio format {ext!r}. Allowed: {sorted(ALLOWED_EXTENSIONS)}",
         )
 
     raw_bytes = await file.read()
     if not raw_bytes:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Uploaded file is empty",
         )
     if len(raw_bytes) > MAX_UPLOAD_BYTES:
@@ -182,7 +182,7 @@ async def upload_track(
     except Exception as exc:
         tmp_path.unlink(missing_ok=True)
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Could not decode audio file: {exc}",
         ) from exc
     finally:
@@ -190,7 +190,7 @@ async def upload_track(
 
     if duration_sec > MAX_DURATION_SEC:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=(
                 f"Track duration {duration_sec:.1f}s exceeds 12 minute "
                 f"({MAX_DURATION_SEC:.0f}s) cap"
@@ -649,7 +649,7 @@ def import_custom_lrc_lyrics(
     cues = parse_lrc_to_cues(body.lrc_text, duration_sec=duration_sec)
     if not cues:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="No valid [mm:ss] LRC timestamped lines found.",
         )
 

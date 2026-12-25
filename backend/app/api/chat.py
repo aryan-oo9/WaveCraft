@@ -172,7 +172,7 @@ async def post_chat_turn(
 ) -> StreamingResponse:
     if not payload.message and not payload.starter_id:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Either 'message' or 'starter_id' is required",
         )
 
@@ -751,7 +751,7 @@ async def import_recipe_to_thread(
         upload = form.get("file")
         if upload is None or not hasattr(upload, "read"):
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Missing 'file' upload in multipart request",
             )
         raw_bytes = await upload.read(_MAX_IMPORT_RECIPE_BYTES + 1)
@@ -765,7 +765,7 @@ async def import_recipe_to_thread(
         )
     if not raw_bytes.strip():
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Empty recipe JSON payload",
         )
 
@@ -773,13 +773,13 @@ async def import_recipe_to_thread(
         parsed = json.loads(raw_bytes.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Malformed JSON: {exc}",
         ) from exc
 
     if not isinstance(parsed, dict):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Recipe JSON must be an object",
         )
 
@@ -788,7 +788,7 @@ async def import_recipe_to_thread(
 
     if not any(k in _REMIX_PLAN_KEYS for k in raw_plan):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="JSON does not contain valid WaveCraft recipe fields",
         )
 
@@ -796,7 +796,7 @@ async def import_recipe_to_thread(
         plan, warnings = _sanitize_recipe_plan(raw_plan)
     except Exception as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Invalid recipe parameters: {exc}",
         ) from exc
 
