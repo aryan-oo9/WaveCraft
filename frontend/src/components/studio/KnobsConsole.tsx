@@ -77,6 +77,7 @@ export interface KnobsState {
 
 export interface KnobsConsoleProps {
   mood: VinylMood;
+  accentColor?: string;
   value: KnobsState;
   isDirty?: boolean;
   isBusy?: boolean;
@@ -753,7 +754,7 @@ type NumericKey = {
 type KnobConfig = Omit<RotaryKnobProps, "value" | "defaultValue" | "onChange">;
 
 export function KnobsConsole(props: KnobsConsoleProps) {
-  const { mood, value: s, onChange, trackBpm, bottomInset = 10 } = props;
+  const { mood, accentColor, value: s, onChange, trackBpm, bottomInset = 10 } = props;
   const palette = MOOD_PALETTE[mood];
   const varispeed = s.time_mode === "varispeed";
 
@@ -819,7 +820,7 @@ export function KnobsConsole(props: KnobsConsoleProps) {
   return (
     <div
       className="kc-root kc-surface flex h-full min-h-0 w-full flex-col overflow-hidden rounded-2xl text-white antialiased"
-      style={{ "--kc-accent": palette.accent, "--kc-deep": palette.deep, paddingBottom: bottomInset } as CSSProperties}
+      style={{ "--kc-accent": accentColor ?? palette.accent, "--kc-deep": palette.deep, paddingBottom: bottomInset } as CSSProperties}
     >
       <style>{STYLES}</style>
 

@@ -29,6 +29,7 @@ export interface LibrarySidebarProps {
   activeTrackId: string | null;
   activeTab: StudioTab;
   mood: VinylMood;
+  accentColor?: string;
   isPlaying: boolean;
   collapsed: boolean;
   onToggleCollapse: () => void;
@@ -125,6 +126,7 @@ export default function LibrarySidebar({
   activeTrackId,
   activeTab,
   mood,
+  accentColor,
   isPlaying,
   collapsed,
   onToggleCollapse,
@@ -134,7 +136,7 @@ export default function LibrarySidebar({
   onUploadClick,
   className = "",
 }: LibrarySidebarProps) {
-  const { accent } = MOODS[mood];
+  const accent = accentColor ?? MOODS[mood].accent;
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const edgeId = `wc-lib-edge-${uid}`;
   const [query, setQuery] = useState("");
@@ -457,7 +459,7 @@ export default function LibrarySidebar({
 
         <Collapsible open={!collapsed}>
           <h3 className="px-3.5 pt-3 pb-1 text-[10px] font-semibold tracking-[0.08em] whitespace-nowrap text-white/40 uppercase">
-            {active ? "Up Next" : "Your Library"}
+            {active ? "All Songs" : "Your Library"}
           </h3>
         </Collapsible>
 

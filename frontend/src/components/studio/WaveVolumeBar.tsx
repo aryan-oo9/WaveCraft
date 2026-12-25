@@ -10,6 +10,7 @@ export interface WaveVolumeBarProps {
   muted: boolean;
   /** Active remix mood, matching VinylDock, SectionProgressBar and FloatingTransportDock. */
   mood: VinylMood;
+  accentColor?: string;
   /** True when audio is playing (the wave flows when true, flattens when false). */
   isPlaying: boolean;
   /** Called on click, drag, scroll wheel or keyboard changes (0..1). */
@@ -224,12 +225,13 @@ export default function WaveVolumeBar({
   volume,
   muted,
   mood,
+  accentColor,
   isPlaying,
   onChange,
   onToggleMute,
   className = "w-36",
 }: WaveVolumeBarProps) {
-  const { accent } = MOODS[mood];
+  const accent = accentColor ?? MOODS[mood].accent;
   const level = clamp01(volume); // remembered level, kept while muted
   const effective = muted ? 0 : level;
   const percent = Math.round(effective * 100);

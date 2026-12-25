@@ -64,16 +64,11 @@ import {
   type PreviewStatus,
   type SpatialMode as PresetsSpatialMode,
 } from "./studio/PresetsStudio";
+import {
+  MOOD_ACCENT,
+  resolvePresetVisual,
+} from "./studio/presetVisuals";
 import type { VinylMood } from "./studio/VinylDock";
-
-const MOOD_ACCENT: Record<VinylMood, string> = {
-  original: "#10b981",
-  slowed: "#6366f1",
-  lofi: "#f59e0b",
-  energy: "#f43f5e",
-  spatial: "#06b6d4",
-  custom: "#8b5cf6",
-};
 
 function resolvePresetMood(preset: Preset): VinylMood {
   const style = (preset.intent?.style ?? "").toLowerCase();
@@ -144,27 +139,6 @@ const PRESET_TAGLINES: Record<string, string> = {
   "Vocal Focus": "Clear · Forward",
   "Phonk / Drift": "Gritty · Pump",
   "Club / DJ Edit": "Sweep · Pump",
-};
-
-const PRESET_VISUALS: Record<string, { imageUrl: string; accentColor: string }> = {
-  "Club / DJ Edit": { imageUrl: "/presets/club-dj-edit.webp", accentColor: "#10B981" },
-  "Gentle Headphone Reverb": {
-    imageUrl: "/presets/gentle-headphone-reverb.webp",
-    accentColor: "#06B6D4",
-  },
-  "Gym / Bass Boost": { imageUrl: "/presets/gym-bass-boost.webp", accentColor: "#FF4D6D" },
-  "In Another Room": { imageUrl: "/presets/in-another-room.webp", accentColor: "#38BDF8" },
-  "Instrumental Only": { imageUrl: "/presets/instrumental-only.webp", accentColor: "#8B5CF6" },
-  "Late Night Drive": { imageUrl: "/presets/late-night-drive.webp", accentColor: "#F59E0B" },
-  "Lo-Fi Chill": { imageUrl: "/presets/lofi-chill.webp", accentColor: "#C08457" },
-  Nightcore: { imageUrl: "/presets/nightcore.webp", accentColor: "#F472B6" },
-  "Old Radio": { imageUrl: "/presets/old-radio.webp", accentColor: "#D4AF37" },
-  "Phonk / Drift": { imageUrl: "/presets/phonk-drift.webp", accentColor: "#DC2626" },
-  "Sad / Heartbreak": { imageUrl: "/presets/sad-heartbreak.webp", accentColor: "#6366F1" },
-  "Slowed + Reverb": { imageUrl: "/presets/slowed-reverb.webp", accentColor: "#A78BFA" },
-  "Speed Up": { imageUrl: "/presets/speed-up.webp", accentColor: "#FB923C" },
-  Underwater: { imageUrl: "/presets/underwater.webp", accentColor: "#2DD4BF" },
-  "Vocal Focus": { imageUrl: "/presets/vocal-focus.webp", accentColor: "#A3E635" },
 };
 
 const AMBIENCE_LABELS: Record<string, string> = {
@@ -657,6 +631,7 @@ interface RemixStudioPanelProps {
   onPreviewSeek?: (sec: number) => void;
   onResetPreview?: () => void;
   mood?: VinylMood;
+  accentColor?: string;
   infoContent?: ReactNode;
   requestedTab?: { tab: "presets" | "prompt" | "knobs" | "info"; seq: number } | null;
 }
@@ -691,6 +666,7 @@ export function RemixStudioPanel({
   onPreviewSeek,
   onResetPreview,
   mood = "original",
+  accentColor,
   infoContent,
   requestedTab,
 }: RemixStudioPanelProps) {
@@ -1032,7 +1008,7 @@ export function RemixStudioPanel({
     () =>
       presets.map((p) => {
         const pMood = resolvePresetMood(p);
-        const visual = PRESET_VISUALS[p.name];
+        const visual = resolvePresetVisual({ name: p.name, style: p.intent?.style });
         const isSelected = p.id === selectedPresetId;
         const planForItem = isSelected && currentPlan ? currentPlan.remix_plan : null;
         return {
@@ -1066,7 +1042,7 @@ export function RemixStudioPanel({
     Math.abs(knobPlan.stems.other - 1.0) > 1e-4;
 
   const needsStemsWarning = stemsModified && !stemsCached;
-  const moodAccent = MOOD_ACCENT[mood];
+  const moodAccent = accentColor ?? MOOD_ACCENT[mood];
   const activeTabStyle = {
     background: `linear-gradient(180deg, color-mix(in srgb, ${moodAccent} 28%, rgba(255,255,255,0.08)) 0%, color-mix(in srgb, ${moodAccent} 15%, rgba(13,17,24,0.65)) 100%)`,
     boxShadow: `inset 0 1px 0 rgba(255,255,255,0.22), 0 0 16px color-mix(in srgb, ${moodAccent} 24%, transparent)`,
@@ -1240,6 +1216,7 @@ export function RemixStudioPanel({
           <div className="min-h-0 flex-1 overflow-hidden">
             <KnobsConsole
               mood={mood}
+              accentColor={moodAccent}
               value={knobsState}
               isDirty={isKnobsDirty}
               isBusy={!trackReady || rendering || needsStemsWarning}

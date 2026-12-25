@@ -14,6 +14,7 @@ export interface SectionProgressBarProps {
   duration: number;
   segments?: SongSegment[];
   mood: VinylMood;
+  accentColor?: string;
   isPlaying: boolean;
   onSeek: (timeSec: number) => void;
 }
@@ -170,10 +171,12 @@ export default function SectionProgressBar({
   duration,
   segments,
   mood,
+  accentColor,
   isPlaying,
   onSeek,
 }: SectionProgressBarProps) {
-  const { accent, deep } = MOODS[mood];
+  const accent = accentColor ?? MOODS[mood].accent;
+  const { deep } = MOODS[mood];
   const blocks = useMemo(() => mergeSegments(segments, duration), [segments, duration]);
   const isFallback = blocks[0].label === "";
   const total = Number.isFinite(duration) && duration > 0 ? duration : 0;

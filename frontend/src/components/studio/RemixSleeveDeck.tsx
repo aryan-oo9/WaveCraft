@@ -496,11 +496,23 @@ export default function RemixSleeveDeck({
                               : "border-white/[0.05] bg-[#0d0f13] text-white/75 hover:border-white/[0.10] hover:bg-[#12151b] hover:text-white"
                           } ${FOCUS}`}
                         >
-                          <span className="flex min-w-0 flex-1 items-center gap-2">
-                            <span
-                              className="size-2 shrink-0 rounded-full"
-                              style={{ backgroundColor: itemAccent }}
-                            />
+                          <span className="flex min-w-0 flex-1 items-center gap-2.5">
+                            {item.artworkUrl ? (
+                              <img
+                                src={item.artworkUrl}
+                                alt=""
+                                draggable={false}
+                                className="size-7 shrink-0 rounded-md object-cover border border-white/10"
+                              />
+                            ) : (
+                              <span
+                                aria-hidden="true"
+                                className="size-7 shrink-0 rounded-md border border-white/10"
+                                style={{
+                                  background: `radial-gradient(90% 80% at 25% 20%, ${mix(itemAccent, 55)}, transparent 70%), linear-gradient(155deg, ${MOODS[item.mood].deep}, #07090d 85%)`,
+                                }}
+                              />
+                            )}
                             <span className="truncate text-xs font-medium">{titleOf(item)}</span>
                             {item.tempoRatio != null && (
                               <span className="shrink-0 font-mono text-[11px] text-white/50 tabular-nums">

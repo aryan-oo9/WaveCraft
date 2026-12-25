@@ -41,6 +41,7 @@ import LibrarySidebar, { type LibraryTrackItem } from "./components/studio/Libra
 import MarqueeText from "./components/studio/MarqueeText";
 import MiniDiscProgress from "./components/studio/MiniDiscProgress";
 import type { PreviewStatus } from "./components/studio/PresetsStudio";
+import { resolveActiveAccentColor, resolvePresetVisual } from "./components/studio/presetVisuals";
 import RemixSleeveDeck, { type RemixSleeveItem } from "./components/studio/RemixSleeveDeck";
 import SectionProgressBar from "./components/studio/SectionProgressBar";
 import type { VinylMood } from "./components/studio/VinylDock";
@@ -73,58 +74,6 @@ function formatTime(seconds: number): string {
   const mins = Math.floor(seconds / 60);
   const secs = Math.floor(seconds % 60);
   return `${mins}:${secs.toString().padStart(2, "0")}`;
-}
-
-const MOOD_ACCENT: Record<VinylMood, string> = {
-  original: "#10b981",
-  slowed: "#6366f1",
-  lofi: "#f59e0b",
-  energy: "#f43f5e",
-  spatial: "#06b6d4",
-  custom: "#8b5cf6",
-};
-
-const PRESET_STYLE_VISUALS: Record<string, { artworkUrl: string; accentColor: string }> = {
-  club_dj: { artworkUrl: "/presets/club-dj-edit.webp", accentColor: "#10B981" },
-  ambient_chill: { artworkUrl: "/presets/gentle-headphone-reverb.webp", accentColor: "#06B6D4" },
-  gentle_headphone_reverb: {
-    artworkUrl: "/presets/gentle-headphone-reverb.webp",
-    accentColor: "#06B6D4",
-  },
-  gym_bass: { artworkUrl: "/presets/gym-bass-boost.webp", accentColor: "#FF4D6D" },
-  another_room: { artworkUrl: "/presets/in-another-room.webp", accentColor: "#38BDF8" },
-  in_another_room: { artworkUrl: "/presets/in-another-room.webp", accentColor: "#38BDF8" },
-  instrumental: { artworkUrl: "/presets/instrumental-only.webp", accentColor: "#8B5CF6" },
-  instrumental_only: { artworkUrl: "/presets/instrumental-only.webp", accentColor: "#8B5CF6" },
-  late_night_drive: { artworkUrl: "/presets/late-night-drive.webp", accentColor: "#F59E0B" },
-  lofi: { artworkUrl: "/presets/lofi-chill.webp", accentColor: "#C08457" },
-  lofi_chill: { artworkUrl: "/presets/lofi-chill.webp", accentColor: "#C08457" },
-  nightcore: { artworkUrl: "/presets/nightcore.webp", accentColor: "#F472B6" },
-  old_radio: { artworkUrl: "/presets/old-radio.webp", accentColor: "#D4AF37" },
-  phonk_drift: { artworkUrl: "/presets/phonk-drift.webp", accentColor: "#DC2626" },
-  sad_heartbreak: { artworkUrl: "/presets/sad-heartbreak.webp", accentColor: "#6366F1" },
-  slowed_reverb: { artworkUrl: "/presets/slowed-reverb.webp", accentColor: "#A78BFA" },
-  speed_up: { artworkUrl: "/presets/speed-up.webp", accentColor: "#FB923C" },
-  underwater: { artworkUrl: "/presets/underwater.webp", accentColor: "#2DD4BF" },
-  vocal_focus: { artworkUrl: "/presets/vocal-focus.webp", accentColor: "#A3E635" },
-};
-
-function resolveRemixVisual(
-  style?: string | null,
-  name?: string,
-): { artworkUrl: string; accentColor: string } | null {
-  const key = (style ?? "").toLowerCase().trim();
-  if (key && key !== "custom" && PRESET_STYLE_VISUALS[key]) {
-    return PRESET_STYLE_VISUALS[key];
-  }
-  const norm = (name ?? "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_|_$/g, "");
-  if (norm && norm !== "custom_remix" && PRESET_STYLE_VISUALS[norm]) {
-    return PRESET_STYLE_VISUALS[norm];
-  }
-  return null;
 }
 
 function resolveRemixMood(remix: RemixItem): VinylMood {
@@ -889,7 +838,7 @@ export function App() {
             value: plan.ambience.map((a) => a.name).join(", "),
           });
         }
-        const visual = resolveRemixVisual(r.intent?.style, name);
+        const visual = resolvePresetVisual({ style: r.intent?.style, presetLabel, name });
         return {
           id: r.id,
           name,
@@ -899,7 +848,7 @@ export function App() {
           status: mappedStatus,
           tempoRatio: plan.time_pitch.tempo_ratio,
           summaryTag,
-          artworkUrl: visual?.artworkUrl ?? null,
+          artworkUrl: visual?.imageUrl ?? null,
           metrics,
           rationale: r.rule_traces,
           isLoaded: r.id === activeRemixId && playbackState.effectiveMode === "remix",
@@ -908,9 +857,15 @@ export function App() {
     [remixes, activeRemixId, playbackState.effectiveMode],
   );
 
+  const activeAccentColor = resolveActiveAccentColor(
+    playbackState.effectiveMode,
+    activeRemix,
+    vinylMood,
+  );
+
   const navActiveStyle = {
-    background: `linear-gradient(180deg, color-mix(in srgb, ${MOOD_ACCENT[vinylMood]} 30%, rgba(255,255,255,0.08)) 0%, color-mix(in srgb, ${MOOD_ACCENT[vinylMood]} 16%, rgba(13,17,24,0.65)) 100%)`,
-    boxShadow: `inset 0 1px 0 rgba(255,255,255,0.24), 0 0 18px color-mix(in srgb, ${MOOD_ACCENT[vinylMood]} 26%, transparent)`,
+    background: `linear-gradient(180deg, color-mix(in srgb, ${activeAccentColor} 30%, rgba(255,255,255,0.08)) 0%, color-mix(in srgb, ${activeAccentColor} 16%, rgba(13,17,24,0.65)) 100%)`,
+    boxShadow: `inset 0 1px 0 rgba(255,255,255,0.24), 0 0 18px color-mix(in srgb, ${activeAccentColor} 26%, transparent)`,
   };
 
   return (
@@ -971,6 +926,7 @@ export function App() {
           activeTrackId={selectedId}
           activeTab={activeView === "lyrics" ? "lyrics" : "studio"}
           mood={vinylMood}
+          accentColor={activeAccentColor}
           isPlaying={playbackState.playing}
           collapsed={sidebarCollapsed}
           onToggleCollapse={handleToggleSidebar}
@@ -1028,6 +984,7 @@ export function App() {
                     promptPlanning={promptPlanning}
                     rendering={rendering}
                     mood={vinylMood}
+                    accentColor={activeAccentColor}
                     onFetchInfo={() => setEnrichModalOpen(true)}
                     onSeparate={() => void handleSeparate(selectedTrack)}
                     onAnalyzeStructure={() => void handleAnalyzeStructure(selectedTrack)}
@@ -1070,6 +1027,7 @@ export function App() {
                         trackTitle={selectedTrack.title}
                         trackArtist={selectedTrack.artist}
                         mood={vinylMood}
+                        accentColor={activeAccentColor}
                         dna={selectedTrack.song_dna}
                         status={selectedTrack.status}
                         stemsCached={selectedTrack.stems_cached}
@@ -1139,6 +1097,7 @@ export function App() {
           <FloatingTransportDock
             positioning="contained"
             mood={vinylMood}
+            accentColor={activeAccentColor}
             isPlaying={playbackState.playing}
             hasRemix={Boolean(hasRemixCompleted)}
             source={playbackState.effectiveMode}
@@ -1167,6 +1126,7 @@ export function App() {
                       : null
                   }
                   mood={vinylMood}
+                  accentColor={activeAccentColor}
                   progress={
                     playbackState.duration > 0
                       ? playbackState.currentTime / playbackState.duration
@@ -1185,6 +1145,7 @@ export function App() {
                 duration={playbackState.duration}
                 segments={scaledSegments}
                 mood={vinylMood}
+                accentColor={activeAccentColor}
                 isPlaying={playbackState.playing}
                 onSeek={(timeSec) => playerRef.current?.seekTo(timeSec)}
               />
@@ -1194,6 +1155,7 @@ export function App() {
                 volume={playbackState.volume}
                 muted={playbackState.muted}
                 mood={vinylMood}
+                accentColor={activeAccentColor}
                 isPlaying={playbackState.playing}
                 onChange={(vol) => {
                   playerRef.current?.setVolume(vol);
@@ -1245,6 +1207,7 @@ export function App() {
       <FloatingToastStack
         jobId={activeJobId}
         mood={vinylMood}
+        accentColor={activeAccentColor}
         toasts={toasts}
         onJobFinished={handleJobFinished}
         onDismissToast={dismissToast}

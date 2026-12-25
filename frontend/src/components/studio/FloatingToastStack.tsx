@@ -21,6 +21,7 @@ export interface StudioToast {
 interface FloatingToastStackProps {
   jobId: string | null;
   mood: VinylMood;
+  accentColor?: string;
   toasts: StudioToast[];
   onJobFinished: (event: JobEvent) => void;
   onDismissToast: (id: string) => void;
@@ -145,6 +146,7 @@ function describeJob(
 export function FloatingToastStack({
   jobId,
   mood,
+  accentColor,
   toasts,
   onJobFinished,
   onDismissToast,
@@ -159,7 +161,7 @@ export function FloatingToastStack({
   const onJobFinishedRef = useRef(onJobFinished);
   onJobFinishedRef.current = onJobFinished;
 
-  const accent = MOOD_HEX[mood];
+  const accent = accentColor ?? MOOD_HEX[mood];
 
   useEffect(() => {
     if (!jobId) {

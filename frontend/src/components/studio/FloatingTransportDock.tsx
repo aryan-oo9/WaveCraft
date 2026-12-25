@@ -7,6 +7,7 @@ export type PlaybackSource = "original" | "remix";
 export interface FloatingTransportDockProps {
   /** Active mood, matching VinylDock, SectionProgressBar and LiquidVolumeBar. */
   mood: VinylMood;
+  accentColor?: string;
   /** Whether audio is currently playing. */
   isPlaying: boolean;
   /** Whether a remix exists and can be toggled. */
@@ -69,6 +70,7 @@ const PRESS =
 
 export default function FloatingTransportDock({
   mood,
+  accentColor,
   isPlaying,
   hasRemix,
   source,
@@ -90,7 +92,8 @@ export default function FloatingTransportDock({
   positioning = "fixed",
   className = "",
 }: FloatingTransportDockProps) {
-  const { accent, deep } = MOODS[mood];
+  const accent = accentColor ?? MOODS[mood].accent;
+  const { deep } = MOODS[mood];
   const grainId = `wc-grain-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const playState = { animationPlayState: isPlaying ? "running" : "paused" } as const;
   const toggleDisabled = disabled || !hasRemix;

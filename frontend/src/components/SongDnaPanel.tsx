@@ -17,6 +17,7 @@ interface SongDnaPanelProps {
   trackTitle?: string;
   trackArtist?: string | null;
   mood?: VinylMood;
+  accentColor?: string;
   dna: SongDNA | null;
   status: string;
   stemsCached: boolean;
@@ -116,12 +117,13 @@ export function SongDnaPanel({
   trackTitle = "Untitled Track",
   trackArtist = null,
   mood = "original",
+  accentColor,
   dna,
   status,
   stemsCached,
   stems,
 }: SongDnaPanelProps) {
-  const accent = MOOD_ACCENT[mood];
+  const accent = accentColor ?? MOOD_ACCENT[mood];
 
   const hasAnalysis = Boolean(
     dna && typeof dna.bpm === "number" && Array.isArray(dna.tempo_candidates),

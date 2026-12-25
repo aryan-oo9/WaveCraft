@@ -6,6 +6,7 @@ export interface MiniDiscProgressProps {
   initials: string;
   coverUrl: string | null;
   mood: VinylMood;
+  accentColor?: string;
   /** Normalized playback progress in [0, 1]. */
   progress: number;
   isPlaying: boolean;
@@ -42,13 +43,15 @@ export default function MiniDiscProgress({
   initials,
   coverUrl,
   mood,
+  accentColor,
   progress,
   isPlaying,
   tempoRatio,
   disabled = false,
   onTogglePlay,
 }: MiniDiscProgressProps) {
-  const { accent, deep } = MOOD_ACCENTS[mood];
+  const accent = accentColor ?? MOOD_ACCENTS[mood].accent;
+  const { deep } = MOOD_ACCENTS[mood];
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const spinRef = useRef<HTMLSpanElement>(null);
 

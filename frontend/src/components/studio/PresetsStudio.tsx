@@ -782,52 +782,77 @@ export function PresetsStudio(props: PresetsStudioProps) {
           <UtilityStrip {...props} />
         </div>
 
-        <aside aria-label="Preset inspector" className={`${PANEL} flex min-h-0 w-[260px] shrink-0 flex-col p-4`}>
+        <aside aria-label="Preset inspector" className={`${PANEL} flex min-h-0 w-[260px] shrink-0 flex-col overflow-hidden`}>
           <div key={selected?.id ?? "empty"} className="ps-in flex min-h-0 flex-1 flex-col">
-            <header className="shrink-0">
-              <div className="flex items-center gap-2">
-                {selected?.icon !== undefined && (
-                  <span aria-hidden="true" className="shrink-0 text-base leading-none text-[var(--accent)]">
-                    {selected.icon}
-                  </span>
-                )}
-                <h3 className="min-w-0 truncate text-[15px] font-bold">{selected?.name ?? "No preset"}</h3>
+            <header className="relative h-[186px] shrink-0 overflow-hidden bg-[#0f1117]">
+              {selected?.imageUrl ? (
+                <img
+                  src={selected.imageUrl}
+                  alt=""
+                  draggable={false}
+                  className="size-full object-cover"
+                />
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className="block size-full"
+                  style={{
+                    background: [
+                      `radial-gradient(120% 80% at 80% 10%, ${tint(accent, 34)}, transparent 65%)`,
+                      `linear-gradient(155deg, transparent 28%, ${tint(accent, 14)} 48%, transparent 68%)`,
+                      "#0f1117",
+                    ].join(", "),
+                  }}
+                />
+              )}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0a0b0f] via-[#0a0b0f]/55 to-transparent"
+              />
+              <div className="absolute inset-x-0 bottom-0 px-4 pb-2.5">
+                <h3 className="truncate text-[16px] font-bold leading-tight text-white">
+                  {selected?.name ?? "No preset"}
+                </h3>
+                <p className="mt-1 line-clamp-2 text-[12px] leading-snug text-zinc-300/90">
+                  {selected?.description ?? "Add a preset to see its settings here."}
+                </p>
               </div>
-              <p className="mt-1.5 line-clamp-2 text-[12.5px] leading-relaxed text-zinc-400">
-                {selected?.description ?? "Add a preset to see its settings here."}
-              </p>
             </header>
 
-            <dl className="my-3 min-h-0 flex-1 divide-y divide-white/[0.06] overflow-y-auto border-y border-white/[0.06] py-2">
-              {selected?.settings.map((setting, index) => (
-                <div key={`${setting.label}-${index}`} className="flex items-baseline justify-between gap-3 py-1.5 text-[12px]">
-                  <dt className="shrink-0 text-[#9ca3af]">{setting.label}</dt>
-                  <dd className="min-w-0 text-right text-white">{setting.value}</dd>
-                </div>
-              ))}
-            </dl>
+            <div className="flex min-h-0 flex-1 flex-col justify-end px-4 pb-3 pt-1">
+              <dl className="max-h-full divide-y divide-white/[0.06] overflow-y-auto border-y border-white/[0.06] py-1">
+                {selected?.settings.map((setting, index) => (
+                  <div key={`${setting.label}-${index}`} className="flex items-baseline justify-between gap-3 py-1.5 text-[12px]">
+                    <dt className="shrink-0 text-[#9ca3af]">{setting.label}</dt>
+                    <dd className="min-w-0 text-right text-white">{setting.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
           </div>
 
-          <PreviewPlayer {...props} />
+          <div className="shrink-0 px-4 pb-4">
+            <PreviewPlayer {...props} />
 
-          <div className="flex shrink-0 flex-col gap-2">
-            <button type="button" className={`${action} !border-white/[0.14] !bg-transparent hover:!border-white/[0.28]`} disabled={!selected || previewLoading} aria-busy={previewLoading} onClick={onPreview}>
-              {previewLoading && <Spinner />}
-              Preview 30s
-            </button>
-            <button type="button" className={action} disabled={!selected} onClick={onTweakInKnobs}>
-              Tweak in Knobs
-            </button>
-            <button
-              type="button"
-              disabled={!selected || renderingFull}
-              aria-busy={renderingFull}
-              onClick={onRenderFull}
-              className={`ps-sheen inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md bg-[var(--accent)] text-[12.5px] font-semibold text-[#050608] transition duration-200 hover:brightness-110 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white`}
-            >
-              {renderingFull && <Spinner />}
-              {renderingFull ? "Rendering…" : "Render Full"}
-            </button>
+            <div className="flex flex-col gap-2">
+              <button type="button" className={`${action} !border-white/[0.14] !bg-transparent hover:!border-white/[0.28]`} disabled={!selected || previewLoading} aria-busy={previewLoading} onClick={onPreview}>
+                {previewLoading && <Spinner />}
+                Preview 30s
+              </button>
+              <button type="button" className={action} disabled={!selected} onClick={onTweakInKnobs}>
+                Tweak in Knobs
+              </button>
+              <button
+                type="button"
+                disabled={!selected || renderingFull}
+                aria-busy={renderingFull}
+                onClick={onRenderFull}
+                className={`ps-sheen inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md bg-[var(--accent)] text-[12.5px] font-semibold text-[#050608] transition duration-200 hover:brightness-110 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white`}
+              >
+                {renderingFull && <Spinner />}
+                {renderingFull ? "Rendering…" : "Render Full"}
+              </button>
+            </div>
           </div>
         </aside>
       </div>
