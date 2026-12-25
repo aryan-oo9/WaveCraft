@@ -147,24 +147,24 @@ const PRESET_TAGLINES: Record<string, string> = {
 };
 
 const PRESET_VISUALS: Record<string, { imageUrl: string; accentColor: string }> = {
-  "Club / DJ Edit": { imageUrl: "/presets/club-dj-edit.png", accentColor: "#10B981" },
+  "Club / DJ Edit": { imageUrl: "/presets/club-dj-edit.webp", accentColor: "#10B981" },
   "Gentle Headphone Reverb": {
-    imageUrl: "/presets/gentle-headphone-reverb.png",
+    imageUrl: "/presets/gentle-headphone-reverb.webp",
     accentColor: "#06B6D4",
   },
-  "Gym / Bass Boost": { imageUrl: "/presets/gym-bass-boost.png", accentColor: "#FF4D6D" },
-  "In Another Room": { imageUrl: "/presets/in-another-room.png", accentColor: "#38BDF8" },
-  "Instrumental Only": { imageUrl: "/presets/instrumental-only.png", accentColor: "#8B5CF6" },
-  "Late Night Drive": { imageUrl: "/presets/late-night-drive.png", accentColor: "#F59E0B" },
-  "Lo-Fi Chill": { imageUrl: "/presets/lofi-chill.png", accentColor: "#C08457" },
-  Nightcore: { imageUrl: "/presets/nightcore.png", accentColor: "#F472B6" },
-  "Old Radio": { imageUrl: "/presets/old-radio.png", accentColor: "#D4AF37" },
-  "Phonk / Drift": { imageUrl: "/presets/phonk-drift.png", accentColor: "#DC2626" },
-  "Sad / Heartbreak": { imageUrl: "/presets/sad-heartbreak.png", accentColor: "#6366F1" },
-  "Slowed + Reverb": { imageUrl: "/presets/slowed-reverb.png", accentColor: "#A78BFA" },
-  "Speed Up": { imageUrl: "/presets/speed-up.png", accentColor: "#FB923C" },
-  Underwater: { imageUrl: "/presets/underwater.png", accentColor: "#2DD4BF" },
-  "Vocal Focus": { imageUrl: "/presets/vocal-focus.png", accentColor: "#A3E635" },
+  "Gym / Bass Boost": { imageUrl: "/presets/gym-bass-boost.webp", accentColor: "#FF4D6D" },
+  "In Another Room": { imageUrl: "/presets/in-another-room.webp", accentColor: "#38BDF8" },
+  "Instrumental Only": { imageUrl: "/presets/instrumental-only.webp", accentColor: "#8B5CF6" },
+  "Late Night Drive": { imageUrl: "/presets/late-night-drive.webp", accentColor: "#F59E0B" },
+  "Lo-Fi Chill": { imageUrl: "/presets/lofi-chill.webp", accentColor: "#C08457" },
+  Nightcore: { imageUrl: "/presets/nightcore.webp", accentColor: "#F472B6" },
+  "Old Radio": { imageUrl: "/presets/old-radio.webp", accentColor: "#D4AF37" },
+  "Phonk / Drift": { imageUrl: "/presets/phonk-drift.webp", accentColor: "#DC2626" },
+  "Sad / Heartbreak": { imageUrl: "/presets/sad-heartbreak.webp", accentColor: "#6366F1" },
+  "Slowed + Reverb": { imageUrl: "/presets/slowed-reverb.webp", accentColor: "#A78BFA" },
+  "Speed Up": { imageUrl: "/presets/speed-up.webp", accentColor: "#FB923C" },
+  Underwater: { imageUrl: "/presets/underwater.webp", accentColor: "#2DD4BF" },
+  "Vocal Focus": { imageUrl: "/presets/vocal-focus.webp", accentColor: "#A3E635" },
 };
 
 const AMBIENCE_LABELS: Record<string, string> = {
