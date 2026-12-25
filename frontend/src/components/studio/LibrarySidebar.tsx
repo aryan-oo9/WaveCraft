@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, FocusEvent, KeyboardEvent, PointerEvent, ReactNode, RefObject } from "react";
 import { createPortal } from "react-dom";
+import { WaveCraftLogo } from "./WaveCraftLogo";
 
 /*
  * Usage: place it flush against the window's left edge in a full-height parent.
@@ -376,12 +377,7 @@ export default function LibrarySidebar({
             className={`wc-lib-ui absolute inset-y-0 left-3.5 flex items-center gap-2 whitespace-nowrap ${fade}`}
             aria-hidden={collapsed}
           >
-            <img
-              src="/brand/wavecraft-logo.png"
-              alt=""
-              draggable={false}
-              className="h-5 w-auto shrink-0 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]"
-            />
+            <WaveCraftLogo accentColor={accent} className="h-5" />
             <h2 className="text-[13px] font-semibold">Your Library</h2>
             <span className="rounded-full bg-white/10 px-2 py-0.5 font-mono text-[11px] text-white/65 tabular-nums">
               {tracks.length}

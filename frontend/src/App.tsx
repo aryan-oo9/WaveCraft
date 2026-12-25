@@ -47,6 +47,7 @@ import { resolveActiveAccentColor, resolvePresetVisual } from "./components/stud
 import RemixSleeveDeck, { type RemixSleeveItem } from "./components/studio/RemixSleeveDeck";
 import SectionProgressBar from "./components/studio/SectionProgressBar";
 import type { VinylMood } from "./components/studio/VinylDock";
+import { WaveCraftLogo } from "./components/studio/WaveCraftLogo";
 import WaveVolumeBar from "./components/studio/WaveVolumeBar";
 import { UploadForm } from "./components/UploadForm";
 import {
@@ -901,12 +902,7 @@ export function App() {
           <FrostedGlassLayer accentColor={activeAccentColor} radiusClass="rounded-full" />
 
           <div className="relative z-10 flex items-center gap-2.5 pl-2">
-            <img
-              src="/brand/wavecraft-logo.png"
-              alt=""
-              draggable={false}
-              className="h-[24px] w-auto shrink-0 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]"
-            />
+            <WaveCraftLogo accentColor={activeAccentColor} className="h-[25px]" />
             <span className="text-[13.5px] font-semibold tracking-tight text-white">
               WaveCraft
             </span>
