@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode, WheelEvent } from "react";
+import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from "react";
 
 /* ────────────────────────────────────────────────────────────────────────────
  * Types
@@ -282,6 +282,8 @@ function PosterCarousel({ presets, activeId, onSelectPreset }: CarouselProps) {
   const cardRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const pendingFocus = useRef<number | null>(null);
   const lastWheelAt = useRef(0);
+  const carouselRef = useRef<HTMLElement | null>(null);
+  const pageStateRef = useRef({ currentPage: 0, pageCount: 1 });
 
   // Follow selection changes made by the parent (adjusting state during render).
   if (activeId !== syncedId) {
@@ -289,6 +291,7 @@ function PosterCarousel({ presets, activeId, onSelectPreset }: CarouselProps) {
     setPage(Math.floor(activeIndex / PAGE_SIZE));
   }
   const currentPage = clamp(page, 0, pageCount - 1);
+  pageStateRef.current = { currentPage, pageCount };
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setMounted(true));
@@ -304,6 +307,35 @@ function PosterCarousel({ presets, activeId, onSelectPreset }: CarouselProps) {
 
   const goTo = (next: number) => setPage(clamp(next, 0, pageCount - 1));
 
+  useEffect(() => {
+    const el = carouselRef.current;
+    if (!el) return;
+    const onWheel = (event: globalThis.WheelEvent) => {
+      const { currentPage: cur, pageCount: total } = pageStateRef.current;
+      if (total <= 1) return;
+
+      const absX = Math.abs(event.deltaX);
+      const absY = Math.abs(event.deltaY);
+      const isHorizontal = absX > 25 || (event.shiftKey && absY > 25);
+      const isVertical = absY > 15;
+      if (!isHorizontal && !isVertical) return;
+
+      event.preventDefault();
+
+      const now = performance.now();
+      if (now - lastWheelAt.current < 350) return;
+
+      const delta = absX >= absY ? event.deltaX : event.deltaY;
+      const next = clamp(cur + (delta > 0 ? 1 : -1), 0, total - 1);
+      if (next === cur) return;
+
+      lastWheelAt.current = now;
+      setPage(next);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
@@ -316,34 +348,17 @@ function PosterCarousel({ presets, activeId, onSelectPreset }: CarouselProps) {
     goTo(next);
   };
 
-  const handleWheel = (event: WheelEvent<HTMLElement>) => {
-    if (pageCount <= 1) return;
-    const absX = Math.abs(event.deltaX);
-    const absY = Math.abs(event.deltaY);
-    const delta = absX >= absY ? event.deltaX : event.deltaY;
-    if (Math.abs(delta) <= 15) return;
-
-    const now = performance.now();
-    if (now - lastWheelAt.current < 350) return;
-
-    const next = clamp(currentPage + (delta > 0 ? 1 : -1), 0, pageCount - 1);
-    if (next === currentPage) return;
-
-    lastWheelAt.current = now;
-    goTo(next);
-  };
-
   const navArrow =
     `absolute top-1/2 z-10 grid size-8 -translate-y-1/2 place-items-center rounded-full border border-white/[0.12] bg-[#050608]/95 text-white shadow-lg transition duration-150 hover:scale-105 hover:border-white/[0.28] hover:bg-black active:scale-95 disabled:pointer-events-none disabled:opacity-0 ${FOCUS}`;
 
   return (
     <section
+      ref={carouselRef}
       aria-label="Presets"
       aria-roledescription="carousel"
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      onWheel={handleWheel}
-      className={`${PANEL} ${FOCUS} flex min-h-0 flex-1 flex-col p-3`}
+      className={`${PANEL} ${FOCUS} overscroll-x-contain flex min-h-0 flex-1 flex-col p-3`}
     >
       {presets.length === 0 ? (
         <p className="m-auto text-xs text-[#6b7280]">No presets available</p>

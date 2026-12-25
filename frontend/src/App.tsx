@@ -829,7 +829,7 @@ export function App() {
   );
 
   return (
-    <div className="relative h-screen overflow-hidden flex flex-col bg-[#050607] text-zinc-100">
+    <div className="relative h-dvh overflow-hidden flex flex-col bg-[#050607] text-zinc-100">
       {/* Top Slim Header (~52px) */}
       <header className="h-[52px] shrink-0 border-b border-white/[0.06] bg-[#08090c] px-4 flex items-center justify-between gap-4">
         <div className="flex items-center gap-2.5">
