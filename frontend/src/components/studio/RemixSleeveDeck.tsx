@@ -224,7 +224,7 @@ export default function RemixSleeveDeck({
     <section
       aria-label="Your Remix Collection"
       onKeyDown={handleKey}
-      className={`wc-deck relative flex h-full min-h-0 w-full flex-col overflow-hidden rounded-3xl border border-white/[0.06] bg-[#08090c] p-4 text-white ${className}`}
+      className={`wc-deck relative flex h-full min-h-0 w-full flex-col overflow-hidden border-l border-white/[0.06] bg-[#08090c] p-4 text-white ${className}`}
       style={{ "--wc-deck-accent": accent } as CSSProperties}
     >
       <style href="wavecraft-remix-deck" precedence="default">

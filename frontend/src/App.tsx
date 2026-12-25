@@ -75,6 +75,15 @@ function formatTime(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
+const MOOD_ACCENT: Record<VinylMood, string> = {
+  original: "#10b981",
+  slowed: "#6366f1",
+  lofi: "#f59e0b",
+  energy: "#f43f5e",
+  spatial: "#06b6d4",
+  custom: "#8b5cf6",
+};
+
 function resolveRemixMood(remix: RemixItem): VinylMood {
   const plan = remix.render.remix_plan;
   const style = remix.intent?.style ?? "";
@@ -854,20 +863,33 @@ export function App() {
     [remixes, activeRemixId, playbackState.effectiveMode],
   );
 
+  const navActiveStyle = {
+    background: `linear-gradient(180deg, color-mix(in srgb, ${MOOD_ACCENT[vinylMood]} 30%, rgba(255,255,255,0.08)) 0%, color-mix(in srgb, ${MOOD_ACCENT[vinylMood]} 16%, rgba(13,17,24,0.65)) 100%)`,
+    boxShadow: `inset 0 1px 0 rgba(255,255,255,0.24), 0 0 18px color-mix(in srgb, ${MOOD_ACCENT[vinylMood]} 26%, transparent)`,
+  };
+
   return (
     <div className="relative h-dvh overflow-hidden flex flex-col bg-[#050607] text-zinc-100">
-      {/* Center Floating Frosted Glass View Switcher */}
+      {/* Center Floating Frosted Glass Brand + View Switcher Pill */}
       <nav
         aria-label="Studio views"
-        className="fixed left-1/2 top-2.5 z-40 inline-flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-white/[0.14] bg-[#0d1118]/65 p-1 text-xs backdrop-blur-2xl backdrop-saturate-150 shadow-[0_12px_32px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.22),inset_0_-1px_0_rgba(0,0,0,0.45)]"
+        className="fixed left-1/2 top-2.5 z-40 inline-flex -translate-x-1/2 items-center gap-1 rounded-full border border-white/[0.14] bg-[#0d1118]/65 p-1 text-xs backdrop-blur-xl backdrop-saturate-150 shadow-[0_12px_32px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.22),inset_0_-1px_0_rgba(0,0,0,0.45)]"
       >
+        <div className="flex items-center gap-2 pl-2 pr-1.5">
+          <span className="flex size-5 items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.08] font-mono text-[10px] font-bold text-white">
+            W
+          </span>
+          <span className="text-[12px] font-semibold tracking-tight text-zinc-100">WaveCraft</span>
+        </div>
+
+        <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-white/[0.12]" />
+
         <button
           type="button"
           onClick={() => setActiveView("studio")}
-          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition-colors ${
-            activeView === "studio"
-              ? "bg-white/[0.14] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
-              : "text-zinc-400 hover:text-zinc-100"
+          style={activeView === "studio" ? navActiveStyle : undefined}
+          className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 font-medium transition-all duration-200 ${
+            activeView === "studio" ? "text-white" : "text-zinc-400 hover:text-zinc-100"
           }`}
         >
           <Disc3 className="h-3.5 w-3.5" />
@@ -876,10 +898,9 @@ export function App() {
         <button
           type="button"
           onClick={() => setActiveView("lyrics")}
-          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition-colors ${
-            activeView === "lyrics"
-              ? "bg-white/[0.14] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
-              : "text-zinc-400 hover:text-zinc-100"
+          style={activeView === "lyrics" ? navActiveStyle : undefined}
+          className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 font-medium transition-all duration-200 ${
+            activeView === "lyrics" ? "text-white" : "text-zinc-400 hover:text-zinc-100"
           }`}
         >
           <Languages className="h-3.5 w-3.5" />
@@ -888,26 +909,14 @@ export function App() {
         <button
           type="button"
           onClick={() => setActiveView("visualizer")}
-          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition-colors ${
-            activeView === "visualizer"
-              ? "bg-white/[0.14] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
-              : "text-zinc-400 hover:text-zinc-100"
+          style={activeView === "visualizer" ? navActiveStyle : undefined}
+          className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 font-medium transition-all duration-200 ${
+            activeView === "visualizer" ? "text-white" : "text-zinc-400 hover:text-zinc-100"
           }`}
         >
           <Activity className="h-3.5 w-3.5" />
           Visualizer
         </button>
-        <span
-          title={activeJobId ? "Processing background job" : "Studio Ready"}
-          aria-label={activeJobId ? "Processing background job" : "Studio Ready"}
-          className="ml-0.5 mr-1.5 inline-flex items-center"
-        >
-          <span
-            className={`size-2 rounded-full ${
-              activeJobId ? "bg-amber-400 animate-ping" : "bg-emerald-400"
-            }`}
-          />
-        </span>
       </nav>
 
       {/* Main 3-Column Body (no horizontal overflow-hidden so sidebar popout/tooltips never clip) */}
@@ -1152,8 +1161,8 @@ export function App() {
           />
         </div>
 
-        {/* Right Column: Dedicated RemixSleeveDeck (340px-360px, full-height with internal All Editions scroll) */}
-        <aside className="hidden lg:flex h-full min-h-0 w-[340px] xl:w-[360px] shrink-0 flex-col overflow-hidden py-3 pr-3">
+        {/* Right Column: Dedicated RemixSleeveDeck (340px-360px, flush full-height with internal All Editions scroll) */}
+        <aside className="hidden lg:flex h-full min-h-0 w-[340px] xl:w-[360px] shrink-0 flex-col overflow-hidden">
           {selectedTrack ? (
             <RemixSleeveDeck
               remixes={sleeveItems}

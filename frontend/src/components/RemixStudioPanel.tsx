@@ -66,6 +66,15 @@ import {
 } from "./studio/PresetsStudio";
 import type { VinylMood } from "./studio/VinylDock";
 
+const MOOD_ACCENT: Record<VinylMood, string> = {
+  original: "#10b981",
+  slowed: "#6366f1",
+  lofi: "#f59e0b",
+  energy: "#f43f5e",
+  spatial: "#06b6d4",
+  custom: "#8b5cf6",
+};
+
 function resolvePresetMood(preset: Preset): VinylMood {
   const style = (preset.intent?.style ?? "").toLowerCase();
   const name = preset.name.toLowerCase();
@@ -1033,11 +1042,16 @@ export function RemixStudioPanel({
     Math.abs(knobPlan.stems.other - 1.0) > 1e-4;
 
   const needsStemsWarning = stemsModified && !stemsCached;
+  const moodAccent = MOOD_ACCENT[mood];
+  const activeTabStyle = {
+    background: `linear-gradient(180deg, color-mix(in srgb, ${moodAccent} 28%, rgba(255,255,255,0.08)) 0%, color-mix(in srgb, ${moodAccent} 15%, rgba(13,17,24,0.65)) 100%)`,
+    boxShadow: `inset 0 1px 0 rgba(255,255,255,0.22), 0 0 16px color-mix(in srgb, ${moodAccent} 24%, transparent)`,
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       <div className="flex shrink-0 flex-col gap-2.5">
-        <div className="inline-flex w-full rounded-xl border border-white/[0.06] bg-[#0a0b0f] p-1 text-xs">
+        <div className="inline-flex w-full rounded-full border border-white/[0.06] bg-[#0a0b0f] p-1 text-xs">
           {(
             [
               { id: "presets", label: "Presets", icon: null },
@@ -1052,10 +1066,11 @@ export function RemixStudioPanel({
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 font-medium transition-all duration-250 ${
+                style={active ? activeTabStyle : undefined}
+                className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 font-medium transition-all duration-250 ${
                   active
-                    ? "border-white/[0.14] bg-[#0d1118]/75 text-white backdrop-blur-2xl backdrop-saturate-150 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),inset_0_-1px_0_rgba(0,0,0,0.45)]"
-                    : "border-transparent text-white/55 hover:text-white/90"
+                    ? "text-white backdrop-blur-xl backdrop-saturate-150"
+                    : "text-white/55 hover:text-white/90"
                 }`}
               >
                 {item.icon}
