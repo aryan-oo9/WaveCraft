@@ -20,6 +20,8 @@ import {
   Activity,
   AudioLines,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Download,
   FileDown,
   Gauge,
@@ -802,6 +804,16 @@ export function KnobsConsole(props: KnobsConsoleProps) {
 
   const stepTempo = (delta: number) =>
     onChange({ tempo_ratio: Number(clamp(s.tempo_ratio + delta, 0.65, 1.35).toFixed(2)) });
+  const stepAmbience = (dir: 1 | -1) => {
+    const idx = AMBIENCE.findIndex(([id]) => id === s.ambience_name);
+    const cur = idx === -1 ? 0 : idx;
+    const next = (cur + dir + AMBIENCE.length) % AMBIENCE.length;
+    onChange({ ambience_name: AMBIENCE[next][0] });
+  };
+  const currentAmbienceLabel =
+    AMBIENCE.find(([id]) => id === s.ambience_name)?.[1] ?? "None";
+  const ambienceActive = s.ambience_name !== "none";
+  const spatialOrbitActive = s.spatial_mode === "4d" || s.spatial_mode === "8d";
   const tempoButton = "kc-panel kc-ghost kc-focus flex h-8 w-8 shrink-0 items-center justify-center rounded-full";
 
   return (
@@ -884,25 +896,55 @@ export function KnobsConsole(props: KnobsConsoleProps) {
             active={spatialActive}
             aside={<Segmented label="Spatial mode" options={SPATIAL} value={s.spatial_mode} onChange={(spatial_mode) => onChange({ spatial_mode })} />}
           >
-            <div className="flex flex-1 flex-col justify-center gap-2.5">
-              <div className="flex items-center justify-around gap-2">
-                {knob("stereo_width", { label: "Width", min: 0, max: 1.6, step: 0.05, origin: 1, formatValue: pct })}
-                {knob("mono_below_hz", { label: "Mono Bass", min: 0, max: 250, step: 5, formatValue: (v) => (v === 0 ? "Off" : hz(v)) })}
-                <div className="flex min-w-0 flex-col items-center gap-2">
-                  <label className="flex min-w-0 flex-col gap-1 text-[10px] text-white/50">
-                    Ambience
-                    <Select label="Ambience" options={AMBIENCE} value={s.ambience_name} onChange={(ambience_name) => onChange({ ambience_name })} />
-                  </label>
-                  {s.ambience_name !== "none" &&
-                    knob("ambience_db", { label: "Ambience Level", size: "sm", min: -48, max: 0, step: 1, origin: -18, formatValue: db })}
+            <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center">
+              {/* Left side — Ambience */}
+              <div className="flex flex-col items-center justify-center gap-2 sm:w-[42%]">
+                {knob("ambience_db", {
+                  label: "Ambience Level",
+                  size: "md",
+                  min: -48,
+                  max: 0,
+                  step: 1,
+                  origin: -18,
+                  disabled: !ambienceActive,
+                  formatValue: db,
+                })}
+                <div
+                  role="group"
+                  aria-label="Ambience source"
+                  className="flex items-center gap-1 rounded-full border border-white/[0.08] bg-[#0d0f13] px-1 py-0.5"
+                >
+                  <button
+                    type="button"
+                    aria-label="Previous ambience"
+                    onClick={() => stepAmbience(-1)}
+                    className="kc-ghost kc-focus flex h-5 w-5 items-center justify-center rounded-full"
+                  >
+                    <ChevronLeft size={12} />
+                  </button>
+                  <span className="min-w-[82px] truncate text-center text-[11px] font-medium text-zinc-200">
+                    {currentAmbienceLabel}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Next ambience"
+                    onClick={() => stepAmbience(1)}
+                    className="kc-ghost kc-focus flex h-5 w-5 items-center justify-center rounded-full"
+                  >
+                    <ChevronRight size={12} />
+                  </button>
                 </div>
               </div>
-              {(s.spatial_mode === "4d" || s.spatial_mode === "8d") && (
-                <div className="flex items-center justify-around gap-2 border-t border-white/[0.06] pt-2">
-                  {knob("spatial_bars", { label: "Cycle Bars", size: "sm", min: 0.5, max: 16, step: 0.5, origin: 4, formatValue: (v) => `${v.toFixed(1)}` })}
-                  {knob("spatial_depth", { label: "Depth", size: "sm", min: 0, max: 1, step: 0.05, origin: 0.75, formatValue: pct })}
-                </div>
-              )}
+
+              <div className="hidden w-px self-stretch bg-white/[0.06] sm:block" />
+
+              {/* Right side — 2x2 Spatial Grid (always mounted, dimmed unless 4D/8D) */}
+              <div className="grid flex-1 grid-cols-2 justify-items-center gap-x-2 gap-y-2">
+                {knob("stereo_width", { label: "Width", size: "md", min: 0, max: 1.6, step: 0.05, origin: 1, formatValue: pct })}
+                {knob("mono_below_hz", { label: "Mono Bass", size: "md", min: 0, max: 250, step: 5, formatValue: (v) => (v === 0 ? "Off" : hz(v)) })}
+                {knob("spatial_bars", { label: "Cycle Bars", size: "md", min: 0.5, max: 16, step: 0.5, origin: 4, disabled: !spatialOrbitActive, formatValue: (v) => `${v.toFixed(1)}` })}
+                {knob("spatial_depth", { label: "Depth", size: "md", min: 0, max: 1, step: 0.05, origin: 0.75, disabled: !spatialOrbitActive, formatValue: pct })}
+              </div>
             </div>
           </Module>
 
@@ -925,18 +967,20 @@ export function KnobsConsole(props: KnobsConsoleProps) {
               active={s.delay_enabled}
               aside={<Toggle label={trackBpm ? `${Math.round(trackBpm)} BPM` : "Delay"} checked={s.delay_enabled} onChange={(delay_enabled) => onChange({ delay_enabled })} />}
             >
-              <div className={`kc-dim flex flex-col gap-2 ${s.delay_enabled ? "" : "pointer-events-none opacity-40"}`} inert={!s.delay_enabled}>
+              <div className={`kc-dim flex flex-col gap-2.5 ${s.delay_enabled ? "" : "pointer-events-none opacity-40"}`} inert={!s.delay_enabled}>
+                {/* Top row: divisions + HPF / LPF */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Segmented label="Delay division" options={DIVISIONS} value={s.delay_division} onChange={setDivision} />
-                  <div className="flex flex-1 justify-around gap-1">
-                    {knob("delay_ms", { label: "Time", size: "sm", min: 50, max: 1200, step: 1, formatValue: ms, className: s.delay_enabled ? "" : "[&_[data-arc]]:!opacity-0" })}
-                    {knob("delay_feedback", { label: "Feedback", size: "sm", min: 0, max: 0.65, step: 0.01, formatValue: pct, className: s.delay_enabled ? "" : "[&_[data-arc]]:!opacity-0" })}
-                    {knob("delay_mix", { label: "Mix", size: "sm", min: 0, max: 0.55, step: 0.01, formatValue: pct, className: s.delay_enabled ? "" : "[&_[data-arc]]:!opacity-0" })}
+                  <div className="flex items-center gap-3">
+                    {knob("delay_highpass_hz", { label: "HPF", size: "sm", min: 80, max: 1000, step: 10, origin: 250, scale: "log", formatValue: hz, className: s.delay_enabled ? "" : "[&_[data-arc]]:!opacity-0" })}
+                    {knob("delay_lowpass_hz", { label: "LPF", size: "sm", min: 1500, max: 12000, step: 100, origin: 4500, scale: "log", formatValue: hz, className: s.delay_enabled ? "" : "[&_[data-arc]]:!opacity-0" })}
                   </div>
                 </div>
-                <div className="flex justify-around gap-2 border-t border-white/[0.06] pt-2">
-                  {knob("delay_highpass_hz", { label: "HPF", size: "sm", min: 80, max: 1000, step: 10, origin: 250, scale: "log", formatValue: hz, className: s.delay_enabled ? "" : "[&_[data-arc]]:!opacity-0" })}
-                  {knob("delay_lowpass_hz", { label: "LPF", size: "sm", min: 1500, max: 12000, step: 100, origin: 4500, scale: "log", formatValue: hz, className: s.delay_enabled ? "" : "[&_[data-arc]]:!opacity-0" })}
+                {/* Bottom row: Time, Feedback, Mix */}
+                <div className="flex justify-around gap-2 border-t border-white/[0.06] pt-2.5">
+                  {knob("delay_ms", { label: "Time", size: "md", min: 50, max: 1200, step: 1, formatValue: ms, className: s.delay_enabled ? "" : "[&_[data-arc]]:!opacity-0" })}
+                  {knob("delay_feedback", { label: "Feedback", size: "md", min: 0, max: 0.65, step: 0.01, formatValue: pct, className: s.delay_enabled ? "" : "[&_[data-arc]]:!opacity-0" })}
+                  {knob("delay_mix", { label: "Mix", size: "md", min: 0, max: 0.55, step: 0.01, formatValue: pct, className: s.delay_enabled ? "" : "[&_[data-arc]]:!opacity-0" })}
                 </div>
               </div>
             </Module>
@@ -956,28 +1000,37 @@ export function KnobsConsole(props: KnobsConsoleProps) {
 
           {/* Row 4 */}
           <Module title="Dynamics & Automation" icon={<Activity size={13} />} active={dynamicsActive} className="lg:col-span-2">
-            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-              <div className="flex flex-wrap items-center gap-3">
+            <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[1.35fr_1px_1fr_1px_1fr]">
+              {/* Column 1 — DJ Filter Sweep */}
+              <div className="flex flex-col gap-2">
                 <Toggle label="DJ Filter Sweep" checked={s.filter_sweep_enabled} onChange={(filter_sweep_enabled) => onChange({ filter_sweep_enabled })} />
-                <div className={`kc-dim flex gap-2 ${s.filter_sweep_enabled ? "" : "pointer-events-none opacity-40 [&_[data-arc]]:!opacity-0"}`} inert={!s.filter_sweep_enabled}>
+                <div className={`kc-dim flex justify-around gap-2 ${s.filter_sweep_enabled ? "" : "pointer-events-none opacity-40 [&_[data-arc]]:!opacity-0"}`} inert={!s.filter_sweep_enabled}>
                   {knob("filter_sweep_intro_sec", { label: "Intro", size: "sm", min: 0, max: 15, step: 0.5, formatValue: sec })}
                   {knob("filter_sweep_outro_sec", { label: "Outro", size: "sm", min: 0, max: 15, step: 0.5, formatValue: sec })}
                   {knob("filter_sweep_start_hz", { label: "Start Hz", size: "sm", min: 250, max: 1200, step: 10, origin: 420, scale: "log", formatValue: hz })}
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-3">
+
+              <div className="hidden w-px self-stretch bg-white/[0.06] lg:block" />
+
+              {/* Column 2 — Sidechain Pump */}
+              <div className="flex flex-col gap-2">
                 <Toggle label="Sidechain Pump" checked={s.sidechain_enabled} onChange={(sidechain_enabled) => onChange({ sidechain_enabled })} />
-                <div className={`kc-dim flex gap-2 ${s.sidechain_enabled ? "" : "pointer-events-none opacity-40 [&_[data-arc]]:!opacity-0"}`} inert={!s.sidechain_enabled}>
+                <div className={`kc-dim flex justify-around gap-2 ${s.sidechain_enabled ? "" : "pointer-events-none opacity-40 [&_[data-arc]]:!opacity-0"}`} inert={!s.sidechain_enabled}>
                   {knob("sidechain_depth", { label: "Depth", size: "sm", min: 0, max: 0.65, step: 0.01, formatValue: pct })}
                   {knob("sidechain_attack_ms", { label: "Attack", size: "sm", min: 5, max: 100, step: 1, origin: 25, formatValue: ms })}
                 </div>
               </div>
-              <div className="flex items-center gap-4">
+
+              <div className="hidden w-px self-stretch bg-white/[0.06] lg:block" />
+
+              {/* Column 3 — Section-Aware & Master */}
+              <div className="flex items-center justify-around gap-3">
                 <div>
                   <Toggle label="Section-Aware" checked={s.section_aware} onChange={(section_aware) => onChange({ section_aware })} />
-                  <p className="ml-9 text-[10px] text-white/40">Dry Verse → Wide Chorus</p>
+                  <p className="ml-9 mt-1 text-[10px] text-white/40">Dry Verse → Wide Chorus</p>
                 </div>
-                {knob("target_lufs", { label: "Target LUFS", size: "sm", min: -30, max: -6, step: 0.5, origin: -14, formatValue: (v) => `${v.toFixed(1)}` })}
+                {knob("target_lufs", { label: "Target LUFS", size: "md", min: -30, max: -6, step: 0.5, origin: -14, formatValue: (v) => `${v.toFixed(1)}` })}
               </div>
             </div>
           </Module>
