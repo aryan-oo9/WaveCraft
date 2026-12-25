@@ -808,7 +808,7 @@ export function PresetsStudio(props: PresetsStudioProps) {
                   src={selected.imageUrl}
                   alt=""
                   draggable={false}
-                  className="size-full object-cover object-center"
+                  className="size-full object-cover object-top"
                 />
               ) : (
                 <span
