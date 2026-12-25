@@ -14,6 +14,7 @@ export interface RemixSleeveItem {
   /** Fallback display title. */
   presetLabel?: string;
   mood: VinylMood;
+  accentColor?: string;
   status: "queued" | "running" | "completed" | "failed";
   tempoRatio?: number | null;
   summaryTag?: string;
@@ -218,7 +219,7 @@ export default function RemixSleeveDeck({
     return offset;
   };
 
-  const accent = MOODS[front?.mood ?? "original"].accent;
+  const accent = front?.accentColor ?? MOODS[front?.mood ?? "original"].accent;
 
   return (
     <section
@@ -472,7 +473,7 @@ export default function RemixSleeveDeck({
                 <ul className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1 [scrollbar-width:thin]">
                   {remixes.map((item) => {
                     const isFront = item.id === front.id;
-                    const itemAccent = MOODS[item.mood].accent;
+                    const itemAccent = item.accentColor ?? MOODS[item.mood].accent;
                     return (
                       <li key={item.id}>
                         <button
@@ -565,7 +566,7 @@ function Sleeve({
   const side = Math.sign(offset);
   const pose = FAN[depth];
   const state = fanned ? 1 : 0;
-  const { accent } = MOODS[item.mood];
+  const accent = item.accentColor ?? MOODS[item.mood].accent;
   const opacity = hidden ? pose.opacity[state] * 0.25 : pose.opacity[state];
   const meta = [item.tempoRatio != null ? `${item.tempoRatio.toFixed(2)}×` : "", item.summaryTag ?? ""]
     .filter(Boolean)
@@ -654,7 +655,8 @@ function Sleeve({
 /** Cover image when it loads; otherwise a mood gradient with a wave ribbon and the title. */
 function Artwork({ item }: { item: RemixSleeveItem }) {
   const gradientId = `wc-deck-ribbon-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  const { accent, deep } = MOODS[item.mood];
+  const { deep } = MOODS[item.mood];
+  const accent = item.accentColor ?? MOODS[item.mood].accent;
   const url = item.artworkUrl || null;
   const [result, setResult] = useState<{ url: string; ok: boolean } | null>(null);
   const loaded = url !== null && result?.url === url && result.ok;
@@ -703,7 +705,7 @@ function Artwork({ item }: { item: RemixSleeveItem }) {
             onError={() => setResult({ url, ok: false })}
             className="size-full object-cover"
           />
-          <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-transparent" />
+          <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent" />
           <span className="absolute right-12 bottom-7 left-3.5 truncate text-[13px] font-bold">{titleOf(item)}</span>
         </span>
       )}

@@ -1037,7 +1037,7 @@ export function RemixStudioPanel({
         const planForItem = isSelected && currentPlan ? currentPlan.remix_plan : null;
         return {
           id: p.id,
-          name: p.name,
+          name: p.name === "Gentle Headphone Reverb" ? "Gentle Reverb" : p.name,
           tagline: PRESET_TAGLINES[p.name] ?? (p.is_system ? "Studio · Preset" : "Custom · Saved"),
           description: p.description,
           mood: pMood,

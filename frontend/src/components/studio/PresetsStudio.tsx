@@ -233,9 +233,13 @@ function PosterCard({ preset, selected, onSelect, buttonRef }: PosterCardProps) 
         className="absolute inset-x-0 bottom-0 h-3/4 bg-gradient-to-t from-[#0a0b0f] via-[#0a0b0f]/80 to-transparent transition duration-300 group-hover:-translate-y-0.5 motion-reduce:group-hover:translate-y-0"
       />
 
-      <span className="absolute inset-x-0 bottom-0 block p-2">
-        <span className="line-clamp-2 text-[12.5px] font-semibold leading-tight text-white">{preset.name}</span>
-        <span className="mt-0.5 block truncate text-[10.5px] leading-tight text-[#9ca3af]">{preset.tagline}</span>
+      <span className="absolute inset-x-0 bottom-0 block px-3 pb-3">
+        <span className="line-clamp-2 text-[15px] font-semibold leading-[1.18] tracking-[-0.015em] text-white">
+          {preset.name}
+        </span>
+        <span className="mt-1 block truncate text-[11.5px] font-medium leading-tight tracking-[0.01em] text-zinc-400">
+          {preset.tagline}
+        </span>
       </span>
 
       <span
