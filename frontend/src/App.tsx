@@ -200,6 +200,18 @@ export function App() {
     effectiveMode: "original",
     loudnessLabel: null,
   });
+  const mainPlayingRef = useRef(false);
+  mainPlayingRef.current = playbackState.playing;
+
+  const pauseMainPlayer = useCallback(() => {
+    const handle = playerRef.current as Partial<WaveformPlayerHandle> | null;
+    if (!handle) return;
+    if (typeof handle.pause === "function") {
+      handle.pause();
+    } else if (mainPlayingRef.current && typeof handle.togglePlay === "function") {
+      handle.togglePlay();
+    }
+  }, []);
 
   const refreshTracks = useCallback(async (selectTrackId?: string) => {
     try {
@@ -609,7 +621,7 @@ export function App() {
       const startPlayback = () => {
         setPreviewAudioUrl(url);
         setPreviewStatus("ready");
-        playerRef.current?.pause();
+        pauseMainPlayer();
         window.setTimeout(() => {
           void previewAudioRef.current?.play().catch(() => {});
         }, 40);
@@ -993,7 +1005,7 @@ export function App() {
                       const el = previewAudioRef.current;
                       if (!el) return;
                       if (el.paused) {
-                        playerRef.current?.pause();
+                        pauseMainPlayer();
                         void el.play().catch(() => {});
                       } else {
                         el.pause();
@@ -1190,7 +1202,7 @@ export function App() {
         ref={previewAudioRef}
         src={previewAudioUrl ?? undefined}
         onPlay={() => {
-          playerRef.current?.pause();
+          pauseMainPlayer();
           setPreviewPlaying(true);
         }}
         onPause={() => setPreviewPlaying(false)}
