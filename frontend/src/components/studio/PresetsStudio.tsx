@@ -833,17 +833,17 @@ export function PresetsStudio(props: PresetsStudioProps) {
               />
             </div>
 
-            <div className="mt-auto flex min-h-0 flex-col px-4 pb-3 pt-1">
-              <header className="mb-4 shrink-0">
+            <div className="relative z-10 -mt-7 mt-auto flex min-h-0 flex-col px-4 pb-3 pt-0">
+              <header className="mb-3 shrink-0">
                 <h3 className="truncate text-[16px] font-bold leading-tight text-white">
                   {selected?.name ?? "No preset"}
                 </h3>
-                <p className="mt-1 line-clamp-2 text-[12px] leading-snug text-zinc-400">
+                <p className="mt-1.5 text-[12px] leading-snug text-zinc-400">
                   {selected?.description ?? "Add a preset to see its settings here."}
                 </p>
               </header>
 
-              <dl className="max-h-full divide-y divide-white/[0.06] overflow-y-auto border-y border-white/[0.06] py-1">
+              <dl className="max-h-full divide-y divide-white/[0.06] overflow-y-auto border-y border-white/[0.06] py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {selected?.settings.map((setting, index) => (
                   <div key={`${setting.label}-${index}`} className="flex items-baseline justify-between gap-3 py-1.5 text-[12px]">
                     <dt className="shrink-0 text-[#9ca3af]">{setting.label}</dt>
