@@ -1197,7 +1197,7 @@ export function RemixStudioPanel({
           })()}
         </div>
       ) : tab === "info" ? (
-        <div className="min-h-0 flex-1 overflow-y-auto space-y-4 pr-1 [scrollbar-width:thin]">{infoContent}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-1.5 [scrollbar-width:thin]">{infoContent}</div>
       ) : tab === "prompt" ? (
         <div className="min-h-0 flex-1 flex flex-col overflow-hidden">
           <ChatStudio

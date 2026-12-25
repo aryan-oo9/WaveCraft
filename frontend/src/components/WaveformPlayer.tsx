@@ -20,6 +20,44 @@ const MOOD_HEX: Record<VinylMood, string> = {
   custom: "#8b5cf6",
 };
 
+let sharedAudioCtx: AudioContext | null = null;
+const analyserByMedia = new WeakMap<HTMLMediaElement, AnalyserNode>();
+
+function ensureAnalyser(media: HTMLMediaElement | null): AnalyserNode | null {
+  if (!media) return null;
+  try {
+    const existing = analyserByMedia.get(media);
+    if (existing) {
+      if (sharedAudioCtx?.state === "suspended") {
+        void sharedAudioCtx.resume();
+      }
+      return existing;
+    }
+    const Ctx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return null;
+    if (!sharedAudioCtx) {
+      sharedAudioCtx = new Ctx();
+    }
+    if (sharedAudioCtx.state === "suspended") {
+      void sharedAudioCtx.resume();
+    }
+    const source = sharedAudioCtx.createMediaElementSource(media);
+    const analyser = sharedAudioCtx.createAnalyser();
+    analyser.fftSize = 2048;
+    analyser.smoothingTimeConstant = 0.78;
+    analyser.minDecibels = -65;
+    analyser.maxDecibels = 0;
+    source.connect(analyser);
+    analyser.connect(sharedAudioCtx.destination);
+    analyserByMedia.set(media, analyser);
+    return analyser;
+  } catch {
+    return null;
+  }
+}
+
 export interface PlaybackStateSnapshot {
   playing: boolean;
   currentTime: number;
@@ -39,6 +77,7 @@ export interface WaveformPlayerHandle {
   setVolume: (vol: number) => void;
   setMuted: (muted: boolean) => void;
   toggleMute: () => void;
+  getAnalyser: () => AnalyserNode | null;
 }
 
 interface WaveformPlayerProps {
@@ -188,7 +227,10 @@ export const WaveformPlayer = forwardRef<WaveformPlayerHandle, WaveformPlayerPro
       });
 
       ws.setVolume(effectiveVolume);
-      ws.on("play", () => setPlaying(true));
+      ws.on("play", () => {
+        ensureAnalyser(ws.getMediaElement());
+        setPlaying(true);
+      });
       ws.on("pause", () => setPlaying(false));
       ws.on("finish", () => setPlaying(false));
       ws.on("timeupdate", (t) => {
@@ -318,6 +360,7 @@ export const WaveformPlayer = forwardRef<WaveformPlayerHandle, WaveformPlayerPro
         toggleMute: () => {
           setMuted((prev) => !prev);
         },
+        getAnalyser: () => ensureAnalyser(wsRef.current?.getMediaElement() ?? null),
       }),
       [track.status, duration, estimatedDuration, currentTime, remixReady, effectiveMode],
     );

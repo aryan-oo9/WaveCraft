@@ -605,6 +605,11 @@ export function App() {
 
   const vinylMood = resolveVinylMood(playbackState.effectiveMode, activeRemix);
 
+  // Kept intact for the upcoming Presets utility strip move
+  void analyzingStructure;
+  void handleAnalyzeStructure;
+  void handleUpdateBpm;
+
   const hasRemixCompleted = activeRemix?.render.status === "completed";
   const scaledSegments = useMemo(() => {
     const raw = selectedTrack?.song_dna?.segments;
@@ -894,19 +899,15 @@ export function App() {
                         trackArtist={selectedTrack.artist}
                         mood={vinylMood}
                         currentTimeSec={playbackTimeSec}
+                        isPlaying={playbackState.playing}
+                        getAnalyser={() => playerRef.current?.getAnalyser() ?? null}
                         dna={selectedTrack.song_dna}
                         status={selectedTrack.status}
                         stemsCached={selectedTrack.stems_cached}
                         stems={selectedTrack.stems}
-                        separating={separating}
-                        analyzingStructure={analyzingStructure}
-                        onFetchInfo={() => setEnrichModalOpen(true)}
-                        onSeparate={() => void handleSeparate(selectedTrack)}
-                        onAnalyzeStructure={() => void handleAnalyzeStructure(selectedTrack)}
                         onSeekTo={(time) =>
                           setSeekRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))
                         }
-                        onUpdateBpm={(bpm) => void handleUpdateBpm(selectedTrack.id, bpm)}
                       />
                     }
                   />

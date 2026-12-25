@@ -1,19 +1,7 @@
-import {
-  Activity,
-  AudioLines,
-  Check,
-  Disc3,
-  Globe,
-  Layers,
-  Mic,
-  Music,
-  Sparkles,
-  Waves,
-} from "lucide-react";
-import { useState } from "react";
+import { Activity, AudioLines, Disc3, Layers, Mic, Music, Waves } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { trackCoverUrl } from "../api/client";
 import type { SongDNA, TrackStem } from "../types/wavecraft";
-import { InfoTip } from "./InfoTip";
 import type { VinylMood } from "./studio/VinylDock";
 
 const MOOD_ACCENT: Record<VinylMood, string> = {
@@ -25,35 +13,19 @@ const MOOD_ACCENT: Record<VinylMood, string> = {
   custom: "#8b5cf6",
 };
 
-const DNA_TOOLTIPS: Record<string, string> = {
-  "Integrated LUFS": "Perceived overall loudness; WaveCraft loudness-matches A/B playback using this value.",
-  "True Peak": "Highest inter-sample peak level in dBTP; remixes are capped at -1.5 dBTP to prevent clipping.",
-  "Dynamic Range": "Difference between loud and quiet moments; helps scale compression and reverb density.",
-  "Spectral Centroid": "Center of brightness in Hz; guides how aggressively warm low-pass filters roll off highs.",
-  "Bass Energy Ratio": "Share of energy in 20-250 Hz sub-bass; prevents muddy reverb tails on bass-heavy songs.",
-  "Onset Density": "Transients per second; busy drum tracks automatically get tighter reverb to stay clean.",
-  "Preview Start": "Auto-detected chorus/peak start timestamp used for 30s previews.",
-  "Vocal Ratio": "Vocal energy vs. full mix from Demucs stems; keeps vocal clarity balanced.",
-};
-
 interface SongDnaPanelProps {
   trackId: string;
   trackTitle?: string;
   trackArtist?: string | null;
-  durationSec?: number | null;
   mood?: VinylMood;
   currentTimeSec?: number;
+  isPlaying?: boolean;
+  getAnalyser?: () => AnalyserNode | null;
   dna: SongDNA | null;
   status: string;
   stemsCached: boolean;
   stems: TrackStem[];
-  separating: boolean;
-  analyzingStructure: boolean;
-  onFetchInfo?: () => void;
-  onSeparate: () => void;
-  onAnalyzeStructure: () => void;
   onSeekTo: (timeSec: number) => void;
-  onUpdateBpm: (bpm: number) => void;
 }
 
 function formatSec(sec: number): string {
@@ -63,14 +35,14 @@ function formatSec(sec: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
-function sectionTone(label: string): string {
+function sectionFill(label: string): string {
   const l = label.toLowerCase();
-  if (l.includes("chorus") || l.includes("drop")) return "bg-emerald-500/20 text-emerald-200";
-  if (l.includes("verse")) return "bg-slate-500/15 text-zinc-200";
-  if (l.includes("bridge") || l.includes("pre")) return "bg-indigo-500/20 text-indigo-200";
-  if (l.includes("outro") || l.includes("end")) return "bg-violet-500/20 text-violet-200";
-  if (l.includes("intro")) return "bg-zinc-500/20 text-zinc-300";
-  return "bg-amber-500/15 text-amber-200";
+  if (l.includes("chorus") || l.includes("drop")) return "rgba(16, 185, 129, 0.16)";
+  if (l.includes("verse")) return "rgba(148, 163, 184, 0.11)";
+  if (l.includes("bridge") || l.includes("pre")) return "rgba(99, 102, 241, 0.16)";
+  if (l.includes("outro") || l.includes("end")) return "rgba(139, 92, 246, 0.15)";
+  if (l.includes("intro")) return "rgba(113, 113, 122, 0.15)";
+  return "rgba(245, 158, 11, 0.14)";
 }
 
 const STEM_ORDER = [
@@ -80,27 +52,39 @@ const STEM_ORDER = [
   { key: "other", label: "Other", Icon: Music },
 ] as const;
 
+const FREQ_TICKS = [
+  { hz: 20, label: "20 Hz" },
+  { hz: 50, label: "50 Hz" },
+  { hz: 100, label: "100 Hz" },
+  { hz: 200, label: "200 Hz" },
+  { hz: 500, label: "500 Hz" },
+  { hz: 1000, label: "1 kHz" },
+  { hz: 2000, label: "2 kHz" },
+  { hz: 5000, label: "5 kHz" },
+  { hz: 10000, label: "10 kHz" },
+  { hz: 20000, label: "20 kHz" },
+];
+
+const DB_TICKS = [0, -12, -24, -36, -48, -60];
+
 export function SongDnaPanel({
   trackId,
   trackTitle = "Untitled Track",
   trackArtist = null,
-  durationSec = null,
   mood = "original",
   currentTimeSec = 0,
+  isPlaying = false,
+  getAnalyser,
   dna,
   status,
   stemsCached,
   stems,
-  separating,
-  analyzingStructure,
-  onFetchInfo,
-  onSeparate,
-  onAnalyzeStructure,
   onSeekTo,
-  onUpdateBpm,
 }: SongDnaPanelProps) {
-  const [customBpm, setCustomBpm] = useState("");
   const accent = MOOD_ACCENT[mood];
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const lastFrameRef = useRef<Float32Array | null>(null);
+  const hasPlayedRef = useRef(false);
 
   const hasAnalysis = Boolean(
     dna && typeof dna.bpm === "number" && Array.isArray(dna.tempo_candidates),
@@ -109,13 +93,16 @@ export function SongDnaPanel({
   const meta = dna?.metadata;
   const displayTitle = meta?.title || trackTitle;
   const displayArtist = meta?.artist || trackArtist;
-  const effectiveDuration = dna?.duration_sec ?? durationSec ?? null;
-  const subtitleParts = [
-    displayArtist,
+  const effectiveDuration = dna?.duration_sec ?? null;
+  const metaPrimary = [
     meta?.year,
     meta?.genre,
     effectiveDuration !== null ? formatSec(effectiveDuration) : null,
-  ].filter(Boolean);
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const metaSecondary =
+    meta?.album && meta.album !== displayTitle ? meta.album : null;
 
   const segments = dna?.segments ?? [];
   const totalSec =
@@ -126,142 +113,280 @@ export function SongDnaPanel({
         : 1;
   const playheadPct = Math.min(100, Math.max(0, (currentTimeSec / totalSec) * 100));
 
-  const stemModelName = stems[0]?.model_name ? stems[0].model_name.toUpperCase() : "HTDEMUCS";
+  const ledgerRows: Array<{ label: string; value: string }> =
+    hasAnalysis && dna
+      ? [
+          { label: "Integrated LUFS", value: `${dna.integrated_lufs} LUFS` },
+          { label: "True Peak", value: `${dna.true_peak_dbtp} dBTP` },
+          { label: "Dynamic Range", value: `${dna.dynamic_range_db} dB` },
+          { label: "Spectral Centroid", value: `${dna.spectral_centroid_hz} Hz` },
+          { label: "Bass Energy Ratio", value: `${dna.bass_energy_ratio}` },
+          { label: "Onset Density", value: `${dna.onset_density} /s` },
+          {
+            label: "Preview Start",
+            value:
+              dna.preview_start_sec !== null && dna.preview_start_sec !== undefined
+                ? `${dna.preview_start_sec} s`
+                : "—",
+          },
+          {
+            label: "Vocal Ratio",
+            value:
+              dna.vocal_ratio !== null && dna.vocal_ratio !== undefined
+                ? `${dna.vocal_ratio}`
+                : "—",
+          },
+        ]
+      : [
+          { label: "Integrated LUFS", value: "—" },
+          { label: "True Peak", value: "—" },
+          { label: "Dynamic Range", value: "—" },
+          { label: "Spectral Centroid", value: "—" },
+          { label: "Bass Energy Ratio", value: "—" },
+          { label: "Onset Density", value: "—" },
+          { label: "Preview Start", value: "—" },
+          { label: "Vocal Ratio", value: "—" },
+        ];
 
-  const ledgerRows: Array<{ label: string; value: string }> = hasAnalysis && dna
-    ? [
-        { label: "Integrated LUFS", value: `${dna.integrated_lufs} LUFS` },
-        { label: "True Peak", value: `${dna.true_peak_dbtp} dBTP` },
-        { label: "Dynamic Range", value: `${dna.dynamic_range_db} dB` },
-        { label: "Spectral Centroid", value: `${dna.spectral_centroid_hz} Hz` },
-        { label: "Bass Energy Ratio", value: `${dna.bass_energy_ratio}` },
-        { label: "Onset Density", value: `${dna.onset_density} /s` },
-        {
-          label: "Preview Start",
-          value:
-            dna.preview_start_sec !== null && dna.preview_start_sec !== undefined
-              ? `${dna.preview_start_sec} s`
-              : "—",
-        },
-        {
-          label: "Vocal Ratio",
-          value:
-            dna.vocal_ratio !== null && dna.vocal_ratio !== undefined
-              ? `${dna.vocal_ratio}`
-              : "—",
-        },
-      ]
-    : [
-        { label: "Integrated LUFS", value: "—" },
-        { label: "True Peak", value: "—" },
-        { label: "Dynamic Range", value: "—" },
-        { label: "Spectral Centroid", value: "—" },
-        { label: "Bass Energy Ratio", value: "—" },
-        { label: "Onset Density", value: "—" },
-        { label: "Preview Start", value: "—" },
-        { label: "Vocal Ratio", value: "—" },
-      ];
+  useEffect(() => {
+    hasPlayedRef.current = false;
+    lastFrameRef.current = null;
+  }, [trackId]);
 
-  const halfBpm = hasAnalysis && dna ? Math.max(30, Number((dna.bpm * 0.5).toFixed(1))) : null;
-  const doubleBpm = hasAnalysis && dna ? Math.min(300, Number((dna.bpm * 2.0).toFixed(1))) : null;
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    let rafId = 0;
+
+    const drawSpectrum = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(200, Math.floor(rect.width));
+      const h = Math.max(120, Math.floor(rect.height));
+
+      if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+      }
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      const padLeft = 36;
+      const padRight = 10;
+      const padTop = 10;
+      const padBottom = 22;
+      const plotW = Math.max(40, w - padLeft - padRight);
+      const plotH = Math.max(40, h - padTop - padBottom);
+
+      // Horizontal dB gridlines
+      ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      for (const db of DB_TICKS) {
+        const y = padTop + ((-db) / 60) * plotH;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.06)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padLeft, y);
+        ctx.lineTo(padLeft + plotW, y);
+        ctx.stroke();
+
+        ctx.fillStyle = "rgba(161, 161, 170, 0.65)";
+        ctx.fillText(`${db}`, padLeft - 6, y);
+      }
+
+      // Logarithmic frequency X-axis labels
+      const logMin = Math.log10(20);
+      const logMax = Math.log10(20000);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      for (const tick of FREQ_TICKS) {
+        const frac = (Math.log10(tick.hz) - logMin) / (logMax - logMin);
+        const x = padLeft + frac * plotW;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.03)";
+        ctx.beginPath();
+        ctx.moveTo(x, padTop);
+        ctx.lineTo(x, padTop + plotH);
+        ctx.stroke();
+
+        ctx.fillStyle = "rgba(161, 161, 170, 0.65)";
+        ctx.fillText(tick.label, x, padTop + plotH + 6);
+      }
+
+      // Sample live FFT if playing, otherwise hold last rendered frame or flat -60 dB baseline
+      const analyser = isPlaying ? getAnalyser?.() ?? null : null;
+      if (analyser) {
+        const bins = new Float32Array(analyser.frequencyBinCount);
+        analyser.getFloatFrequencyData(bins);
+        lastFrameRef.current = bins;
+        hasPlayedRef.current = true;
+      }
+
+      const bins = lastFrameRef.current;
+      const sampleRate = analyser?.context.sampleRate ?? 44100;
+      const fftSize = (bins?.length ?? 1024) * 2;
+      const points = 96;
+
+      ctx.beginPath();
+      for (let i = 0; i <= points; i++) {
+        const t = i / points;
+        const freq = Math.pow(10, logMin + t * (logMax - logMin));
+        let dbVal = -60;
+        if (bins && hasPlayedRef.current) {
+          const binIdx = Math.min(
+            bins.length - 1,
+            Math.max(0, Math.round((freq * fftSize) / sampleRate)),
+          );
+          const raw = bins[binIdx];
+          if (Number.isFinite(raw)) {
+            dbVal = Math.min(0, Math.max(-60, raw));
+          }
+        }
+        const x = padLeft + t * plotW;
+        const y = padTop + ((-dbVal) / 60) * plotH;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+
+      ctx.strokeStyle = hasPlayedRef.current ? accent : "rgba(255, 255, 255, 0.14)";
+      ctx.lineWidth = hasPlayedRef.current ? 1.75 : 1;
+      ctx.stroke();
+
+      if (hasPlayedRef.current) {
+        ctx.lineTo(padLeft + plotW, padTop + plotH);
+        ctx.lineTo(padLeft, padTop + plotH);
+        ctx.closePath();
+        const grad = ctx.createLinearGradient(0, padTop, 0, padTop + plotH);
+        grad.addColorStop(0, `${accent}44`);
+        grad.addColorStop(1, `${accent}00`);
+        ctx.fillStyle = grad;
+        ctx.fill();
+      } else {
+        ctx.font = "12px ui-sans-serif, system-ui, sans-serif";
+        ctx.fillStyle = "rgba(161, 161, 170, 0.65)";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("Play track to inspect live spectrum", padLeft + plotW / 2, padTop + plotH / 2);
+      }
+
+      ctx.restore();
+    };
+
+    const loop = () => {
+      drawSpectrum();
+      if (isPlaying) {
+        rafId = window.requestAnimationFrame(loop);
+      }
+    };
+
+    drawSpectrum();
+    if (isPlaying) {
+      rafId = window.requestAnimationFrame(loop);
+    }
+
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [isPlaying, accent, getAnalyser]);
 
   return (
-    <div className="flex flex-col gap-3.5">
-      {/* Card 1 — Song Identity Header */}
-      <section className="rounded-xl border border-white/[0.06] bg-[#0a0b0f] p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-1 items-center gap-3.5">
-            {meta?.has_cover ? (
-              <img
-                src={trackCoverUrl(trackId, meta.cover_version)}
-                alt="Track cover"
-                className="h-14 w-14 sm:h-16 sm:w-16 shrink-0 rounded-lg border border-white/[0.08] object-cover"
-              />
-            ) : (
-              <div className="flex h-14 w-14 sm:h-16 sm:w-16 shrink-0 items-center justify-center rounded-lg border border-white/[0.06] bg-[#0f1117] text-zinc-500">
-                <Music className="h-6 w-6" />
-              </div>
-            )}
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex items-center gap-2">
-                <h3 className="truncate text-sm font-semibold tracking-tight text-zinc-100">
-                  {displayTitle}
-                </h3>
-                {meta?.explicit && (
-                  <span className="shrink-0 border border-white/10 bg-[#0f1117] px-1 py-0.2 font-mono text-[9px] font-semibold uppercase text-zinc-400">
-                    E
-                  </span>
-                )}
-              </div>
-              <p className="truncate text-xs text-zinc-400 tabular-nums">
-                {subtitleParts.length > 0 ? subtitleParts.join(" · ") : "No metadata tags"}
-              </p>
-              <p className="text-[11px] text-zinc-500">
-                {stemsCached ? (
-                  <span className="inline-flex items-center gap-1 text-emerald-400/90">
-                    <Check className="h-3 w-3" /> Stems Cached
-                  </span>
-                ) : (
-                  <span>Stems not cached</span>
-                )}
-                {dna?.analysis_version && (
-                  <span> · Analysis v{dna.analysis_version}</span>
-                )}
-                {dna?.structure_version && (
-                  <span> · Structure {dna.structure_version}</span>
-                )}
-              </p>
+    <div className="flex flex-col">
+      {/* Band 1 — Track Identity + Extracted Stems */}
+      <section className="flex flex-col gap-6 border-b border-white/[0.06] pb-6 lg:flex-row lg:items-center">
+        {/* Left (~52%) */}
+        <div className="flex min-w-0 items-center gap-5 lg:w-[52%]">
+          {meta?.has_cover ? (
+            <img
+              src={trackCoverUrl(trackId, meta.cover_version)}
+              alt="Track cover"
+              className="h-24 w-24 sm:h-[136px] sm:w-[136px] shrink-0 rounded-xl border border-white/[0.08] object-cover"
+            />
+          ) : (
+            <div className="flex h-24 w-24 sm:h-[136px] sm:w-[136px] shrink-0 items-center justify-center rounded-xl border border-white/[0.06] bg-[#0d0f13] text-zinc-500">
+              <Music className="h-9 w-9" />
             </div>
-          </div>
+          )}
 
-          <div className="flex flex-wrap items-center gap-2">
-            {onFetchInfo && (
-              <button
-                type="button"
-                onClick={onFetchInfo}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#0f1117] px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-white/20 hover:bg-[#151821] transition-colors"
-              >
-                <Globe className="h-3.5 w-3.5 text-zinc-400" />
-                Fetch Info
-              </button>
+          <div className="min-w-0 flex-1">
+            <h3 className="truncate text-[26px] font-semibold leading-tight tracking-tight text-zinc-100">
+              {displayTitle}
+            </h3>
+            {displayArtist && (
+              <p className="mt-1.5 truncate text-[15px] text-zinc-400">{displayArtist}</p>
             )}
-            {!stemsCached ? (
-              <button
-                type="button"
-                disabled={status !== "ready" || separating}
-                onClick={onSeparate}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#0f1117] px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-white/20 hover:bg-[#151821] disabled:cursor-not-allowed disabled:opacity-40 transition-colors"
-              >
-                <Layers className="h-3.5 w-3.5 text-zinc-400" />
-                {separating ? "Starting..." : "Separate Stems"}
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={status !== "ready" || analyzingStructure}
-                onClick={onAnalyzeStructure}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#0f1117] px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-white/20 hover:bg-[#151821] disabled:cursor-not-allowed disabled:opacity-40 transition-colors"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-zinc-400" />
-                {analyzingStructure
-                  ? "Queuing..."
-                  : segments.length > 0
-                    ? "Re-analyze Structure"
-                    : "Analyze Structure"}
-              </button>
+            {metaPrimary && (
+              <p className="mt-2 truncate text-[12.5px] text-zinc-500 tabular-nums">
+                {metaPrimary}
+              </p>
+            )}
+            {metaSecondary && (
+              <p className="mt-1 truncate text-[12px] text-zinc-600">{metaSecondary}</p>
             )}
           </div>
         </div>
+
+        {/* Vertical hairline divider */}
+        <div className="hidden w-px self-stretch bg-white/[0.06] lg:block" />
+
+        {/* Right (~48%) — Extracted Stems */}
+        <div className="min-w-0 flex-1 space-y-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2 text-[14px] font-medium text-zinc-200">
+              <Layers className="h-4 w-4 text-zinc-400" />
+              Extracted Stems
+            </span>
+            <span className="text-[12px] text-zinc-500 tabular-nums">
+              {stemsCached && stems.length > 0 ? `(${stems.length})` : "Not cached"}
+            </span>
+          </div>
+
+          {stemsCached && stems.length > 0 ? (
+            <div className="space-y-3.5">
+              {STEM_ORDER.map(({ key, label, Icon }) => {
+                const stem = stems.find((s) => s.stem_name.toLowerCase() === key);
+                const rms = stem?.rms_db ?? null;
+                const pct =
+                  rms !== null ? Math.min(100, Math.max(4, ((rms + 40) / 40) * 100)) : 0;
+                return (
+                  <div key={key} className="flex items-center gap-3">
+                    <span className="inline-flex w-20 shrink-0 items-center gap-2 text-[13px] text-zinc-300">
+                      <Icon className="h-3.5 w-3.5 text-zinc-500" />
+                      {label}
+                    </span>
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.07]">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{ width: `${pct}%`, backgroundColor: accent }}
+                      />
+                    </div>
+                    <span className="w-16 shrink-0 text-right text-[12.5px] text-zinc-200 tabular-nums">
+                      {rms !== null ? `${rms.toFixed(1)} dB` : "—"}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-[13px] text-zinc-500">
+              No extracted stems yet for this track.
+            </p>
+          )}
+        </div>
       </section>
 
-      {/* Card 2 — Song Sections Timeline */}
-      <section className="rounded-xl border border-white/[0.06] bg-[#0a0b0f] p-4 space-y-2.5">
+      {/* Band 2 — Song Sections */}
+      <section className="space-y-3 border-b border-white/[0.06] py-6">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-2 text-[14px] font-medium text-zinc-200">
             <AudioLines className="h-4 w-4 text-zinc-400" />
-            <h4 className="text-xs font-semibold tracking-wide text-zinc-200">Song Sections</h4>
-          </div>
-          <span className="text-[11px] text-zinc-500 tabular-nums">
+            Song Sections
+          </span>
+          <span className="text-[12px] text-zinc-500 tabular-nums">
             {segments.length > 0
               ? `${segments.length} sections · ${formatSec(totalSec)}`
               : "Not analyzed"}
@@ -269,13 +394,12 @@ export function SongDnaPanel({
         </div>
 
         {segments.length > 0 ? (
-          <div className="space-y-2">
-            <div className="relative flex h-9 w-full overflow-hidden rounded-lg border border-white/[0.06] bg-[#0f1117]">
+          <div>
+            <div className="relative flex h-10 w-full gap-px overflow-hidden rounded-md bg-white/[0.04]">
               {segments.map((seg, idx) => {
                 const dur = Math.max(0.1, seg.end - seg.start);
                 const widthPct = (dur / totalSec) * 100;
-                const isActive =
-                  currentTimeSec >= seg.start && currentTimeSec < seg.end;
+                const showLabel = widthPct >= 7;
                 return (
                   <button
                     key={`${seg.label}-${idx}`}
@@ -284,184 +408,124 @@ export function SongDnaPanel({
                     title={`${seg.label} (${formatSec(seg.start)} – ${formatSec(seg.end)})`}
                     style={{
                       width: `${widthPct}%`,
-                      borderColor: isActive ? accent : undefined,
+                      backgroundColor: sectionFill(seg.label),
                     }}
-                    className={`relative flex h-full min-w-0 items-center justify-center border-r border-white/[0.06] last:border-r-0 px-1 text-[10px] font-medium capitalize transition-colors hover:brightness-125 ${sectionTone(seg.label)}`}
+                    className="flex h-full min-w-0 items-center justify-center px-1.5 text-[12px] font-medium capitalize text-zinc-100 transition-opacity hover:opacity-85"
                   >
-                    <span className="truncate">{seg.label}</span>
+                    {showLabel && <span className="truncate">{seg.label}</span>}
                   </button>
                 );
               })}
-              {/* Live playhead */}
+
+              {/* Vertical glowing playhead */}
               <div
                 aria-hidden
                 style={{
                   left: `${playheadPct}%`,
                   backgroundColor: accent,
-                  boxShadow: `0 0 8px ${accent}`,
+                  boxShadow: `0 0 10px ${accent}`,
                 }}
                 className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2"
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] tabular-nums">
+            {/* Aligned start timestamps directly beneath each segment */}
+            <div className="mt-2 flex w-full items-center">
               {segments.map((seg, idx) => {
+                const dur = Math.max(0.1, seg.end - seg.start);
+                const widthPct = (dur / totalSec) * 100;
                 const isActive =
                   currentTimeSec >= seg.start && currentTimeSec < seg.end;
                 return (
                   <button
-                    key={`lbl-${seg.label}-${idx}`}
+                    key={`ts-${seg.label}-${idx}`}
                     type="button"
                     onClick={() => onSeekTo(seg.start)}
-                    style={isActive ? { color: accent } : undefined}
-                    className={`inline-flex items-center gap-1 capitalize transition-colors hover:text-zinc-100 ${
+                    style={{
+                      width: `${widthPct}%`,
+                      color: isActive ? accent : undefined,
+                    }}
+                    className={`min-w-0 truncate text-center text-[11px] tabular-nums transition-colors hover:text-zinc-200 ${
                       isActive ? "font-semibold" : "text-zinc-500"
                     }`}
                   >
-                    <span>{seg.label}</span>
-                    <span className="text-[10px] opacity-75">{formatSec(seg.start)}</span>
+                    {widthPct >= 5.5 ? formatSec(seg.start) : ""}
                   </button>
                 );
               })}
             </div>
           </div>
         ) : (
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.05] bg-[#0d0f13] px-3 py-2.5 text-xs text-zinc-500">
-            <span>
-              {stemsCached
-                ? "Run structure analysis to see clickable song sections."
-                : "Separate stems first to enable structure analysis."}
-            </span>
-            {stemsCached && (
-              <button
-                type="button"
-                disabled={status !== "ready" || analyzingStructure}
-                onClick={onAnalyzeStructure}
-                className="shrink-0 rounded-lg border border-white/[0.08] bg-[#0f1117] px-2.5 py-1 text-xs font-medium text-zinc-200 hover:border-white/20 disabled:opacity-40"
-              >
-                {analyzingStructure ? "Queuing..." : "Analyze Structure"}
-              </button>
-            )}
-          </div>
+          <p className="text-[13px] text-zinc-500">
+            No structure sections analyzed yet for this track.
+          </p>
         )}
       </section>
 
-      {/* Card 3 — Song DNA Metrics (Hero + 2-Column Ledger) */}
-      <section className="rounded-xl border border-white/[0.06] bg-[#0a0b0f] p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+      {/* Band 3 — Song DNA */}
+      <section className="space-y-4 border-b border-white/[0.06] py-6">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-2 text-[14px] font-medium text-zinc-200">
             <Activity className="h-4 w-4 text-zinc-400" />
-            <h4 className="text-xs font-semibold tracking-wide text-zinc-200">Song DNA</h4>
-          </div>
-
-          {hasAnalysis && dna && (
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span className="text-zinc-500 mr-1">BPM Override</span>
-              {halfBpm !== null && (
-                <button
-                  type="button"
-                  onClick={() => onUpdateBpm(halfBpm)}
-                  className="rounded border border-white/[0.08] bg-[#0f1117] px-2 py-0.5 font-mono text-zinc-300 hover:border-white/20 hover:text-white"
-                >
-                  ½× {halfBpm}
-                </button>
-              )}
-              {doubleBpm !== null && (
-                <button
-                  type="button"
-                  onClick={() => onUpdateBpm(doubleBpm)}
-                  className="rounded border border-white/[0.08] bg-[#0f1117] px-2 py-0.5 font-mono text-zinc-300 hover:border-white/20 hover:text-white"
-                >
-                  2× {doubleBpm}
-                </button>
-              )}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const parsed = Number(customBpm);
-                  if (Number.isFinite(parsed) && parsed >= 30 && parsed <= 300) {
-                    onUpdateBpm(parsed);
-                    setCustomBpm("");
-                  }
-                }}
-                className="flex items-center gap-1"
-              >
-                <input
-                  type="number"
-                  min={30}
-                  max={300}
-                  step="0.1"
-                  value={customBpm}
-                  onChange={(e) => setCustomBpm(e.target.value)}
-                  placeholder="BPM"
-                  className="w-16 rounded border border-white/[0.08] bg-[#0f1117] px-2 py-0.5 font-mono text-[11px] text-zinc-100 placeholder:text-zinc-600 focus:border-white/25 focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  className="rounded border border-white/[0.08] bg-[#0f1117] px-2 py-0.5 text-[11px] font-medium text-zinc-200 hover:border-white/20"
-                >
-                  Set
-                </button>
-              </form>
-            </div>
+            Song DNA
+          </span>
+          {dna?.analysis_version && (
+            <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+              ANALYSIS V{dna.analysis_version}
+            </span>
           )}
         </div>
 
-        {!hasAnalysis ? (
-          <p className="text-xs text-zinc-500">
+        {!hasAnalysis || !dna ? (
+          <p className="text-[13px] text-zinc-500">
             {status === "analyzing"
               ? "Analyzing track acoustic profile..."
               : "Song DNA unavailable for this track."}
           </p>
         ) : (
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[35%_1fr]">
-            {/* Left hero panel (~35%) */}
-            <div className="flex flex-col justify-center gap-3 rounded-lg border border-white/[0.06] bg-[#0d0f13] p-3.5">
+          <div className="flex flex-col gap-6 lg:flex-row lg:items-center">
+            {/* Left hero (~38%, NO bordered box) */}
+            <div className="flex items-center lg:w-[38%]">
               <div>
-                <p className="text-[11px] text-zinc-400">BPM</p>
-                <div className="mt-0.5 flex items-baseline gap-2">
-                  <span
-                    className="text-2xl font-semibold tracking-tight tabular-nums"
-                    style={{ color: accent }}
-                  >
-                    {dna!.bpm}
-                  </span>
-                  <span className="text-[11px] text-zinc-500 tabular-nums">
-                    (conf {(dna!.bpm_confidence * 100).toFixed(0)}%)
-                  </span>
-                </div>
+                <p className="text-[11px] text-zinc-500">BPM</p>
+                <p
+                  className="mt-1 text-[34px] font-semibold leading-none tabular-nums"
+                  style={{ color: accent }}
+                >
+                  {dna.bpm}
+                </p>
+                <p className="mt-1.5 text-[11px] text-zinc-500 tabular-nums">
+                  (conf {(dna.bpm_confidence * 100).toFixed(0)}%)
+                </p>
               </div>
-              <div className="border-t border-white/[0.06]" />
-              <div>
-                <p className="text-[11px] text-zinc-400">Musical Key</p>
-                <div className="mt-0.5 flex items-baseline gap-2">
-                  <span
-                    className="text-xl font-semibold tracking-tight"
-                    style={{ color: accent }}
-                  >
-                    {dna!.musical_key}
-                  </span>
-                  <span className="text-[11px] text-zinc-500 tabular-nums">
-                    (conf {(dna!.key_confidence * 100).toFixed(0)}%)
-                  </span>
-                </div>
+
+              <div className="mx-6 h-14 w-px bg-white/[0.06]" />
+
+              <div className="min-w-0">
+                <p className="text-[11px] text-zinc-500">Musical Key</p>
+                <p
+                  className="mt-1 truncate text-[28px] sm:text-[32px] font-semibold leading-none"
+                  style={{ color: accent }}
+                >
+                  {dna.musical_key}
+                </p>
+                <p className="mt-1.5 text-[11px] text-zinc-500 tabular-nums">
+                  (conf {(dna.key_confidence * 100).toFixed(0)}%)
+                </p>
               </div>
             </div>
 
-            {/* Right 2-column ledger (~65%) */}
-            <dl className="grid grid-cols-1 gap-x-5 sm:grid-cols-2 content-start">
+            {/* Right 2-column ledger (~62%) */}
+            <dl className="grid flex-1 grid-cols-1 gap-x-8 sm:grid-cols-2">
               {ledgerRows.map((row) => (
                 <div
                   key={row.label}
-                  className="flex items-center justify-between gap-2 border-b border-white/[0.05] py-2 text-xs"
+                  className="flex items-center justify-between gap-2 border-b border-white/[0.06] py-2"
                 >
-                  <dt className="flex items-center gap-1 text-zinc-400">
-                    <span>{row.label}</span>
-                    {DNA_TOOLTIPS[row.label] && (
-                      <InfoTip text={DNA_TOOLTIPS[row.label]} label={row.label} />
-                    )}
-                  </dt>
-                  <dd className="font-medium tabular-nums text-zinc-100">{row.value}</dd>
+                  <dt className="text-[12px] text-zinc-400">{row.label}</dt>
+                  <dd className="text-[14px] font-medium tabular-nums text-zinc-100">
+                    {row.value}
+                  </dd>
                 </div>
               ))}
             </dl>
@@ -469,53 +533,19 @@ export function SongDnaPanel({
         )}
       </section>
 
-      {/* Card 4 — Cached Stems */}
-      <section className="rounded-xl border border-white/[0.06] bg-[#0a0b0f] p-4 space-y-3">
+      {/* Band 4 — Song Spectrum */}
+      <section className="space-y-3 pt-6">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Layers className="h-4 w-4 text-zinc-400" />
-            <h4 className="text-xs font-semibold tracking-wide text-zinc-200">
-              Cached Stems ({stemModelName})
-            </h4>
-          </div>
-          <span className="text-[11px] text-zinc-500">
-            {stemsCached && stems.length > 0 ? `${stems.length} stems · Normalized` : "Not cached"}
+          <span className="inline-flex items-center gap-2 text-[14px] font-medium text-zinc-200">
+            <Activity className="h-4 w-4 text-zinc-400" />
+            Song Spectrum
+          </span>
+          <span className="text-[11px] font-mono text-zinc-500">
+            {isPlaying ? "Live FFT" : "Paused"}
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          {STEM_ORDER.map(({ key, label, Icon }) => {
-            const stem = stems.find((s) => s.stem_name.toLowerCase() === key);
-            const rms = stem?.rms_db ?? null;
-            // Map -40 dB -> 0%, 0 dB -> 100%
-            const pct = rms !== null ? Math.min(100, Math.max(4, ((rms + 40) / 40) * 100)) : 0;
-            return (
-              <div
-                key={key}
-                className="rounded-lg border border-white/[0.06] bg-[#0d0f13] p-2.5 space-y-2"
-              >
-                <div className="flex items-center justify-between gap-1.5 text-xs">
-                  <span className="inline-flex items-center gap-1.5 text-zinc-300">
-                    <Icon className="h-3.5 w-3.5 text-zinc-500" />
-                    {label}
-                  </span>
-                  <span className="font-mono text-[11px] tabular-nums text-zinc-200">
-                    {rms !== null ? `${rms.toFixed(1)} dB` : "Not cached"}
-                  </span>
-                </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
-                  <div
-                    className="h-full rounded-full transition-all duration-300"
-                    style={{
-                      width: `${pct}%`,
-                      backgroundColor: accent,
-                    }}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <canvas ref={canvasRef} className="block h-[190px] w-full" />
       </section>
     </div>
   );
