@@ -377,10 +377,10 @@ export default function LibrarySidebar({
             aria-hidden={collapsed}
           >
             <img
-              src="/brand/wavecraft-logo.webp"
+              src="/brand/wavecraft-logo.png"
               alt=""
               draggable={false}
-              className="h-5 w-auto shrink-0 object-contain"
+              className="h-5 w-auto shrink-0 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]"
             />
             <h2 className="text-[13px] font-semibold">Your Library</h2>
             <span className="rounded-full bg-white/10 px-2 py-0.5 font-mono text-[11px] text-white/65 tabular-nums">
