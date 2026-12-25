@@ -318,14 +318,14 @@ function PosterCarousel({ presets, activeId, onSelectPreset }: CarouselProps) {
 
   const handleWheel = (event: WheelEvent<HTMLElement>) => {
     if (pageCount <= 1) return;
-    const isHorizontal = Math.abs(event.deltaX) > 25;
-    const isShiftVertical = event.shiftKey && Math.abs(event.deltaY) > 25;
-    if (!isHorizontal && !isShiftVertical) return;
+    const absX = Math.abs(event.deltaX);
+    const absY = Math.abs(event.deltaY);
+    const delta = absX >= absY ? event.deltaX : event.deltaY;
+    if (Math.abs(delta) <= 15) return;
 
     const now = performance.now();
     if (now - lastWheelAt.current < 350) return;
 
-    const delta = isHorizontal ? event.deltaX : event.deltaY;
     const next = clamp(currentPage + (delta > 0 ? 1 : -1), 0, pageCount - 1);
     if (next === currentPage) return;
 
