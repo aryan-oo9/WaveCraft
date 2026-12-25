@@ -605,11 +605,6 @@ export function App() {
 
   const vinylMood = resolveVinylMood(playbackState.effectiveMode, activeRemix);
 
-  // Kept intact for the upcoming Presets utility strip move
-  void analyzingStructure;
-  void handleAnalyzeStructure;
-  void handleUpdateBpm;
-
   const hasRemixCompleted = activeRemix?.render.status === "completed";
   const scaledSegments = useMemo(() => {
     const raw = selectedTrack?.song_dna?.segments;
@@ -872,7 +867,9 @@ export function App() {
                     trackReady={selectedTrack.status === "ready"}
                     trackBpm={selectedTrack.song_dna?.bpm ?? null}
                     stemsCached={selectedTrack.stems_cached}
+                    hasStructure={Boolean(selectedTrack.song_dna?.segments?.length)}
                     separating={separating}
+                    analyzingStructure={analyzingStructure}
                     presets={presets}
                     ambienceItems={ambienceItems}
                     selectedPresetId={selectedPresetId}
@@ -882,7 +879,10 @@ export function App() {
                     promptPlanning={promptPlanning}
                     rendering={rendering}
                     mood={vinylMood}
+                    onFetchInfo={() => setEnrichModalOpen(true)}
                     onSeparate={() => void handleSeparate(selectedTrack)}
+                    onAnalyzeStructure={() => void handleAnalyzeStructure(selectedTrack)}
+                    onUpdateBpm={(bpm) => void handleUpdateBpm(selectedTrack.id, bpm)}
                     onSelectPreset={(p, opts) => void handleSelectPreset(p, opts)}
                     onPlanPrompt={(p) => void handlePlanPrompt(p)}
                     onDeletePreset={(p) => void handleDeletePreset(p)}

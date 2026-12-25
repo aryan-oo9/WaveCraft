@@ -8,6 +8,7 @@ import {
   Droplets,
   Dumbbell,
   Flame,
+  Globe,
   Headphones,
   Heart,
   Info,
@@ -493,7 +494,9 @@ interface RemixStudioPanelProps {
   trackReady: boolean;
   trackBpm: number | null;
   stemsCached: boolean;
+  hasStructure?: boolean;
   separating: boolean;
+  analyzingStructure?: boolean;
   presets: Preset[];
   ambienceItems: AmbienceItem[];
   selectedPresetId: string | null;
@@ -502,7 +505,10 @@ interface RemixStudioPanelProps {
   planning: boolean;
   promptPlanning: boolean;
   rendering: boolean;
+  onFetchInfo?: () => void;
   onSeparate: () => void;
+  onAnalyzeStructure?: () => void;
+  onUpdateBpm?: (bpm: number) => void;
   onSelectPreset: (
     preset: Preset,
     opts: { spatialMode: SpatialMode; ambienceName: string; ambienceLevel: "subtle" | "medium" | "present" },
@@ -530,14 +536,19 @@ export function RemixStudioPanel({
   trackReady,
   trackBpm,
   stemsCached,
+  hasStructure = false,
   separating,
+  analyzingStructure = false,
   presets,
   ambienceItems,
   selectedPresetId,
   currentPlan,
   planning,
   rendering,
+  onFetchInfo,
   onSeparate,
+  onAnalyzeStructure,
+  onUpdateBpm,
   onSelectPreset,
   onDeletePreset,
   onSavePreset,
@@ -558,6 +569,7 @@ export function RemixStudioPanel({
   const [spatialMode, setSpatialMode] = useState<SpatialMode>("off");
   const [ambienceName, setAmbienceName] = useState("");
   const [ambienceLevel, setAmbienceLevel] = useState<"subtle" | "medium" | "present">("medium");
+  const [customBpm, setCustomBpm] = useState("");
 
   const [knobPlan, setKnobPlan] = useState<RemixPlan>(() => createDefaultKnobPlan());
   const [delayDivision, setDelayDivision] = useState<DelayDivision>("1/4");
@@ -1002,6 +1014,99 @@ export function RemixStudioPanel({
                 )}
               </div>
             )}
+
+            <div className="ml-auto flex flex-wrap items-center gap-1.5">
+              {onFetchInfo && (
+                <button
+                  type="button"
+                  onClick={onFetchInfo}
+                  className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-[#0f1117] px-2 py-1 text-[11px] font-medium text-zinc-200 hover:border-white/20 hover:bg-[#151821]"
+                >
+                  <Globe className="h-3 w-3 text-zinc-400" />
+                  Fetch Info
+                </button>
+              )}
+
+              {stemsCached ? (
+                <span className="rounded-md border border-sky-700/60 bg-sky-950/50 px-2 py-1 text-[11px] font-medium text-sky-300">
+                  Stems Cached
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!trackReady || separating}
+                  onClick={onSeparate}
+                  className="rounded-md border border-white/15 bg-white/10 px-2 py-1 text-[11px] font-medium text-zinc-100 hover:bg-white/15 disabled:opacity-40"
+                >
+                  {separating ? "Starting..." : "Separate Stems"}
+                </button>
+              )}
+
+              {onAnalyzeStructure && stemsCached && (
+                <button
+                  type="button"
+                  disabled={!trackReady || analyzingStructure}
+                  onClick={onAnalyzeStructure}
+                  className="inline-flex items-center gap-1 rounded-md border border-sky-700/60 bg-sky-950/40 px-2 py-1 text-[11px] font-medium text-sky-200 hover:bg-sky-900/50 disabled:opacity-40"
+                >
+                  <Sparkles className="h-3 w-3" />
+                  {analyzingStructure
+                    ? "Queuing..."
+                    : hasStructure
+                      ? "Re-analyze Structure"
+                      : "Analyze Structure"}
+                </button>
+              )}
+
+              {onUpdateBpm && typeof trackBpm === "number" && (
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onUpdateBpm(Math.max(30, Number((trackBpm * 0.5).toFixed(1))))}
+                    className="rounded border border-white/10 bg-[#0f1117] px-1.5 py-0.5 font-mono text-[10.5px] text-zinc-300 hover:border-white/25 hover:text-white"
+                    title="Half-time BPM"
+                  >
+                    ½×
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onUpdateBpm(Math.min(300, Number((trackBpm * 2.0).toFixed(1))))}
+                    className="rounded border border-white/10 bg-[#0f1117] px-1.5 py-0.5 font-mono text-[10.5px] text-zinc-300 hover:border-white/25 hover:text-white"
+                    title="Double-time BPM"
+                  >
+                    2×
+                  </button>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const parsed = Number(customBpm);
+                      if (Number.isFinite(parsed) && parsed >= 30 && parsed <= 300) {
+                        onUpdateBpm(parsed);
+                        setCustomBpm("");
+                      }
+                    }}
+                    className="flex items-center gap-1"
+                  >
+                    <input
+                      type="number"
+                      min={30}
+                      max={300}
+                      step="0.1"
+                      value={customBpm}
+                      onChange={(e) => setCustomBpm(e.target.value)}
+                      placeholder={`${trackBpm}`}
+                      className="w-14 rounded border border-white/10 bg-[#0f1117] px-1.5 py-0.5 font-mono text-[10.5px] text-zinc-100 placeholder:text-zinc-500 focus:border-white/25 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="rounded border border-white/10 bg-[#0f1117] px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-200 hover:border-white/25"
+                    >
+                      Set
+                    </button>
+                  </form>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>
