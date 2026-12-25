@@ -39,6 +39,7 @@ export interface PresetsStudioProps {
   fetchingInfo?: boolean;
   onReanalyze: () => void;
   reanalyzing?: boolean;
+  hasStructure?: boolean;
   onSeparate?: () => void;
   separating?: boolean;
   stemsCached: boolean;
@@ -484,6 +485,7 @@ type UtilityStripProps = Pick<
   | "fetchingInfo"
   | "onReanalyze"
   | "reanalyzing"
+  | "hasStructure"
   | "onSeparate"
   | "separating"
   | "stemsCached"
@@ -501,6 +503,7 @@ function UtilityStrip({
   fetchingInfo = false,
   onReanalyze,
   reanalyzing = false,
+  hasStructure = false,
   onSeparate,
   separating = false,
   stemsCached,
@@ -559,7 +562,11 @@ function UtilityStrip({
           <FrostedGlassLayer accentColor={chromeAccentColor} radiusClass="rounded-lg" />
           <span className="relative z-10 inline-flex items-center gap-1.5">
             {reanalyzing && <Spinner />}
-            Re-analyze Structure
+            {reanalyzing
+              ? "Analyzing…"
+              : hasStructure
+                ? "Re-analyze Structure"
+                : "Analyze Structure"}
           </span>
         </button>
         {stemsCached ? (

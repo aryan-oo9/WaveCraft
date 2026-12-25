@@ -647,6 +647,7 @@ export function RemixStudioPanel({
   trackReady,
   trackBpm,
   stemsCached,
+  hasStructure = false,
   separating,
   analyzingStructure = false,
   presets,
@@ -1141,6 +1142,7 @@ export function RemixStudioPanel({
             onFetchInfo={() => onFetchInfo?.()}
             onReanalyze={() => onAnalyzeStructure?.()}
             reanalyzing={analyzingStructure}
+            hasStructure={hasStructure}
             onSeparate={onSeparate}
             separating={separating}
             stemsCached={stemsCached}
