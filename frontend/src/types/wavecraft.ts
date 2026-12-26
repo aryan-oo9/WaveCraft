@@ -45,9 +45,11 @@ export type WhisperLanguage =
 
 export type WhisperModel = "large-v3-turbo" | "large-v3";
 
+export type LyricsSourceKey = "official" | "wc";
+
 export interface TrackLyrics {
   version: string;
-  source?: "lrclib" | "whisper" | "imported_lrc" | string;
+  source?: "lrclib" | "whisper" | "imported_lrc" | "imported_srt" | string;
   model: string;
   requested_language: string;
   detected_language: string;
@@ -107,6 +109,8 @@ export interface SongDNA {
   segments?: SongSegment[];
   downbeats?: number[];
   lyrics?: TrackLyrics;
+  lyrics_sources?: Partial<Record<LyricsSourceKey, TrackLyrics>>;
+  lyrics_active_source?: LyricsSourceKey;
   metadata?: TrackMetadata;
 }
 

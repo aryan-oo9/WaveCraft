@@ -122,25 +122,57 @@ export async function importLrcLyrics(
 
 export async function romanizeLyrics(
   trackId: string,
-  force = false,
+  options: {
+    force?: boolean;
+    source?: import("../types/wavecraft").LyricsSourceKey;
+    target?: "all" | "hinglish" | "english";
+  } = {},
 ): Promise<{
   cached: boolean;
   status?: "ok" | "partial" | "failed";
+  source?: import("../types/wavecraft").LyricsSourceKey;
   translated_count?: number;
   untranslated_count?: number;
   lyrics: import("../types/wavecraft").TrackLyrics;
 }> {
+  const params = new URLSearchParams();
+  if (options.force) params.set("force", "true");
+  if (options.source) params.set("source", options.source);
+  if (options.target) params.set("target", options.target);
+  const qs = params.toString();
   const res = await fetch(
-    `/api/tracks/${encodeURIComponent(trackId)}/lyrics/romanize${force ? "?force=true" : ""}`,
+    `/api/tracks/${encodeURIComponent(trackId)}/lyrics/romanize${qs ? `?${qs}` : ""}`,
     { method: "POST" },
   );
   if (!res.ok) throw await parseError(res);
   return (await res.json()) as {
     cached: boolean;
     status?: "ok" | "partial" | "failed";
+    source?: import("../types/wavecraft").LyricsSourceKey;
     translated_count?: number;
     untranslated_count?: number;
     lyrics: import("../types/wavecraft").TrackLyrics;
+  };
+}
+
+export async function selectLyricsSource(
+  trackId: string,
+  source: import("../types/wavecraft").LyricsSourceKey,
+): Promise<{
+  active_source: import("../types/wavecraft").LyricsSourceKey;
+  lyrics: import("../types/wavecraft").TrackLyrics | null;
+  lyrics_sources: Partial<Record<import("../types/wavecraft").LyricsSourceKey, import("../types/wavecraft").TrackLyrics>>;
+}> {
+  const res = await fetch(`/api/tracks/${encodeURIComponent(trackId)}/lyrics/source`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ source }),
+  });
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()) as {
+    active_source: import("../types/wavecraft").LyricsSourceKey;
+    lyrics: import("../types/wavecraft").TrackLyrics | null;
+    lyrics_sources: Partial<Record<import("../types/wavecraft").LyricsSourceKey, import("../types/wavecraft").TrackLyrics>>;
   };
 }
 
@@ -160,11 +192,12 @@ export async function fetchLrclibLyrics(
 export async function updateLyricsOffset(
   trackId: string,
   syncOffsetSec: number,
+  source?: import("../types/wavecraft").LyricsSourceKey,
 ): Promise<{ sync_offset_sec: number; lyrics: import("../types/wavecraft").TrackLyrics }> {
   const res = await fetch(`/api/tracks/${encodeURIComponent(trackId)}/lyrics/offset`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sync_offset_sec: syncOffsetSec }),
+    body: JSON.stringify({ sync_offset_sec: syncOffsetSec, source }),
   });
   if (!res.ok) throw await parseError(res);
   return (await res.json()) as {
@@ -178,12 +211,14 @@ export function lyricsExportUrl(
   format: "lrc" | "srt",
   tempoRatio = 1.0,
   mode: "original" | "romanized" | "english" = "original",
+  source?: import("../types/wavecraft").LyricsSourceKey,
 ): string {
   const params = new URLSearchParams({
     format,
     tempo_ratio: tempoRatio.toFixed(4),
     mode,
   });
+  if (source) params.set("source", source);
   return `/api/tracks/${encodeURIComponent(trackId)}/lyrics/export?${params.toString()}`;
 }
 

@@ -442,3 +442,101 @@ def test_romanize_endpoint_reports_partial_status_when_some_cues_fail() -> None:
             if tr is not None:
                 db.delete(tr)
                 db.commit()
+
+
+def test_dual_source_lyrics_coexist_and_cache_per_source() -> None:
+    from app.audio.lyrics import save_lyrics_source
+
+    track_id = uuid4()
+    wc_payload = {
+        "version": "faster-whisper-1.2.1",
+        "source": "whisper",
+        "model": "large-v3-turbo",
+        "requested_language": "pa",
+        "detected_language": "pa",
+        "language_probability": 0.96,
+        "low_confidence": False,
+        "sync_offset_sec": 0.0,
+        "cues": [{"id": 1, "start": 0.5, "end": 2.5, "text": "ਦਿਲ", "words": []}],
+    }
+    dna: dict = {}
+    save_lyrics_source(dna, "wc", wc_payload, make_active=True)
+
+    with SessionLocal() as db:
+        db.add(
+            Track(
+                id=track_id,
+                title="Dual Source Test",
+                artist="Test",
+                file_key="tracks/dual.mp3",
+                file_size_bytes=100,
+                content_hash=f"dual-{track_id.hex}",
+                status="ready",
+                song_dna=dna,
+            )
+        )
+        db.commit()
+
+    from app.api.routes.tracks import get_settings
+
+    fastapi_app.dependency_overrides[get_settings] = lambda: Settings(groq_api_key="test-key")
+    try:
+        # Import SRT into official without wiping wc
+        srt_res = client.post(
+            f"/api/tracks/{track_id}/lyrics/import",
+            json={"lrc_text": "1\n00:00:01,000 --> 00:00:03,000\nਮੁੰਡਾ\n"},
+        )
+        assert srt_res.status_code == 200
+        body = srt_res.json()
+        assert body["source"] == "imported_srt"
+        assert "official" in body["lyrics_sources"]
+        assert "wc" in body["lyrics_sources"]
+        assert body["lyrics_sources"]["wc"]["cues"][0]["text"] == "ਦਿਲ"
+
+        # Romanize official -> caches on official only, does not call Groq on repeat
+        with patch(
+            "app.api.routes.tracks.romanize_and_translate_cues",
+            return_value=[
+                {
+                    "id": 1,
+                    "start": 1.0,
+                    "end": 3.0,
+                    "text": "ਮੁੰਡਾ",
+                    "text_romanized": "Munda",
+                    "text_english": "Boy",
+                    "words": [],
+                }
+            ],
+        ) as mock_rom:
+            r1 = client.post(f"/api/tracks/{track_id}/lyrics/romanize?source=official")
+            assert r1.status_code == 200
+            assert r1.json()["cached"] is False
+            assert mock_rom.call_count == 1
+
+            r2 = client.post(
+                f"/api/tracks/{track_id}/lyrics/romanize?source=official&target=english"
+            )
+            assert r2.status_code == 200
+            assert r2.json()["cached"] is True
+            assert mock_rom.call_count == 1
+
+            # force=true re-runs Groq even when cached
+            r3 = client.post(
+                f"/api/tracks/{track_id}/lyrics/romanize?source=official&target=hinglish&force=true"
+            )
+            assert r3.status_code == 200
+            assert r3.json()["cached"] is False
+            assert mock_rom.call_count == 2
+
+        # Switch back to wc and verify wc cues stayed untouched
+        sw = client.patch(f"/api/tracks/{track_id}/lyrics/source", json={"source": "wc"})
+        assert sw.status_code == 200
+        assert sw.json()["active_source"] == "wc"
+        assert sw.json()["lyrics"]["cues"][0]["text"] == "ਦਿਲ"
+    finally:
+        fastapi_app.dependency_overrides.clear()
+        with SessionLocal() as db:
+            tr = db.get(Track, track_id)
+            if tr is not None:
+                db.delete(tr)
+                db.commit()

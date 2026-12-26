@@ -37,8 +37,10 @@ from app.audio.lyrics import (
     fetch_lrclib_synced_lyrics,
     format_lrc,
     format_srt,
-    parse_lrc_to_cues,
+    get_lyrics_sources,
+    parse_lyrics_text_to_cues,
     romanize_and_translate_cues,
+    save_lyrics_source,
 )
 from app.audio.metadata import extract_audio_metadata
 from app.core.config import Settings, get_settings
@@ -124,6 +126,13 @@ class LyricsOffsetRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     sync_offset_sec: float
+    source: Literal["official", "wc"] | None = None
+
+
+class LyricsSourceSelectRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source: Literal["official", "wc"]
 
 
 class EnrichTrackRequest(BaseModel):
@@ -628,11 +637,16 @@ def fetch_official_lyrics(
         "sync_offset_sec": 0.0,
         "cues": result["cues"],
     }
-    dna["lyrics"] = lyrics_payload
+    sources = save_lyrics_source(dna, "official", lyrics_payload, make_active=True)
     track.song_dna = dna
     flag_modified(track, "song_dna")
     db.commit()
-    return {"source": "lrclib", "lyrics": lyrics_payload}
+    return {
+        "source": "lrclib",
+        "active_source": "official",
+        "lyrics": lyrics_payload,
+        "lyrics_sources": sources,
+    }
 
 
 @router.post("/{track_id}/lyrics/import")
@@ -647,16 +661,16 @@ def import_custom_lrc_lyrics(
 
     dna = dict(track.song_dna or {})
     duration_sec = float(dna["duration_sec"]) if dna.get("duration_sec") else None
-    cues = parse_lrc_to_cues(body.lrc_text, duration_sec=duration_sec)
+    cues, source_tag = parse_lyrics_text_to_cues(body.lrc_text, duration_sec=duration_sec)
     if not cues:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="No valid [mm:ss] LRC timestamped lines found.",
+            detail="No valid [mm:ss] LRC or SRT timestamped lines found.",
         )
 
     lyrics_payload = {
-        "version": "imported-lrc-v1",
-        "source": "imported_lrc",
+        "version": "imported-v1" if source_tag == "imported_srt" else "imported-lrc-v1",
+        "source": source_tag,
         "model": "manual",
         "requested_language": "auto",
         "detected_language": "auto",
@@ -665,11 +679,42 @@ def import_custom_lrc_lyrics(
         "sync_offset_sec": 0.0,
         "cues": cues,
     }
-    dna["lyrics"] = lyrics_payload
+    sources = save_lyrics_source(dna, "official", lyrics_payload, make_active=True)
     track.song_dna = dna
     flag_modified(track, "song_dna")
     db.commit()
-    return {"source": "imported_lrc", "lyrics": lyrics_payload}
+    return {
+        "source": source_tag,
+        "active_source": "official",
+        "lyrics": lyrics_payload,
+        "lyrics_sources": sources,
+    }
+
+
+@router.patch("/{track_id}/lyrics/source")
+def select_lyrics_source(
+    track_id: UUID,
+    body: LyricsSourceSelectRequest,
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, Any]:
+    track = db.get(Track, track_id)
+    if track is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Track not found")
+
+    dna = dict(track.song_dna or {})
+    sources, _ = get_lyrics_sources(dna)
+    dna["lyrics_sources"] = sources
+    dna["lyrics_active_source"] = body.source
+    if body.source in sources:
+        dna["lyrics"] = sources[body.source]
+    track.song_dna = dna
+    flag_modified(track, "song_dna")
+    db.commit()
+    return {
+        "active_source": body.source,
+        "lyrics": sources.get(body.source),
+        "lyrics_sources": sources,
+    }
 
 
 @router.patch("/{track_id}/lyrics/offset")
@@ -683,7 +728,9 @@ def update_lyrics_offset(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Track not found")
 
     dna = dict(track.song_dna or {})
-    lyrics = dict(dna.get("lyrics") or {})
+    sources, active_source = get_lyrics_sources(dna)
+    target_source = body.source or active_source
+    lyrics = dict(sources.get(target_source) or dna.get("lyrics") or {})
     if not lyrics.get("cues"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -692,11 +739,13 @@ def update_lyrics_offset(
 
     clamped = round(max(-10.0, min(10.0, float(body.sync_offset_sec))), 2)
     lyrics["sync_offset_sec"] = clamped
-    dna["lyrics"] = lyrics
+    save_lyrics_source(
+        dna, target_source, lyrics, make_active=(target_source == active_source)
+    )
     track.song_dna = dna
     flag_modified(track, "song_dna")
     db.commit()
-    return {"sync_offset_sec": clamped, "lyrics": lyrics}
+    return {"sync_offset_sec": clamped, "active_source": active_source, "lyrics": lyrics}
 
 
 @router.post("/{track_id}/lyrics/romanize")
@@ -705,28 +754,33 @@ def romanize_track_lyrics(
     db: Annotated[Session, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
     force: Annotated[bool, Query()] = False,
+    source: Annotated[Literal["official", "wc"] | None, Query()] = None,
+    target: Annotated[Literal["all", "hinglish", "english"], Query()] = "all",
 ) -> dict[str, Any]:
     track = db.get(Track, track_id)
     if track is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Track not found")
 
     dna = dict(track.song_dna or {})
-    lyrics = dict(dna.get("lyrics") or {})
+    sources, active_source = get_lyrics_sources(dna)
+    target_source = source or active_source
+    lyrics = dict(sources.get(target_source) or ({} if source else (dna.get("lyrics") or {})))
     cues = list(lyrics.get("cues") or [])
     if not cues:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No transcribed lyrics found; run Transcribe Lyrics first.",
+            detail="No transcribed lyrics found; run Transcribe Lyrics or Fetch Official first.",
         )
 
     detected_language = str(lyrics.get("detected_language") or "auto")
     pending_cues = (
-        cues if force else [c for c in cues if _needs_romanize(c, detected_language)]
+        cues if force else [c for c in cues if _needs_romanize(c, detected_language, target=target)]
     )
     if not pending_cues:
         return {
             "cached": True,
             "status": "ok",
+            "source": target_source,
             "translated_count": len(cues),
             "untranslated_count": 0,
             "lyrics": lyrics,
@@ -750,7 +804,9 @@ def romanize_track_lyrics(
             detail=f"Groq romanization failed: {exc}",
         ) from exc
 
-    untranslated_count = sum(1 for c in updated_subset if _needs_romanize(c, detected_language))
+    untranslated_count = sum(
+        1 for c in updated_subset if _needs_romanize(c, detected_language, target=target)
+    )
     translated_count = len(updated_subset) - untranslated_count
     rom_status = (
         "ok"
@@ -760,13 +816,16 @@ def romanize_track_lyrics(
 
     updated_by_id = {int(c["id"]): c for c in updated_subset}
     lyrics["cues"] = [updated_by_id.get(int(c["id"]), c) for c in cues]
-    dna["lyrics"] = lyrics
+    save_lyrics_source(
+        dna, target_source, lyrics, make_active=(target_source == active_source)
+    )
     track.song_dna = dna
     flag_modified(track, "song_dna")
     db.commit()
     return {
         "cached": False,
         "status": rom_status,
+        "source": target_source,
         "translated_count": translated_count,
         "untranslated_count": untranslated_count,
         "lyrics": lyrics,
@@ -780,12 +839,16 @@ def export_track_lyrics(
     format: Annotated[Literal["lrc", "srt"], Query()] = "lrc",
     tempo_ratio: Annotated[float, Query(gt=0.25, le=2.5)] = 1.0,
     mode: Annotated[Literal["original", "romanized", "english"], Query()] = "original",
+    source: Annotated[Literal["official", "wc"] | None, Query()] = None,
 ) -> Response:
     track = db.get(Track, track_id)
     if track is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Track not found")
 
-    lyrics = (track.song_dna or {}).get("lyrics") or {}
+    dna = dict(track.song_dna or {})
+    sources, active_source = get_lyrics_sources(dna)
+    target_source = source or active_source
+    lyrics = sources.get(target_source) or ({} if source else (dna.get("lyrics") or {}))
     cues = list(lyrics.get("cues") or [])
     if not cues:
         raise HTTPException(

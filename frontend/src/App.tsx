@@ -25,6 +25,7 @@ import {
   remixAudioUrl,
   remixRecipeUrl,
   romanizeLyrics,
+  selectLyricsSource,
   separateTrack,
   trackCoverUrl,
   transcribeLyrics,
@@ -33,13 +34,18 @@ import {
 } from "./api/client";
 import { getTrackInitials } from "./components/CoverArt";
 import { ItunesEnrichModal } from "./components/ItunesEnrichModal";
-import { LyricsPanel } from "./components/LyricsPanel";
 import { RemixStudioPanel } from "./components/RemixStudioPanel";
 import { SongDnaPanel } from "./components/SongDnaPanel";
 import { FloatingToastStack, type StudioToast } from "./components/studio/FloatingToastStack";
 import { activeGlassPillStyle, FrostedGlassLayer } from "./components/studio/FrostedGlassSurface";
 import FloatingTransportDock from "./components/studio/FloatingTransportDock";
 import LibrarySidebar, { type LibraryTrackItem } from "./components/studio/LibrarySidebar";
+import {
+  LyricsCanvas,
+  LyricsControlRail,
+  type LyricsDisplayLanguage,
+  type LyricsDisplayLayout,
+} from "./components/studio/LyricsStage";
 import MarqueeText from "./components/studio/MarqueeText";
 import MiniDiscProgress from "./components/studio/MiniDiscProgress";
 import type { PreviewStatus } from "./components/studio/PresetsStudio";
@@ -60,12 +66,14 @@ import type {
   AmbienceItem,
   IntentPayload,
   JobEvent,
+  LyricsSourceKey,
   PlanResponse,
   Preset,
   RemixItem,
   RemixPlan,
   SpatialMode,
   Track,
+  TrackLyrics,
   TrackUploadResponse,
   WhisperLanguage,
   WhisperModel,
@@ -166,6 +174,11 @@ export function App() {
   const [transcribingLyrics, setTranscribingLyrics] = useState(false);
   const [importingLyrics, setImportingLyrics] = useState(false);
   const [romanizingLyrics, setRomanizingLyrics] = useState(false);
+  const [lyricsSourceByTrack, setLyricsSourceByTrack] = useState<Record<string, LyricsSourceKey>>({});
+  const [lyricsDisplayLang, setLyricsDisplayLang] = useState<LyricsDisplayLanguage>("original");
+  const [lyricsDisplayLayout, setLyricsDisplayLayout] = useState<LyricsDisplayLayout>("list");
+  const [lyricsAutoScroll, setLyricsAutoScroll] = useState(true);
+  const [lyricsShowTimestamps, setLyricsShowTimestamps] = useState(true);
   const [playbackTimeSec, setPlaybackTimeSec] = useState(0);
   const [seekRequest, setSeekRequest] = useState<{ time: number; seq: number } | null>(null);
   const [clearNoticeSignal, setClearNoticeSignal] = useState(0);
@@ -460,10 +473,14 @@ export function App() {
     }
   }
 
-  async function handleOffsetLyrics(track: Track, nextOffsetSec: number) {
+  async function handleOffsetLyrics(
+    track: Track,
+    nextOffsetSec: number,
+    source?: LyricsSourceKey,
+  ) {
     setError(null);
     try {
-      await updateLyricsOffset(track.id, nextOffsetSec);
+      await updateLyricsOffset(track.id, nextOffsetSec, source);
       await refreshTracks(track.id);
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : "Failed to update lyrics offset.");
@@ -503,16 +520,23 @@ export function App() {
     }
   }
 
-  async function handleRomanizeLyrics(track: Track) {
+  async function handleRomanizeLyrics(
+    track: Track,
+    opts: {
+      force?: boolean;
+      source?: LyricsSourceKey;
+      target?: "all" | "hinglish" | "english";
+    } = {},
+  ) {
     setRomanizingLyrics(true);
     setError(null);
     try {
-      const res = await romanizeLyrics(track.id);
+      const res = await romanizeLyrics(track.id, opts);
       await refreshTracks(track.id);
       if (res.status === "partial") {
         pushToast(
           "warning",
-          `Romanized ${res.translated_count ?? 0} lines, but ${res.untranslated_count ?? 0} lines stayed untranslated. Click Romanize again to retry.`,
+          `Romanized ${res.translated_count ?? 0} lines, but ${res.untranslated_count ?? 0} lines stayed untranslated. Click Re-translate to retry.`,
         );
       } else if (res.status === "failed") {
         pushToast("error", "Groq could not romanize these lyrics. Please try again.");
@@ -521,6 +545,15 @@ export function App() {
       setError(err instanceof ApiError ? err.detail : "Failed to romanize/translate lyrics.");
     } finally {
       setRomanizingLyrics(false);
+    }
+  }
+
+  async function handleSelectLyricsSource(track: Track, source: LyricsSourceKey) {
+    setLyricsSourceByTrack((prev) => ({ ...prev, [track.id]: source }));
+    try {
+      await selectLyricsSource(track.id, source);
+    } catch {
+      // Non-fatal: local source selection stays responsive
     }
   }
 
@@ -893,6 +926,30 @@ export function App() {
     vinylMood,
   );
 
+  const selectedLyricsBundle = useMemo((): {
+    official?: TrackLyrics;
+    wc?: TrackLyrics;
+    activeSource: LyricsSourceKey;
+    activeLyrics?: TrackLyrics;
+  } => {
+    if (!selectedTrack) return { activeSource: "official" };
+    const dna = selectedTrack.song_dna;
+    const sources = dna?.lyrics_sources;
+    const legacy = dna?.lyrics;
+    const legacyIsOfficial =
+      legacy?.source === "lrclib" ||
+      legacy?.source === "imported_lrc" ||
+      legacy?.source === "imported_srt";
+    const official = sources?.official ?? (legacy && legacyIsOfficial ? legacy : undefined);
+    const wc = sources?.wc ?? (legacy && !legacyIsOfficial ? legacy : undefined);
+    const activeSource: LyricsSourceKey =
+      lyricsSourceByTrack[selectedTrack.id] ??
+      dna?.lyrics_active_source ??
+      (official ? "official" : wc ? "wc" : "official");
+    const activeLyrics = activeSource === "official" ? official : wc;
+    return { official, wc, activeSource, activeLyrics };
+  }, [selectedTrack, lyricsSourceByTrack]);
+
   const navActiveStyle = activeGlassPillStyle(activeAccentColor);
 
   return (
@@ -971,7 +1028,7 @@ export function App() {
         <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
           <main
             className={
-              activeView === "studio" && selectedTrack
+              (activeView === "studio" || activeView === "lyrics") && selectedTrack
                 ? "flex-1 min-h-0 flex flex-col overflow-hidden pl-7 pr-5 pt-[72px] pb-[128px] gap-3"
                 : "flex-1 min-h-0 overflow-y-auto pl-7 pr-5 pt-[76px] pb-40 space-y-4"
             }
@@ -1081,31 +1138,30 @@ export function App() {
               )}
 
               {activeView === "lyrics" && (
-                <LyricsPanel
-                  trackId={selectedTrack.id}
-                  trackReady={selectedTrack.status === "ready"}
-                  stemsCached={selectedTrack.stems_cached}
-                  lyrics={selectedTrack.song_dna?.lyrics}
-                  currentTimeSec={playbackTimeSec}
-                  activeTempoRatio={activeTempoRatio}
-                  fullHeight
-                  transcribing={transcribingLyrics}
-                  separating={separating}
-                  importing={importingLyrics}
-                  fetching={fetchingLyrics}
-                  romanizing={romanizingLyrics}
-                  onFetchOfficial={() => void handleFetchLyrics(selectedTrack)}
-                  onSeparate={() => void handleSeparate(selectedTrack)}
-                  onTranscribe={(lang, model) =>
-                    void handleTranscribeLyrics(selectedTrack, lang, model)
-                  }
-                  onImportLrc={(lrcText) => handleImportLrc(selectedTrack, lrcText)}
-                  onRomanize={() => void handleRomanizeLyrics(selectedTrack)}
-                  onUpdateOffset={(nextOffset) => void handleOffsetLyrics(selectedTrack, nextOffset)}
-                  onSeekTo={(time) =>
-                    setSeekRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))
-                  }
-                />
+                <div className="flex h-full min-h-0 flex-col">
+                  <LyricsCanvas
+                    lyrics={selectedLyricsBundle.activeLyrics}
+                    activeSource={selectedLyricsBundle.activeSource}
+                    displayLang={lyricsDisplayLang}
+                    displayLayout={lyricsDisplayLayout}
+                    autoScroll={lyricsAutoScroll}
+                    showTimestamps={lyricsShowTimestamps}
+                    currentTimeSec={playbackTimeSec}
+                    activeTempoRatio={activeTempoRatio}
+                    accentColor={activeAccentColor}
+                    coverUrl={
+                      selectedTrack.song_dna?.metadata?.has_cover
+                        ? trackCoverUrl(
+                            selectedTrack.id,
+                            selectedTrack.song_dna?.metadata?.cover_version,
+                          )
+                        : null
+                    }
+                    onSeekTo={(time) =>
+                      setSeekRequest((prev) => ({ time, seq: (prev?.seq ?? 0) + 1 }))
+                    }
+                  />
+                </div>
               )}
             </>
           ) : (
@@ -1200,9 +1256,54 @@ export function App() {
           />
         </div>
 
-        {/* Right Column: Dedicated RemixSleeveDeck (340px-360px, flush full-height with internal All Editions scroll) */}
-        <aside className="hidden lg:flex h-full min-h-0 w-[340px] xl:w-[360px] shrink-0 flex-col overflow-hidden">
+        {/* Right Column: LyricsControlRail on Lyrics tab, RemixSleeveDeck otherwise */}
+        <aside className="hidden lg:flex h-full min-h-0 w-[320px] xl:w-[340px] shrink-0 flex-col overflow-hidden">
           {selectedTrack ? (
+            activeView === "lyrics" ? (
+              <LyricsControlRail
+                trackId={selectedTrack.id}
+                trackReady={selectedTrack.status === "ready"}
+                stemsCached={selectedTrack.stems_cached}
+                officialLyrics={selectedLyricsBundle.official}
+                wcLyrics={selectedLyricsBundle.wc}
+                activeSource={selectedLyricsBundle.activeSource}
+                displayLang={lyricsDisplayLang}
+                displayLayout={lyricsDisplayLayout}
+                autoScroll={lyricsAutoScroll}
+                showTimestamps={lyricsShowTimestamps}
+                activeTempoRatio={activeTempoRatio}
+                accentColor={activeAccentColor}
+                fetching={fetchingLyrics}
+                transcribing={transcribingLyrics}
+                separating={separating}
+                importing={importingLyrics}
+                romanizing={romanizingLyrics}
+                onSelectSource={(src) => void handleSelectLyricsSource(selectedTrack, src)}
+                onChangeDisplayLang={setLyricsDisplayLang}
+                onChangeDisplayLayout={setLyricsDisplayLayout}
+                onToggleAutoScroll={setLyricsAutoScroll}
+                onToggleTimestamps={setLyricsShowTimestamps}
+                onFetchOfficial={() => void handleFetchLyrics(selectedTrack)}
+                onSeparate={() => void handleSeparate(selectedTrack)}
+                onTranscribe={(lang, model) =>
+                  void handleTranscribeLyrics(selectedTrack, lang, model)
+                }
+                onImportLrc={(lrcText) => handleImportLrc(selectedTrack, lrcText)}
+                onRomanize={(opts) =>
+                  void handleRomanizeLyrics(selectedTrack, {
+                    ...opts,
+                    source: selectedLyricsBundle.activeSource,
+                  })
+                }
+                onUpdateOffset={(nextOffset) =>
+                  void handleOffsetLyrics(
+                    selectedTrack,
+                    nextOffset,
+                    selectedLyricsBundle.activeSource,
+                  )
+                }
+              />
+            ) : (
             <RemixSleeveDeck
               remixes={sleeveItems}
               activeRemixId={activeRemixId}
@@ -1227,6 +1328,7 @@ export function App() {
                 }
               }}
             />
+            )
           ) : (
             <div className="flex flex-1 items-center justify-center rounded-3xl border border-white/10 bg-[#0d1118]/75 p-6 text-center text-xs text-zinc-500">
               Select a track from Your Library to view or generate remixes.

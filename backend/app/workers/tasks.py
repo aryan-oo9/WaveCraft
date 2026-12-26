@@ -14,7 +14,12 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.audio.analysis import ANALYSIS_VERSION, analyze_audio_file
-from app.audio.lyrics import LYRICS_VERSION, chunk_segments_to_cues, transcribe_vocals_from_stems
+from app.audio.lyrics import (
+    LYRICS_VERSION,
+    chunk_segments_to_cues,
+    save_lyrics_source,
+    transcribe_vocals_from_stems,
+)
 from app.audio.render import render_audio
 from app.audio.separation import DEFAULT_STEM_MODEL, separate_track_stems
 from app.audio.structure import STRUCTURE_VERSION, analyze_structure_from_stems
@@ -562,7 +567,7 @@ def transcribe_lyrics_job(
 
             cues = chunk_segments_to_cues(raw.get("segments") or [])
             lang_prob = float(raw.get("language_probability") or 0.0)
-            dna["lyrics"] = {
+            wc_payload = {
                 "version": LYRICS_VERSION,
                 "source": "whisper",
                 "model": raw.get("model", "large-v3-turbo"),
@@ -574,6 +579,7 @@ def transcribe_lyrics_job(
                 "wall_time_sec": raw.get("wall_time_sec"),
                 "cues": cues,
             }
+            save_lyrics_source(dna, "wc", wc_payload, make_active=True)
             track.song_dna = dna
             flag_modified(track, "song_dna")
 

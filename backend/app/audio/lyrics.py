@@ -56,6 +56,10 @@ SUPPORTED_WHISPER_LANGUAGES: dict[str, str] = {
 }
 
 _LRC_LINE_RE = re.compile(r"^\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]\s*(.*)$")
+_SRT_TS_RE = re.compile(
+    r"^(\d{2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2})[,.](\d{3})"
+)
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
 _NOISE_BRACKETS_RE = re.compile(r"[\(\[][^)\]]*[\)\]]")
 _EXT_RE = re.compile(r"\.(?:mp3|wav|flac|m4a|opus|ogg)$", re.IGNORECASE)
 _FEAT_RE = re.compile(r"\b(?:ft\.?|feat\.?)\b.*$", re.IGNORECASE)
@@ -114,6 +118,114 @@ def parse_lrc_to_cues(
             }
         )
     return cues
+
+
+def _parse_srt_hms(h: str, m: str, s: str, ms: str) -> float:
+    return round(int(h) * 3600.0 + int(m) * 60.0 + int(s) + int(ms) / 1000.0, 3)
+
+
+def parse_srt_to_cues(
+    srt_text: str,
+    duration_sec: float | None = None,
+) -> list[dict[str, Any]]:
+    """Parse SubRip (.srt) blocks into WaveCraft cue dicts."""
+    blocks = re.split(r"\r?\n\s*\r?\n", srt_text.strip())
+    cues: list[dict[str, Any]] = []
+    cue_id = 1
+    for block in blocks:
+        lines = [ln.strip() for ln in block.splitlines() if ln.strip()]
+        if not lines:
+            continue
+        ts_idx = 0
+        if not _SRT_TS_RE.match(lines[0]) and len(lines) > 1 and _SRT_TS_RE.match(lines[1]):
+            ts_idx = 1
+        m = _SRT_TS_RE.match(lines[ts_idx])
+        if not m:
+            continue
+        start = _parse_srt_hms(m.group(1), m.group(2), m.group(3), m.group(4))
+        end = _parse_srt_hms(m.group(5), m.group(6), m.group(7), m.group(8))
+        if duration_sec is not None:
+            start = min(start, float(duration_sec))
+            end = min(end, float(duration_sec))
+        text = " ".join(_HTML_TAG_RE.sub("", ln).strip() for ln in lines[ts_idx + 1 :]).strip()
+        if not text:
+            continue
+        cues.append(
+            {
+                "id": cue_id,
+                "start": start,
+                "end": round(max(start + 0.1, end), 3),
+                "text": text,
+                "words": [],
+            }
+        )
+        cue_id += 1
+    return cues
+
+
+def parse_lyrics_text_to_cues(
+    raw_text: str,
+    duration_sec: float | None = None,
+) -> tuple[list[dict[str, Any]], str]:
+    """Parse either LRC or SRT text into cues and return (cues, source_tag)."""
+    lrc_cues = parse_lrc_to_cues(raw_text, duration_sec=duration_sec)
+    if lrc_cues:
+        return lrc_cues, "imported_lrc"
+    srt_cues = parse_srt_to_cues(raw_text, duration_sec=duration_sec)
+    if srt_cues:
+        return srt_cues, "imported_srt"
+    return [], "imported_lrc"
+
+
+def source_key_for_lyrics(lyrics: dict[str, Any] | None) -> str:
+    """Map a lyrics payload's source field to 'official' or 'wc'."""
+    src = str((lyrics or {}).get("source") or "").lower()
+    if src in {"lrclib", "imported_lrc", "imported_srt", "official"}:
+        return "official"
+    return "wc"
+
+
+def get_lyrics_sources(dna: dict[str, Any] | None) -> tuple[dict[str, dict[str, Any]], str]:
+    """Return (sources_dict, active_source) with backward-compat migration from dna['lyrics']."""
+    raw_dna = dna or {}
+    raw_sources = raw_dna.get("lyrics_sources") or {}
+    sources: dict[str, dict[str, Any]] = {
+        k: dict(v)
+        for k, v in raw_sources.items()
+        if k in {"official", "wc"} and isinstance(v, dict)
+    }
+    legacy = raw_dna.get("lyrics")
+    if isinstance(legacy, dict) and legacy.get("cues"):
+        legacy_key = source_key_for_lyrics(legacy)
+        if legacy_key not in sources:
+            sources[legacy_key] = dict(legacy)
+
+    active = str(raw_dna.get("lyrics_active_source") or "")
+    if active not in {"official", "wc"} or active not in sources:
+        if "official" in sources:
+            active = "official"
+        elif "wc" in sources:
+            active = "wc"
+        else:
+            active = "official"
+    return sources, active
+
+
+def save_lyrics_source(
+    dna: dict[str, Any],
+    source_key: str,
+    payload: dict[str, Any],
+    make_active: bool = True,
+) -> dict[str, Any]:
+    """Store a lyrics source ('official' or 'wc') without overwriting the other source."""
+    sources, active = get_lyrics_sources(dna)
+    sources[source_key] = dict(payload)
+    dna["lyrics_sources"] = sources
+    next_active = source_key if make_active else active
+    dna["lyrics_active_source"] = next_active
+    if next_active in sources:
+        dna["lyrics"] = sources[next_active]
+    return sources
 
 
 def _query_lrclib(
@@ -526,14 +638,20 @@ def _call_groq_romanize_batch(
     raise last_exc
 
 
-def _needs_romanize(cue: dict[str, Any], detected_language: str) -> bool:
+def _needs_romanize(
+    cue: dict[str, Any],
+    detected_language: str,
+    target: str = "all",
+) -> bool:
     rom = str(cue.get("text_romanized") or "").strip()
     eng = str(cue.get("text_english") or "").strip()
-    if not rom or not eng:
-        return True
-    if detected_language != "en" and any(ord(ch) > 127 for ch in rom):
-        return True
-    return False
+    need_rom = (not rom) or (detected_language != "en" and any(ord(ch) > 127 for ch in rom))
+    need_eng = not eng
+    if target == "hinglish":
+        return need_rom
+    if target == "english":
+        return need_eng
+    return need_rom or need_eng
 
 
 def _match_is_valid(match: dict[str, Any], detected_language: str) -> bool:
