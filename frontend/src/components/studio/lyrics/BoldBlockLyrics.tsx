@@ -9,25 +9,39 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from 'react';
+import {
+  LOOKAHEAD,
+  cueTimeToPlayerTime,
+  detectScript,
+  effectiveCueEnd,
+  findLastStartedIndex,
+  resolveCueTime,
+  resolveStage,
+  tokenize,
+  type LyricCue,
+  type LyricWord,
+  type Script,
+  type StageMode,
+} from './lyricsShared';
 
-/* ============================================================================
- * Shared contract (reused by Kinetic Lyrics Styles #2–#7)
- * ========================================================================== */
-
-export interface LyricWord {
-  text: string;
-  start: number; // seconds, same timeline as the cues
-  end: number;
-}
-
-export interface LyricCue {
-  id: string | number;
-  start: number;
-  end: number; // pass end <= start when unknown (plain .lrc)
-  text: string;
-  words?: LyricWord[];
-  emphasisWords?: string[];
-}
+export {
+  FALLBACK_CUE_LEN,
+  INTERLUDE_DELAY,
+  INTERLUDE_MIN_GAP,
+  LOOKAHEAD,
+  OUTRO_DELAY,
+  cueTimeToPlayerTime,
+  detectScript,
+  effectiveCueEnd,
+  findLastStartedIndex,
+  resolveCueTime,
+  resolveStage,
+  tokenize,
+  type LyricCue,
+  type LyricWord,
+  type Script,
+  type StageMode,
+} from './lyricsShared';
 
 export interface BoldBlockLyricsProps {
   cues: LyricCue[];
@@ -50,92 +64,17 @@ export interface BoldBlockLyricsProps {
   className?: string;
 }
 
-/* ============================================================================
- * Pure helpers: time
- * ========================================================================== */
-
-const LOOKAHEAD = 0.08;
-const INTERLUDE_MIN_GAP = 4;
-const INTERLUDE_DELAY = 0.6;
-const OUTRO_DELAY = 1.5;
-const FALLBACK_CUE_LEN = 4.5;
-
-export function resolveCueTime(
-  rawPlayerSec: number,
-  tempoRatio = 1,
-  syncOffsetSec = 0,
-  cuesAlreadyScaled = false,
-): number {
-  return (cuesAlreadyScaled ? rawPlayerSec : rawPlayerSec * tempoRatio) + syncOffsetSec;
-}
-
-export function cueTimeToPlayerTime(
-  cueSec: number,
-  tempoRatio = 1,
-  syncOffsetSec = 0,
-  cuesAlreadyScaled = false,
-): number {
-  const t = cueSec - syncOffsetSec;
-  return cuesAlreadyScaled ? t : t / (tempoRatio || 1);
-}
-
-export function effectiveCueEnd(cues: LyricCue[], i: number, durationCueSec = Infinity): number {
-  const cue = cues[i];
-  if (cue.end > cue.start) return cue.end;
-  const limit = cues[i + 1]?.start ?? (durationCueSec > cue.start ? durationCueSec : Infinity);
-  return Math.min(limit, cue.start + FALLBACK_CUE_LEN);
-}
-
-/** Binary search: last cue that has started (with lookahead), or -1. */
-export function findLastStartedIndex(cues: LyricCue[], t: number): number {
-  let lo = 0;
-  let hi = cues.length - 1;
-  let found = -1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if (cues[mid].start - LOOKAHEAD <= t) {
-      found = mid;
-      lo = mid + 1;
-    } else hi = mid - 1;
-  }
-  return found;
-}
-
 /** Index of the cue being sung at cue-time t, or -1. `cues` must be sorted by start. */
 export function resolveActiveCueIndex(cues: LyricCue[], t: number, durationCueSec = Infinity): number {
   const i = findLastStartedIndex(cues, t);
   return i >= 0 && t < effectiveCueEnd(cues, i, durationCueSec) ? i : -1;
 }
 
-export type StageMode = 'empty' | 'pre-intro' | 'active' | 'interlude' | 'outro';
-
-export function resolveStage(cues: LyricCue[], t: number, durationCueSec = Infinity) {
-  if (!cues.length) return { mode: 'empty' as StageMode, index: -1 };
-  const index = findLastStartedIndex(cues, t);
-  if (index < 0) return { mode: 'pre-intro' as StageMode, index };
-  const end = effectiveCueEnd(cues, index, durationCueSec);
-  const next = cues[index + 1];
-  let mode: StageMode = 'active';
-  if (!next) {
-    if (t > end + OUTRO_DELAY) mode = 'outro';
-  } else if (next.start - end >= INTERLUDE_MIN_GAP && t > end + INTERLUDE_DELAY) {
-    mode = 'interlude';
-  }
-  return { mode, index };
-}
-
 /* ============================================================================
  * Pure helpers: text, word timing
  * ========================================================================== */
 
-export type Script = 'latin' | 'indic' | 'arabic';
 export type ContainerBucket = 'sm' | 'md' | 'lg';
-
-export function detectScript(text: string): Script {
-  if (/[\u0600-\u06FF]/.test(text)) return 'arabic';
-  if (/[\u0900-\u0D7F]/.test(text)) return 'indic';
-  return 'latin';
-}
 
 const segmenter =
   typeof Intl !== 'undefined' && 'Segmenter' in Intl
@@ -146,17 +85,6 @@ const graphemeLength = (s: string) => (segmenter ? Array.from(segmenter.segment(
 
 /** Lower-case, letters + combining marks + digits only (keeps Indic matras). */
 const normalize = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
-
-/** Whitespace split; standalone punctuation sticks to the previous word. */
-export function tokenize(text: string): string[] {
-  const out: string[] = [];
-  for (const raw of text.trim().split(/\s+/)) {
-    if (!raw) continue;
-    if (out.length && !normalize(raw)) out[out.length - 1] += ` ${raw}`;
-    else out.push(raw);
-  }
-  return out;
-}
 
 /**
  * One timing per display token. Uses cue.words when the count matches the tokens;
