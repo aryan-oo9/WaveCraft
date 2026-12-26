@@ -24,15 +24,17 @@ import {
   tokenize,
   type LyricCue as BoldBlockCue,
 } from "./lyrics/BoldBlockLyrics";
+import { TypewriterLyrics } from "./lyrics/TypewriterLyrics";
 
 export type LyricsDisplayLanguage = "original" | "hinglish" | "english";
-export type LyricsStyleId = "list" | "focus" | "bold-block";
+export type LyricsStyleId = "list" | "focus" | "bold-block" | "typewriter";
 export type LyricsDisplayLayout = LyricsStyleId;
 
 export const LYRICS_STYLE_OPTIONS: ReadonlyArray<{ id: LyricsStyleId; label: string }> = [
   { id: "list", label: "List" },
   { id: "focus", label: "Focus" },
   { id: "bold-block", label: "Bold Block" },
+  { id: "typewriter", label: "Typewriter" },
 ];
 
 const SOUTH_ASIAN_LANGUAGES: Array<{ code: WhisperLanguage; label: string }> = [
@@ -210,23 +212,41 @@ export function LyricsCanvas({
         />
       </div>
 
-      {displayLayout === "bold-block" ? (
-        <div className="relative z-10 flex-1 min-h-0 h-full pb-20">
-          <BoldBlockLyrics
-            cues={boldBlockCues}
-            currentTimeSec={currentTimeSec}
-            getCurrentTime={getCurrentTime}
-            durationSec={durationSec}
-            isPlaying={isPlaying}
-            tempoRatio={ratio}
-            syncOffsetSec={syncOffset}
-            cuesAlreadyScaled={false}
-            accentColor={accentColor}
-            coverUrl={coverUrl}
-            showTimestamps={showTimestamps}
-            onSeek={onSeekTo}
-            className="h-full"
-          />
+      {displayLayout === "bold-block" || displayLayout === "typewriter" ? (
+        <div className="relative z-10 flex-1 min-h-0 h-full min-h-[360px] pb-20">
+          {displayLayout === "bold-block" ? (
+            <BoldBlockLyrics
+              cues={boldBlockCues}
+              currentTimeSec={currentTimeSec}
+              getCurrentTime={getCurrentTime}
+              durationSec={durationSec}
+              isPlaying={isPlaying}
+              tempoRatio={ratio}
+              syncOffsetSec={syncOffset}
+              cuesAlreadyScaled={false}
+              accentColor={accentColor}
+              coverUrl={coverUrl}
+              showTimestamps={showTimestamps}
+              onSeek={onSeekTo}
+              className="h-full"
+            />
+          ) : (
+            <TypewriterLyrics
+              cues={boldBlockCues}
+              currentTimeSec={currentTimeSec}
+              getCurrentTime={getCurrentTime}
+              durationSec={durationSec}
+              isPlaying={isPlaying}
+              tempoRatio={ratio}
+              syncOffsetSec={syncOffset}
+              cuesAlreadyScaled={false}
+              accentColor={accentColor}
+              coverUrl={coverUrl}
+              showTimestamps={showTimestamps}
+              onSeek={onSeekTo}
+              className="h-full"
+            />
+          )}
         </div>
       ) : (
         <>
