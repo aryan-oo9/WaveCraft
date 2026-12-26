@@ -24,11 +24,18 @@ import {
   tokenize,
   type LyricCue as BoldBlockCue,
 } from "./lyrics/BoldBlockLyrics";
+import { DualScriptLyrics, type LyricLang } from "./lyrics/DualScriptLyrics";
 import { KaraokeWipeLyrics } from "./lyrics/KaraokeWipeLyrics";
 import { TypewriterLyrics } from "./lyrics/TypewriterLyrics";
 
 export type LyricsDisplayLanguage = "original" | "hinglish" | "english";
-export type LyricsStyleId = "list" | "focus" | "bold-block" | "typewriter" | "karaoke-wipe";
+export type LyricsStyleId =
+  | "list"
+  | "focus"
+  | "bold-block"
+  | "typewriter"
+  | "karaoke-wipe"
+  | "dual-script";
 export type LyricsDisplayLayout = LyricsStyleId;
 
 export const LYRICS_STYLE_OPTIONS: ReadonlyArray<{ id: LyricsStyleId; label: string }> = [
@@ -37,6 +44,7 @@ export const LYRICS_STYLE_OPTIONS: ReadonlyArray<{ id: LyricsStyleId; label: str
   { id: "bold-block", label: "Bold Block" },
   { id: "typewriter", label: "Typewriter" },
   { id: "karaoke-wipe", label: "Karaoke Wipe" },
+  { id: "dual-script", label: "Dual Script" },
 ];
 
 const SOUTH_ASIAN_LANGUAGES: Array<{ code: WhisperLanguage; label: string }> = [
@@ -152,6 +160,40 @@ export function LyricsCanvas({
     });
   }, [cues, displayLang, lyrics?.source]);
 
+  const dualScriptTracks = useMemo<Partial<Record<LyricLang, BoldBlockCue[]>>>(() => {
+    if (!cues.length) return {};
+    const isPlainLrc = lyrics?.source === "lrclib" || lyrics?.source === "imported_lrc";
+    const adapt = (lang: LyricsDisplayLanguage): BoldBlockCue[] =>
+      cues.map((cue) => {
+        const text = resolveCueText(cue, lang);
+        const end = isPlainLrc || cue.end <= cue.start ? cue.start : cue.end;
+        const rawWords = cue.words ?? [];
+        const canUseWords =
+          rawWords.length > 0 &&
+          (lang === "original" || rawWords.length === tokenize(text).length);
+        return {
+          id: cue.id,
+          start: cue.start,
+          end,
+          text,
+          words: canUseWords
+            ? rawWords.map((w) => ({ text: w.word, start: w.start, end: w.end }))
+            : undefined,
+        };
+      });
+
+    const out: Partial<Record<LyricLang, BoldBlockCue[]>> = {
+      original: adapt("original"),
+    };
+    if (cues.some((c) => Boolean(c.text_romanized))) {
+      out.hinglish = adapt("hinglish");
+    }
+    if (cues.some((c) => Boolean(c.text_english))) {
+      out.english = adapt("english");
+    }
+    return out;
+  }, [cues, lyrics?.source]);
+
   const activeCueId =
     cues.find((c) => effectiveOriginalTime >= c.start && effectiveOriginalTime <= c.end)?.id ??
     null;
@@ -216,7 +258,8 @@ export function LyricsCanvas({
 
       {displayLayout === "bold-block" ||
       displayLayout === "typewriter" ||
-      displayLayout === "karaoke-wipe" ? (
+      displayLayout === "karaoke-wipe" ||
+      displayLayout === "dual-script" ? (
         <div className="relative z-10 flex-1 min-h-0 h-full min-h-[360px] pb-20">
           {displayLayout === "bold-block" ? (
             <BoldBlockLyrics
@@ -250,9 +293,25 @@ export function LyricsCanvas({
               onSeek={onSeekTo}
               className="h-full"
             />
-          ) : (
+          ) : displayLayout === "karaoke-wipe" ? (
             <KaraokeWipeLyrics
               cues={boldBlockCues}
+              currentTimeSec={currentTimeSec}
+              getCurrentTime={getCurrentTime}
+              durationSec={durationSec}
+              isPlaying={isPlaying}
+              tempoRatio={ratio}
+              syncOffsetSec={syncOffset}
+              cuesAlreadyScaled={false}
+              accentColor={accentColor}
+              coverUrl={coverUrl}
+              showTimestamps={showTimestamps}
+              onSeek={onSeekTo}
+              className="h-full"
+            />
+          ) : (
+            <DualScriptLyrics
+              tracks={dualScriptTracks}
               currentTimeSec={currentTimeSec}
               getCurrentTime={getCurrentTime}
               durationSec={durationSec}
