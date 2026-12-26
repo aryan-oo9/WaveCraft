@@ -124,12 +124,9 @@ def main() -> int:
         beam_size=5,
         word_timestamps=True,
         condition_on_previous_text=False,
-        vad_filter=True,
-        vad_parameters={
-            "min_silence_duration_ms": 600,
-            "speech_pad_ms": 250,
-            "threshold": 0.35,
-        },
+        repetition_penalty=1.0,
+        compression_ratio_threshold=2.9,
+        vad_filter=False,
     )
 
     segments_out: list[dict] = []
