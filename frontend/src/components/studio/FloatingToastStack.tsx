@@ -38,18 +38,18 @@ interface JobToastState {
 
 const TOAST_STYLES = `
 @keyframes ft-in {
-  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+  from { opacity: 0; transform: translateY(-130%) scale(0.96); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 @keyframes ft-out {
   from { opacity: 1; transform: translateY(0) scale(1); }
-  to { opacity: 0; transform: translateY(-6px) scale(0.98); }
+  to { opacity: 0; transform: translateY(-130%) scale(0.96); }
 }
 .ft-in {
-  animation: ft-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: ft-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .ft-out {
-  animation: ft-out 180ms cubic-bezier(0.4, 0, 1, 1) both;
+  animation: ft-out 260ms cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 @media (prefers-reduced-motion: reduce) {
   .ft-in, .ft-out { animation: none !important; }
@@ -80,7 +80,7 @@ function NotificationToastItem({
       const reduced =
         typeof window !== "undefined" &&
         window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-      const t = window.setTimeout(() => onDismissRef.current(toast.id), reduced ? 0 : 180);
+      const t = window.setTimeout(() => onDismissRef.current(toast.id), reduced ? 0 : 260);
       return () => window.clearTimeout(t);
     }
   }, [exiting, toast.id]);
