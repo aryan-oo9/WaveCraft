@@ -123,7 +123,13 @@ export async function importLrcLyrics(
 export async function romanizeLyrics(
   trackId: string,
   force = false,
-): Promise<{ cached: boolean; lyrics: import("../types/wavecraft").TrackLyrics }> {
+): Promise<{
+  cached: boolean;
+  status?: "ok" | "partial" | "failed";
+  translated_count?: number;
+  untranslated_count?: number;
+  lyrics: import("../types/wavecraft").TrackLyrics;
+}> {
   const res = await fetch(
     `/api/tracks/${encodeURIComponent(trackId)}/lyrics/romanize${force ? "?force=true" : ""}`,
     { method: "POST" },
@@ -131,6 +137,9 @@ export async function romanizeLyrics(
   if (!res.ok) throw await parseError(res);
   return (await res.json()) as {
     cached: boolean;
+    status?: "ok" | "partial" | "failed";
+    translated_count?: number;
+    untranslated_count?: number;
     lyrics: import("../types/wavecraft").TrackLyrics;
   };
 }

@@ -323,3 +323,122 @@ def test_batched_groq_romanization_reasoning_low_and_retry() -> None:
     assert all(c.get("model") == "openai/gpt-oss-120b" for c in calls)
     assert out[-1]["text_romanized"] == "Dil 30"
     assert out[-1]["text_english"] == "Heart 30"
+
+
+def test_groq_romanize_retries_and_splits_on_batch_failure() -> None:
+    cues = [
+        {"id": i, "start": float(i), "end": float(i) + 0.5, "text": f"ਮੁੰਡਾ {i}", "words": []}
+        for i in range(1, 16)
+    ]
+    calls: list[int] = []
+    seen_429 = False
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal seen_429
+        body = json.loads(request.content.decode("utf-8"))
+        req_items = json.loads(body["messages"][1]["content"])["items"]
+        calls.append(len(req_items))
+
+        # First call gets HTTP 429 -> automatic retry
+        if not seen_429:
+            seen_429 = True
+            return httpx.Response(429, json={"error": {"message": "rate limited"}})
+
+        # Full 15-cue batch returns truncated JSON -> triggers split-in-half fallback (7 + 8)
+        if len(req_items) == 15:
+            return httpx.Response(200, json={"choices": [{"message": {"content": '{"items": ['}}]})
+
+        out_items = [
+            {
+                "id": it["id"],
+                "romanized": f"Munda {it['id']}",
+                "english": f"Boy {it['id']}",
+            }
+            for it in req_items
+        ]
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps({"items": out_items})}}]},
+        )
+
+    mock_http = httpx.Client(transport=httpx.MockTransport(handler))
+    out = romanize_and_translate_cues(
+        cues,
+        detected_language="pa",
+        settings=Settings(groq_api_key="test-key"),
+        groq_client=mock_http,
+        retry_backoff_sec=0.0,
+    )
+    assert seen_429 is True
+    assert 7 in calls and 8 in calls
+    assert len(out) == 15
+    assert all(c["text_romanized"].startswith("Munda ") for c in out)
+    assert all(c["text_english"].startswith("Boy ") for c in out)
+
+
+def test_romanize_endpoint_reports_partial_status_when_some_cues_fail() -> None:
+    track_id = uuid4()
+    with SessionLocal() as db:
+        db.add(
+            Track(
+                id=track_id,
+                title="Vachari",
+                artist="Test",
+                file_key="tracks/vachari.mp3",
+                file_size_bytes=100,
+                content_hash=f"vachari-{track_id.hex}",
+                status="ready",
+                song_dna={
+                    "lyrics": {
+                        "version": "faster-whisper-1.2.1",
+                        "source": "whisper",
+                        "detected_language": "pa",
+                        "low_confidence": False,
+                        "cues": [
+                            {"id": 1, "start": 1.0, "end": 2.0, "text": "ਦਿਲ", "words": []},
+                            {"id": 2, "start": 2.0, "end": 3.0, "text": "ਰਾਤ", "words": []},
+                        ],
+                    }
+                },
+            )
+        )
+        db.commit()
+
+    from app.api.routes.tracks import get_settings
+
+    fastapi_app.dependency_overrides[get_settings] = lambda: Settings(groq_api_key="test-key")
+    try:
+        with patch(
+            "app.api.routes.tracks.romanize_and_translate_cues",
+            return_value=[
+                {
+                    "id": 1,
+                    "start": 1.0,
+                    "end": 2.0,
+                    "text": "ਦਿਲ",
+                    "text_romanized": "Dil",
+                    "text_english": "Heart",
+                    "words": [],
+                },
+                {
+                    "id": 2,
+                    "start": 2.0,
+                    "end": 3.0,
+                    "text": "ਰਾਤ",
+                    "words": [],
+                },
+            ],
+        ):
+            res = client.post(f"/api/tracks/{track_id}/lyrics/romanize")
+            assert res.status_code == 200
+            data = res.json()
+            assert data["status"] == "partial"
+            assert data["translated_count"] == 1
+            assert data["untranslated_count"] == 1
+    finally:
+        fastapi_app.dependency_overrides.clear()
+        with SessionLocal() as db:
+            tr = db.get(Track, track_id)
+            if tr is not None:
+                db.delete(tr)
+                db.commit()

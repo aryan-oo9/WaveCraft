@@ -33,6 +33,7 @@ from app.api.streaming import build_audio_range_response
 from app.audio.analysis import probe_audio_duration_sec
 from app.audio.lyrics import (
     SUPPORTED_WHISPER_LANGUAGES,
+    _needs_romanize,
     fetch_lrclib_synced_lyrics,
     format_lrc,
     format_srt,
@@ -718,13 +719,18 @@ def romanize_track_lyrics(
             detail="No transcribed lyrics found; run Transcribe Lyrics first.",
         )
 
+    detected_language = str(lyrics.get("detected_language") or "auto")
     pending_cues = (
-        cues
-        if force
-        else [c for c in cues if not (c.get("text_romanized") and c.get("text_english"))]
+        cues if force else [c for c in cues if _needs_romanize(c, detected_language)]
     )
     if not pending_cues:
-        return {"cached": True, "lyrics": lyrics}
+        return {
+            "cached": True,
+            "status": "ok",
+            "translated_count": len(cues),
+            "untranslated_count": 0,
+            "lyrics": lyrics,
+        }
 
     if not settings.groq_api_key.strip():
         raise HTTPException(
@@ -735,7 +741,7 @@ def romanize_track_lyrics(
     try:
         updated_subset = romanize_and_translate_cues(
             cues=pending_cues,
-            detected_language=str(lyrics.get("detected_language") or "auto"),
+            detected_language=detected_language,
             settings=settings,
         )
     except Exception as exc:
@@ -744,13 +750,27 @@ def romanize_track_lyrics(
             detail=f"Groq romanization failed: {exc}",
         ) from exc
 
+    untranslated_count = sum(1 for c in updated_subset if _needs_romanize(c, detected_language))
+    translated_count = len(updated_subset) - untranslated_count
+    rom_status = (
+        "ok"
+        if untranslated_count == 0
+        else ("failed" if translated_count == 0 else "partial")
+    )
+
     updated_by_id = {int(c["id"]): c for c in updated_subset}
     lyrics["cues"] = [updated_by_id.get(int(c["id"]), c) for c in cues]
     dna["lyrics"] = lyrics
     track.song_dna = dna
     flag_modified(track, "song_dna")
     db.commit()
-    return {"cached": False, "lyrics": lyrics}
+    return {
+        "cached": False,
+        "status": rom_status,
+        "translated_count": translated_count,
+        "untranslated_count": untranslated_count,
+        "lyrics": lyrics,
+    }
 
 
 @router.get("/{track_id}/lyrics/export")

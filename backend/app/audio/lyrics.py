@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import subprocess
 import time
@@ -13,6 +14,8 @@ import httpx
 
 from app.audio.structure import parse_progress_line
 from app.core.config import REPO_ROOT, Settings, get_settings
+
+logger = logging.getLogger("wavecraft.lyrics")
 
 LYRICS_VERSION = "faster-whisper-1.2.1"
 GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
@@ -422,19 +425,30 @@ def format_srt(
     return "\n\n".join(blocks) + ("\n" if blocks else "")
 
 
+def _strip_json_fences(raw: str) -> str:
+    text = raw.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
+        text = re.sub(r"\s*```$", "", text)
+    return text.strip()
+
+
 def _call_groq_romanize_batch(
     batch: list[dict[str, Any]],
     detected_language: str,
     settings: Settings,
     groq_client: httpx.Client | None,
+    max_retries: int = 2,
+    retry_backoff_sec: float = 0.6,
 ) -> dict[int, dict[str, Any]]:
     input_items = [{"id": c["id"], "text": c["text"]} for c in batch]
     system_msg = (
-        "You convert song lyric cues into clean Romanized Hinglish (Latin script) "
+        "You convert song lyric cues into clean Romanized Hinglish (Latin ASCII script only) "
         "and natural English translation.\n"
         f"Source language hint: {detected_language}.\n"
         "Return ONLY valid JSON with key 'items': an array of "
-        "{'id': int, 'romanized': str, 'english': str} matching every input id."
+        "{'id': int, 'romanized': str, 'english': str} matching every single input id "
+        "without skipping or merging lines."
     )
     payload: dict[str, Any] = {
         "model": settings.resolved_groq_lyrics_model,
@@ -443,6 +457,7 @@ def _call_groq_romanize_batch(
             {"role": "user", "content": json.dumps({"items": input_items}, ensure_ascii=False)},
         ],
         "temperature": 0.1,
+        "max_tokens": min(6144, max(2048, len(batch) * 200)),
         "reasoning_effort": "low",
         "response_format": {"type": "json_object"},
     }
@@ -450,7 +465,7 @@ def _call_groq_romanize_batch(
         "Authorization": f"Bearer {settings.groq_api_key.strip()}",
         "Content-Type": "application/json",
     }
-    timeout = max(settings.groq_timeout_sec, 20.0)
+    timeout = max(settings.groq_timeout_sec, 25.0)
 
     def _post(body: dict[str, Any]) -> httpx.Response:
         if groq_client is not None:
@@ -458,19 +473,57 @@ def _call_groq_romanize_batch(
         with httpx.Client(timeout=timeout) as client:
             return client.post(GROQ_CHAT_URL, json=body, headers=headers)
 
-    resp = _post(payload)
-    if resp.status_code == 400 and "reasoning_effort" in (resp.text or "").lower():
-        payload.pop("reasoning_effort", None)
-        resp = _post(payload)
+    last_exc: Exception | None = None
+    for attempt in range(max_retries + 1):
+        try:
+            resp = _post(payload)
+            if resp.status_code == 400 and "reasoning_effort" in (resp.text or "").lower():
+                payload.pop("reasoning_effort", None)
+                resp = _post(payload)
 
-    resp.raise_for_status()
-    content = resp.json()["choices"][0]["message"]["content"]
-    parsed = json.loads(content)
-    return {
-        int(item["id"]): item
-        for item in parsed.get("items", [])
-        if isinstance(item, dict) and "id" in item
-    }
+            if resp.status_code == 429 or 500 <= resp.status_code < 600:
+                raise httpx.HTTPStatusError(
+                    f"Groq transient HTTP {resp.status_code}",
+                    request=resp.request,
+                    response=resp,
+                )
+
+            resp.raise_for_status()
+            content = resp.json()["choices"][0]["message"]["content"]
+            parsed = json.loads(_strip_json_fences(content))
+            items = parsed.get("items")
+            if not isinstance(items, list):
+                raise ValueError("Groq response JSON missing 'items' list")
+            return {
+                int(item["id"]): item
+                for item in items
+                if isinstance(item, dict) and "id" in item
+            }
+        except (httpx.HTTPStatusError, httpx.RequestError, ValueError, KeyError, TypeError) as exc:
+            if isinstance(exc, httpx.HTTPStatusError):
+                code = exc.response.status_code
+                retryable = code == 429 or 500 <= code < 600
+                if not retryable:
+                    raise
+            last_exc = exc
+            if attempt < max_retries:
+                delay = retry_backoff_sec * (2**attempt)
+                logger.warning(
+                    "Groq romanize batch (ids %s..%s, size=%d) attempt %d/%d failed: %s; "
+                    "retrying in %.1fs",
+                    batch[0]["id"],
+                    batch[-1]["id"],
+                    len(batch),
+                    attempt + 1,
+                    max_retries + 1,
+                    exc,
+                    delay,
+                )
+                if delay > 0:
+                    time.sleep(delay)
+
+    assert last_exc is not None
+    raise last_exc
 
 
 def _needs_romanize(cue: dict[str, Any], detected_language: str) -> bool:
@@ -483,47 +536,117 @@ def _needs_romanize(cue: dict[str, Any], detected_language: str) -> bool:
     return False
 
 
+def _match_is_valid(match: dict[str, Any], detected_language: str) -> bool:
+    cand_rom = str(match.get("romanized") or "").strip()
+    cand_eng = str(match.get("english") or "").strip()
+    if not cand_rom or not cand_eng:
+        return False
+    if detected_language != "en" and any(ord(ch) > 127 for ch in cand_rom):
+        return False
+    return True
+
+
+def _romanize_batch_with_split(
+    batch: list[dict[str, Any]],
+    detected_language: str,
+    settings: Settings,
+    groq_client: httpx.Client | None,
+    retry_backoff_sec: float = 0.6,
+) -> tuple[dict[int, dict[str, Any]], Exception | None]:
+    if not batch:
+        return {}, None
+    try:
+        result = _call_groq_romanize_batch(
+            batch,
+            detected_language,
+            settings,
+            groq_client,
+            retry_backoff_sec=retry_backoff_sec,
+        )
+        return result, None
+    except Exception as exc:
+        logger.warning(
+            "Groq romanize batch failed for ids %s..%s (size=%d): %s",
+            batch[0]["id"],
+            batch[-1]["id"],
+            len(batch),
+            exc,
+        )
+        if len(batch) <= 1:
+            return {}, exc
+        mid = len(batch) // 2
+        left_res, left_err = _romanize_batch_with_split(
+            batch[:mid], detected_language, settings, groq_client, retry_backoff_sec
+        )
+        right_res, right_err = _romanize_batch_with_split(
+            batch[mid:], detected_language, settings, groq_client, retry_backoff_sec
+        )
+        merged = {**left_res, **right_res}
+        return merged, (left_err or right_err)
+
+
 def romanize_and_translate_cues(
     cues: list[dict[str, Any]],
     detected_language: str,
     settings: Settings,
     groq_client: httpx.Client | None = None,
-    batch_size: int = 25,
+    batch_size: int = 15,
+    retry_backoff_sec: float = 0.6,
 ) -> list[dict[str, Any]]:
     """Use Groq (batched, reasoning_effort='low') to add text_romanized and text_english."""
     if not cues:
         return cues
 
     by_id: dict[int, dict[str, Any]] = {}
+    last_error: Exception | None = None
     for start_idx in range(0, len(cues), batch_size):
         batch = cues[start_idx : start_idx + batch_size]
-        by_id.update(_call_groq_romanize_batch(batch, detected_language, settings, groq_client))
+        batch_res, batch_err = _romanize_batch_with_split(
+            batch, detected_language, settings, groq_client, retry_backoff_sec=retry_backoff_sec
+        )
+        by_id.update(batch_res)
+        if batch_err is not None:
+            last_error = batch_err
 
-    # One retry pass strictly for any missing or unconverted non-ASCII cue IDs
-    missing_cues: list[dict[str, Any]] = []
-    for cue in cues:
-        cid = int(cue["id"])
-        match = by_id.get(cid, {})
-        cand_rom = str(match.get("romanized") or "").strip()
-        cand_eng = str(match.get("english") or "").strip()
-        if not cand_rom or not cand_eng or (
-            detected_language != "en" and any(ord(ch) > 127 for ch in cand_rom)
-        ):
-            missing_cues.append(cue)
+    # Retry pass strictly for any missing, empty, or unconverted non-ASCII cue IDs
+    missing_cues = [
+        cue
+        for cue in cues
+        if not _match_is_valid(by_id.get(int(cue["id"]), {}), detected_language)
+    ]
 
     if missing_cues:
+        logger.warning(
+            "Retrying %d/%d lyric cues that were missing or non-ASCII after first pass",
+            len(missing_cues),
+            len(cues),
+        )
         for start_idx in range(0, len(missing_cues), batch_size):
             batch = missing_cues[start_idx : start_idx + batch_size]
-            by_id.update(
-                _call_groq_romanize_batch(batch, detected_language, settings, groq_client)
+            batch_res, batch_err = _romanize_batch_with_split(
+                batch,
+                detected_language,
+                settings,
+                groq_client,
+                retry_backoff_sec=retry_backoff_sec,
             )
+            by_id.update(batch_res)
+            if batch_err is not None:
+                last_error = batch_err
+
+    if not by_id and last_error is not None:
+        raise last_error
 
     updated: list[dict[str, Any]] = []
     for cue in cues:
         cid = int(cue["id"])
         match = by_id.get(cid, {})
         new_cue = dict(cue)
-        new_cue["text_romanized"] = str(match.get("romanized") or cue["text"]).strip()
-        new_cue["text_english"] = str(match.get("english") or cue["text"]).strip()
+        rom = str(match.get("romanized") or "").strip()
+        eng = str(match.get("english") or "").strip()
+        if rom:
+            new_cue["text_romanized"] = rom
+        if eng:
+            new_cue["text_english"] = eng
         updated.append(new_cue)
     return updated

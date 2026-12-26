@@ -507,8 +507,16 @@ export function App() {
     setRomanizingLyrics(true);
     setError(null);
     try {
-      await romanizeLyrics(track.id);
+      const res = await romanizeLyrics(track.id);
       await refreshTracks(track.id);
+      if (res.status === "partial") {
+        pushToast(
+          "warning",
+          `Romanized ${res.translated_count ?? 0} lines, but ${res.untranslated_count ?? 0} lines stayed untranslated. Click Romanize again to retry.`,
+        );
+      } else if (res.status === "failed") {
+        pushToast("error", "Groq could not romanize these lyrics. Please try again.");
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : "Failed to romanize/translate lyrics.");
     } finally {
