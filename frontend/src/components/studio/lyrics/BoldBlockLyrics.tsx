@@ -441,10 +441,10 @@ const CSS = `
 .wc-bb-page{grid-area:1/1;visibility:hidden;opacity:0;transition:opacity 180ms ease,visibility 0s 180ms}
 .wc-bb-page[data-on=true]{visibility:visible;opacity:1;transition:opacity 180ms ease}
 .wc-bb-tier{text-wrap:balance;margin:0;text-align:start;overflow-wrap:anywhere}
-.wc-bb-setup{font-size:calc(clamp(1.35rem,min(2.6vw,4.2cqi,6cqh),2.2rem)*var(--fit));font-weight:700;color:rgba(255,255,255,.88)}
-.wc-bb-hero{font-size:calc(clamp(2.25rem,min(5.2vw,8cqi,11cqh),4.35rem)*var(--fit));font-weight:900;text-shadow:0 8px 32px rgba(0,0,0,.65)}
-.wc-bb-solo{font-size:calc(clamp(2.25rem,min(5.2vw,8cqi,11cqh),4.35rem)*1.15*var(--fit));font-weight:900;text-shadow:0 8px 32px rgba(0,0,0,.65),0 0 48px color-mix(in srgb,var(--wc-accent) 28%,transparent)}
-.wc-bb-tail{font-size:calc(clamp(1.25rem,min(2.3vw,3.8cqi,5.4cqh),1.95rem)*var(--fit));font-weight:700;color:rgba(255,255,255,.82)}
+.wc-bb-setup{font-size:calc(clamp(1.6rem,min(3.3vw,5.2cqi,7.2cqh),2.75rem)*var(--fit));font-weight:700;color:rgba(255,255,255,.88)}
+.wc-bb-hero{font-size:calc(clamp(2.8rem,min(6.8vw,9.8cqi,13.5cqh),5.8rem)*var(--fit));font-weight:900;text-shadow:0 8px 32px rgba(0,0,0,.65)}
+.wc-bb-solo{font-size:calc(clamp(2.8rem,min(6.8vw,9.8cqi,13.5cqh),5.8rem)*1.15*var(--fit));font-weight:900;text-shadow:0 8px 32px rgba(0,0,0,.65),0 0 48px color-mix(in srgb,var(--wc-accent) 28%,transparent)}
+.wc-bb-tail{font-size:calc(clamp(1.45rem,min(2.9vw,4.6cqi,6.4cqh),2.35rem)*var(--fit));font-weight:700;color:rgba(255,255,255,.82)}
 .wc-bb-latin .wc-bb-tier{letter-spacing:-.02em}
 .wc-bb-word{display:inline-block;opacity:.28;transform:translateY(6px);transition:opacity 160ms ease,transform 260ms cubic-bezier(.22,1,.36,1),color 200ms ease,text-shadow 260ms ease}
 .wc-bb-word[data-s=now],.wc-bb-word[data-s=past],.wc-bb-leaving .wc-bb-word{opacity:1;transform:none}
@@ -456,10 +456,10 @@ const CSS = `
 .wc-bb-ghost:active{transform:scale(.985)}
 .wc-bb-ghost .wc-bb-play{opacity:0;transition:opacity 180ms ease;color:var(--wc-accent)}
 .wc-bb-ghost:hover .wc-bb-play,.wc-bb-ghost:focus-visible .wc-bb-play{opacity:1}
-.wc-bb-dot{width:10px;height:10px;border-radius:99px;background:var(--wc-accent);box-shadow:0 0 18px var(--wc-accent);animation:wc-bb-breathe 1.8s ease-in-out infinite}
+.wc-bb-dot{width:12px;height:12px;border-radius:99px;background:var(--wc-accent);box-shadow:0 0 18px var(--wc-accent);animation:wc-bb-breathe 1.8s ease-in-out infinite}
 .wc-bb-dot:nth-child(2){animation-delay:.22s}.wc-bb-dot:nth-child(3){animation-delay:.44s}
 .wc-bb-root[data-playing=false] .wc-bb-dot,.wc-bb-root[data-playing=false] .wc-bb-shine{animation-play-state:paused}
-.wc-bb-bar{position:relative;height:3px;width:min(280px,60%);border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}
+.wc-bb-bar{position:relative;height:3.5px;width:min(440px,72%);border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}
 .wc-bb-fill{position:absolute;inset:0;background:var(--wc-accent);transform-origin:left;transform:scaleX(var(--gap-p,0))}
 .wc-bb-shine{position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.3),transparent);animation:wc-bb-shine 2.2s linear infinite}
 @keyframes wc-bb-in{from{opacity:0;transform:translateY(18px) scale(.96)}to{opacity:1;transform:none}}
@@ -713,7 +713,7 @@ export function BoldBlockLyrics({
           <button
             type="button"
             onClick={() => seekTo(i)}
-            className="wc-bb-ghost relative flex w-full min-w-0 items-center gap-2 border-0 bg-transparent p-0 text-left text-sm font-semibold text-white sm:text-base"
+            className="wc-bb-ghost relative flex w-full min-w-0 items-center gap-2 border-0 bg-transparent p-0 text-left text-base font-semibold text-white sm:text-lg"
             style={{ '--o': kind === 'prev' ? 0.16 : 0.24 } as CSSProperties}
             aria-label={`Jump to ${kind === 'prev' ? 'previous' : 'next'} line: ${cue.text}`}
           >
@@ -745,7 +745,7 @@ export function BoldBlockLyrics({
         <div className="wc-bb-aura absolute inset-0" />
       </div>
 
-      <div className="relative mx-auto flex min-h-0 w-full max-w-[820px] flex-1 flex-col justify-center px-8 sm:px-12">
+      <div className="relative mx-auto flex min-h-0 w-full max-w-[1040px] flex-1 flex-col justify-center px-8 sm:px-14">
         {mode === 'empty' ? (
           <div className="flex flex-col items-center gap-4 text-center">
             <div className="flex h-10 items-center gap-1" aria-hidden>
