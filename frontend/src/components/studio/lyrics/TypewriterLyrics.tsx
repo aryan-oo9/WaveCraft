@@ -246,7 +246,7 @@ const NOTO = "'Noto Sans Devanagari','Noto Sans Gurmukhi','Noto Sans Tamil'";
 const CSS = `
 .wc-tw-root{background:#050607;color:#fff;outline:none}
 .wc-tw-root:focus-visible{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 60%,transparent)}
-.wc-tw-glow{position:absolute;left:0;right:0;top:61%;height:46%;transform:translateY(-50%);background:radial-gradient(ellipse 45% 50% at 50% 50%,var(--accent),transparent 100%);opacity:.06;transition:opacity 700ms ease}
+.wc-tw-glow{position:absolute;left:0;right:0;top:75%;height:46%;transform:translateY(-50%);background:radial-gradient(ellipse 45% 50% at 50% 50%,var(--accent),transparent 100%);opacity:.06;transition:opacity 700ms ease}
 .wc-tw-root[data-typing=true] .wc-tw-glow{animation:wc-tw-breathe 2.4s ease-in-out infinite}
 .wc-tw-cover{opacity:.05;filter:blur(64px);-webkit-mask-image:radial-gradient(closest-side,#000 20%,transparent);mask-image:radial-gradient(closest-side,#000 20%,transparent)}
 /* full height so a line travelling up from the active slot is never clipped */
@@ -539,7 +539,7 @@ export function TypewriterLyrics({
 
       <div ref={colRef}>
         <div className="wc-tw-history">
-          <div className="wc-tw-col flex h-[57%] flex-col justify-end">
+          <div className="wc-tw-col flex h-[72%] flex-col justify-end">
             {cues.slice(first, completed).map((cue, k) => {
               const i = first + k;
               const schedule = schedules[i];
@@ -574,7 +574,7 @@ export function TypewriterLyrics({
           </div>
         </div>
 
-        <div className="absolute inset-x-0 top-[57%]">
+        <div className="absolute inset-x-0 top-[72%]">
           <div className="wc-tw-col">
             {mode === 'empty' ? (
               <p className="m-0 font-mono text-sm text-white/45">
