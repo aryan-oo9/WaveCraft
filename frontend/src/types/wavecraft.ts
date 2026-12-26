@@ -4,6 +4,13 @@ export interface SongSegment {
   label: string;
 }
 
+export interface LyricCueWord {
+  start: number;
+  end: number;
+  word: string;
+  probability?: number;
+}
+
 export interface LyricCue {
   id: number;
   start: number;
@@ -11,6 +18,7 @@ export interface LyricCue {
   text: string;
   text_romanized?: string;
   text_english?: string;
+  words?: LyricCueWord[];
 }
 
 export type WhisperLanguage =

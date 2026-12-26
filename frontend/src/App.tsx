@@ -41,10 +41,11 @@ import { activeGlassPillStyle, FrostedGlassLayer } from "./components/studio/Fro
 import FloatingTransportDock from "./components/studio/FloatingTransportDock";
 import LibrarySidebar, { type LibraryTrackItem } from "./components/studio/LibrarySidebar";
 import {
+  LYRICS_STYLE_OPTIONS,
   LyricsCanvas,
   LyricsControlRail,
   type LyricsDisplayLanguage,
-  type LyricsDisplayLayout,
+  type LyricsStyleId,
 } from "./components/studio/LyricsStage";
 import MarqueeText from "./components/studio/MarqueeText";
 import MiniDiscProgress from "./components/studio/MiniDiscProgress";
@@ -176,7 +177,25 @@ export function App() {
   const [romanizingLyrics, setRomanizingLyrics] = useState(false);
   const [lyricsSourceByTrack, setLyricsSourceByTrack] = useState<Record<string, LyricsSourceKey>>({});
   const [lyricsDisplayLang, setLyricsDisplayLang] = useState<LyricsDisplayLanguage>("original");
-  const [lyricsDisplayLayout, setLyricsDisplayLayout] = useState<LyricsDisplayLayout>("list");
+  const [lyricsDisplayLayout, setLyricsDisplayLayout] = useState<LyricsStyleId>(() => {
+    try {
+      const saved = window.localStorage.getItem("wavecraft.lyrics.style");
+      if (saved && LYRICS_STYLE_OPTIONS.some((o) => o.id === saved)) {
+        return saved as LyricsStyleId;
+      }
+    } catch {
+      // Ignore storage failures
+    }
+    return "list";
+  });
+  const handleChangeLyricsStyle = useCallback((nextStyle: LyricsStyleId) => {
+    setLyricsDisplayLayout(nextStyle);
+    try {
+      window.localStorage.setItem("wavecraft.lyrics.style", nextStyle);
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
   const [lyricsAutoScroll, setLyricsAutoScroll] = useState(true);
   const [lyricsShowTimestamps, setLyricsShowTimestamps] = useState(true);
   const [playbackTimeSec, setPlaybackTimeSec] = useState(0);
@@ -1147,6 +1166,13 @@ export function App() {
                     autoScroll={lyricsAutoScroll}
                     showTimestamps={lyricsShowTimestamps}
                     currentTimeSec={playbackTimeSec}
+                    getCurrentTime={() =>
+                      playerRef.current?.getCurrentTime() ?? playbackTimeSec
+                    }
+                    durationSec={
+                      playbackState.duration || selectedTrack.song_dna?.duration_sec || 0
+                    }
+                    isPlaying={playbackState.playing}
                     activeTempoRatio={activeTempoRatio}
                     accentColor={activeAccentColor}
                     coverUrl={
@@ -1280,7 +1306,7 @@ export function App() {
                 romanizing={romanizingLyrics}
                 onSelectSource={(src) => void handleSelectLyricsSource(selectedTrack, src)}
                 onChangeDisplayLang={setLyricsDisplayLang}
-                onChangeDisplayLayout={setLyricsDisplayLayout}
+                onChangeDisplayLayout={handleChangeLyricsStyle}
                 onToggleAutoScroll={setLyricsAutoScroll}
                 onToggleTimestamps={setLyricsShowTimestamps}
                 onFetchOfficial={() => void handleFetchLyrics(selectedTrack)}

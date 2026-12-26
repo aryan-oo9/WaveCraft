@@ -10,7 +10,7 @@ import {
   RotateCw,
   Sparkles,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { lyricsExportUrl } from "../../api/client";
 import type {
   LyricCue,
@@ -19,9 +19,21 @@ import type {
   WhisperLanguage,
   WhisperModel,
 } from "../../types/wavecraft";
+import {
+  BoldBlockLyrics,
+  tokenize,
+  type LyricCue as BoldBlockCue,
+} from "./lyrics/BoldBlockLyrics";
 
 export type LyricsDisplayLanguage = "original" | "hinglish" | "english";
-export type LyricsDisplayLayout = "list" | "focus";
+export type LyricsStyleId = "list" | "focus" | "bold-block";
+export type LyricsDisplayLayout = LyricsStyleId;
+
+export const LYRICS_STYLE_OPTIONS: ReadonlyArray<{ id: LyricsStyleId; label: string }> = [
+  { id: "list", label: "List" },
+  { id: "focus", label: "Focus" },
+  { id: "bold-block", label: "Bold Block" },
+];
 
 const SOUTH_ASIAN_LANGUAGES: Array<{ code: WhisperLanguage; label: string }> = [
   { code: "hi", label: "Hindi" },
@@ -81,10 +93,13 @@ export interface LyricsCanvasProps {
   lyrics: TrackLyrics | undefined;
   activeSource: LyricsSourceKey;
   displayLang: LyricsDisplayLanguage;
-  displayLayout: LyricsDisplayLayout;
+  displayLayout: LyricsStyleId;
   autoScroll: boolean;
   showTimestamps: boolean;
   currentTimeSec: number;
+  getCurrentTime?: () => number;
+  durationSec: number;
+  isPlaying: boolean;
   activeTempoRatio: number;
   accentColor: string;
   coverUrl?: string | null;
@@ -99,6 +114,9 @@ export function LyricsCanvas({
   autoScroll,
   showTimestamps,
   currentTimeSec,
+  getCurrentTime,
+  durationSec,
+  isPlaying,
   activeTempoRatio,
   accentColor,
   coverUrl,
@@ -108,6 +126,27 @@ export function LyricsCanvas({
   const ratio = activeTempoRatio > 0 ? activeTempoRatio : 1.0;
   const syncOffset = lyrics?.sync_offset_sec ?? 0.0;
   const effectiveOriginalTime = currentTimeSec * ratio - syncOffset;
+
+  const boldBlockCues = useMemo<BoldBlockCue[]>(() => {
+    const isPlainLrc = lyrics?.source === "lrclib" || lyrics?.source === "imported_lrc";
+    return cues.map((cue) => {
+      const text = resolveCueText(cue, displayLang);
+      const end = isPlainLrc || cue.end <= cue.start ? cue.start : cue.end;
+      const rawWords = cue.words ?? [];
+      const canUseWords =
+        rawWords.length > 0 &&
+        (displayLang === "original" || rawWords.length === tokenize(text).length);
+      return {
+        id: cue.id,
+        start: cue.start,
+        end,
+        text,
+        words: canUseWords
+          ? rawWords.map((w) => ({ text: w.word, start: w.start, end: w.end }))
+          : undefined,
+      };
+    });
+  }, [cues, displayLang, lyrics?.source]);
 
   const activeCueId =
     cues.find((c) => effectiveOriginalTime >= c.start && effectiveOriginalTime <= c.end)?.id ??
@@ -171,135 +210,157 @@ export function LyricsCanvas({
         />
       </div>
 
-      {/* Pure scrollable lyrics viewport */}
-      <div
-        ref={containerRef}
-        onWheel={handleManualScroll}
-        onTouchMove={handleManualScroll}
-        className="relative z-10 flex-1 min-h-0 overflow-y-auto px-6 py-8 pb-36 sm:px-10"
-      >
-        {cues.length === 0 ? (
-          <div className="flex h-full min-h-[260px] flex-col items-center justify-center text-center">
-            <Languages className="mb-3 h-7 w-7 text-zinc-600" />
-            <p className="text-sm font-medium text-zinc-300">
-              {activeSource === "official"
-                ? "No Official lyrics loaded yet"
-                : "No WC Lyrics transcribed yet"}
-            </p>
-            <p className="mt-1 max-w-xs text-xs text-zinc-500">
-              {activeSource === "official"
-                ? "Use Fetch Official Lyrics or Import .lrc / .srt from the right panel."
-                : "Run Transcribe on the right panel to generate synced cues from vocals."}
-            </p>
-          </div>
-        ) : displayLayout === "focus" ? (
-          <div className="mx-auto flex max-w-2xl flex-col items-center space-y-5 py-10 text-center">
-            {cues.map((cue) => {
-              const isActive = cue.id === activeCueId;
-              const text = resolveCueText(cue, displayLang);
-              const playbackTarget = Math.max(0, (cue.start + syncOffset) / ratio);
-              return (
-                <button
-                  key={cue.id}
-                  ref={isActive ? activeRowRef : null}
-                  type="button"
-                  onClick={() => onSeekTo(playbackTarget)}
-                  style={
-                    isActive
-                      ? {
-                          color: "#ffffff",
-                          textShadow: `0 0 28px color-mix(in srgb, ${accentColor} 45%, transparent)`,
-                        }
-                      : undefined
-                  }
-                  className={`group flex max-w-full flex-col items-center rounded-xl px-4 py-2 transition-all duration-200 ${
-                    isActive
-                      ? "scale-[1.03] text-2xl font-semibold leading-snug tracking-[-0.015em] sm:text-3xl"
-                      : "text-base font-medium leading-relaxed text-zinc-500/75 hover:text-zinc-300 sm:text-lg"
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-2">
-                    {isActive && (
-                      <Play
-                        className="h-4 w-4 shrink-0 fill-current"
-                        style={{ color: accentColor }}
-                      />
-                    )}
-                    <span>{text}</span>
-                  </span>
-                  {showTimestamps && (
-                    <span className="mt-1 font-mono text-[10px] tabular-nums text-zinc-500">
-                      {formatTs(playbackTarget)}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="mx-auto max-w-2xl space-y-1.5">
-            {cues.map((cue) => {
-              const isActive = cue.id === activeCueId;
-              const text = resolveCueText(cue, displayLang);
-              const playbackTarget = Math.max(0, (cue.start + syncOffset) / ratio);
-              return (
-                <button
-                  key={cue.id}
-                  ref={isActive ? activeRowRef : null}
-                  type="button"
-                  onClick={() => onSeekTo(playbackTarget)}
-                  style={
-                    isActive
-                      ? {
-                          backgroundColor: `color-mix(in srgb, ${accentColor} 12%, #0a0b0f)`,
-                          borderColor: `color-mix(in srgb, ${accentColor} 42%, transparent)`,
-                        }
-                      : undefined
-                  }
-                  className={`flex w-full items-start gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
-                    isActive
-                      ? "text-white font-semibold"
-                      : "border-transparent text-zinc-400 hover:bg-white/[0.03] hover:text-zinc-200"
-                  }`}
-                >
-                  {showTimestamps && (
-                    <span
-                      className="mt-0.5 w-11 shrink-0 font-mono text-[11px] tabular-nums"
-                      style={{ color: isActive ? accentColor : "rgb(113 113 122)" }}
+      {displayLayout === "bold-block" ? (
+        <div className="relative z-10 flex-1 min-h-0 h-full pb-20">
+          <BoldBlockLyrics
+            cues={boldBlockCues}
+            currentTimeSec={currentTimeSec}
+            getCurrentTime={getCurrentTime}
+            durationSec={durationSec}
+            isPlaying={isPlaying}
+            tempoRatio={ratio}
+            syncOffsetSec={syncOffset}
+            cuesAlreadyScaled={false}
+            accentColor={accentColor}
+            coverUrl={coverUrl}
+            showTimestamps={showTimestamps}
+            onSeek={onSeekTo}
+            className="h-full"
+          />
+        </div>
+      ) : (
+        <>
+          {/* Pure scrollable lyrics viewport */}
+          <div
+            ref={containerRef}
+            onWheel={handleManualScroll}
+            onTouchMove={handleManualScroll}
+            className="relative z-10 flex-1 min-h-0 overflow-y-auto px-6 py-8 pb-36 sm:px-10"
+          >
+            {cues.length === 0 ? (
+              <div className="flex h-full min-h-[260px] flex-col items-center justify-center text-center">
+                <Languages className="mb-3 h-7 w-7 text-zinc-600" />
+                <p className="text-sm font-medium text-zinc-300">
+                  {activeSource === "official"
+                    ? "No Official lyrics loaded yet"
+                    : "No WC Lyrics transcribed yet"}
+                </p>
+                <p className="mt-1 max-w-xs text-xs text-zinc-500">
+                  {activeSource === "official"
+                    ? "Use Fetch Official Lyrics or Import .lrc / .srt from the right panel."
+                    : "Run Transcribe on the right panel to generate synced cues from vocals."}
+                </p>
+              </div>
+            ) : displayLayout === "focus" ? (
+              <div className="mx-auto flex max-w-2xl flex-col items-center space-y-5 py-10 text-center">
+                {cues.map((cue) => {
+                  const isActive = cue.id === activeCueId;
+                  const text = resolveCueText(cue, displayLang);
+                  const playbackTarget = Math.max(0, (cue.start + syncOffset) / ratio);
+                  return (
+                    <button
+                      key={cue.id}
+                      ref={isActive ? activeRowRef : null}
+                      type="button"
+                      onClick={() => onSeekTo(playbackTarget)}
+                      style={
+                        isActive
+                          ? {
+                              color: "#ffffff",
+                              textShadow: `0 0 28px color-mix(in srgb, ${accentColor} 45%, transparent)`,
+                            }
+                          : undefined
+                      }
+                      className={`group flex max-w-full flex-col items-center rounded-xl px-4 py-2 transition-all duration-200 ${
+                        isActive
+                          ? "scale-[1.03] text-2xl font-semibold leading-snug tracking-[-0.015em] sm:text-3xl"
+                          : "text-base font-medium leading-relaxed text-zinc-500/75 hover:text-zinc-300 sm:text-lg"
+                      }`}
                     >
-                      {formatTs(playbackTarget)}
-                    </span>
-                  )}
-                  <span className="mt-1 flex w-3.5 shrink-0 items-center justify-center">
-                    {isActive && (
-                      <Play
-                        className="h-3 w-3 fill-current"
-                        style={{ color: accentColor }}
-                      />
-                    )}
-                  </span>
-                  <span className="flex-1 text-[15px] leading-relaxed">{text}</span>
-                </button>
-              );
-            })}
+                      <span className="inline-flex items-center gap-2">
+                        {isActive && (
+                          <Play
+                            className="h-4 w-4 shrink-0 fill-current"
+                            style={{ color: accentColor }}
+                          />
+                        )}
+                        <span>{text}</span>
+                      </span>
+                      {showTimestamps && (
+                        <span className="mt-1 font-mono text-[10px] tabular-nums text-zinc-500">
+                          {formatTs(playbackTarget)}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="mx-auto max-w-2xl space-y-1.5">
+                {cues.map((cue) => {
+                  const isActive = cue.id === activeCueId;
+                  const text = resolveCueText(cue, displayLang);
+                  const playbackTarget = Math.max(0, (cue.start + syncOffset) / ratio);
+                  return (
+                    <button
+                      key={cue.id}
+                      ref={isActive ? activeRowRef : null}
+                      type="button"
+                      onClick={() => onSeekTo(playbackTarget)}
+                      style={
+                        isActive
+                          ? {
+                              backgroundColor: `color-mix(in srgb, ${accentColor} 12%, #0a0b0f)`,
+                              borderColor: `color-mix(in srgb, ${accentColor} 42%, transparent)`,
+                            }
+                          : undefined
+                      }
+                      className={`flex w-full items-start gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
+                        isActive
+                          ? "text-white font-semibold"
+                          : "border-transparent text-zinc-400 hover:bg-white/[0.03] hover:text-zinc-200"
+                      }`}
+                    >
+                      {showTimestamps && (
+                        <span
+                          className="mt-0.5 w-11 shrink-0 font-mono text-[11px] tabular-nums"
+                          style={{ color: isActive ? accentColor : "rgb(113 113 122)" }}
+                        >
+                          {formatTs(playbackTarget)}
+                        </span>
+                      )}
+                      <span className="mt-1 flex w-3.5 shrink-0 items-center justify-center">
+                        {isActive && (
+                          <Play
+                            className="h-3 w-3 fill-current"
+                            style={{ color: accentColor }}
+                          />
+                        )}
+                      </span>
+                      <span className="flex-1 text-[15px] leading-relaxed">{text}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        )}
-      </div>
 
-      {/* Floating Sync-to-current pill when manually scrolled */}
-      {autoScroll && scrollPaused && activeCueId !== null && (
-        <button
-          type="button"
-          onClick={handleSyncToCurrent}
-          style={{
-            borderColor: `color-mix(in srgb, ${accentColor} 45%, transparent)`,
-            backgroundColor: `color-mix(in srgb, ${accentColor} 16%, #0a0b0f)`,
-          }}
-          className="absolute bottom-28 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[11px] font-medium text-white shadow-2xl backdrop-blur-md transition-transform hover:scale-105"
-        >
-          <ArrowDown className="h-3 w-3" style={{ color: accentColor }} />
-          Sync to current
-        </button>
+          {/* Floating Sync-to-current pill when manually scrolled */}
+          {autoScroll && scrollPaused && activeCueId !== null && (
+            <button
+              type="button"
+              onClick={handleSyncToCurrent}
+              style={{
+                borderColor: `color-mix(in srgb, ${accentColor} 45%, transparent)`,
+                backgroundColor: `color-mix(in srgb, ${accentColor} 16%, #0a0b0f)`,
+              }}
+              className="absolute bottom-28 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[11px] font-medium text-white shadow-2xl backdrop-blur-md transition-transform hover:scale-105"
+            >
+              <ArrowDown className="h-3 w-3" style={{ color: accentColor }} />
+              Sync to current
+            </button>
+          )}
+        </>
       )}
     </div>
   );
@@ -540,7 +601,7 @@ export function LyricsControlRail({
             {romanizing
               ? "Translating…"
               : isTargetCached
-                ? "↻ Re-translate"
+                ? "Re-translate"
                 : "Translate"}
           </button>
         </div>
@@ -778,32 +839,19 @@ export function LyricsControlRail({
             />
           </label>
           <div className="flex items-center justify-between text-[11px] text-zinc-300">
-            <span>Display</span>
-            <div className="inline-flex rounded-lg border border-white/[0.06] bg-[#050607] p-0.5">
-              {(["list", "focus"] as const).map((mode) => {
-                const active = displayLayout === mode;
-                return (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => onChangeDisplayLayout(mode)}
-                    style={
-                      active
-                        ? {
-                            backgroundColor: `color-mix(in srgb, ${accentColor} 18%, #0d1016)`,
-                            color: "#ffffff",
-                          }
-                        : undefined
-                    }
-                    className={`rounded-md px-2.5 py-0.5 text-[10px] font-medium capitalize transition-colors ${
-                      active ? "" : "text-zinc-400 hover:text-zinc-200"
-                    }`}
-                  >
-                    {mode}
-                  </button>
-                );
-              })}
-            </div>
+            <label htmlFor="lyrics-style-select">Style</label>
+            <select
+              id="lyrics-style-select"
+              value={displayLayout}
+              onChange={(e) => onChangeDisplayLayout(e.target.value as LyricsStyleId)}
+              className="rounded-lg border border-white/[0.08] bg-[#0a0b0f] px-2.5 py-1 text-[11px] font-medium text-zinc-100 outline-none focus:border-white/[0.2]"
+            >
+              {LYRICS_STYLE_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
       </div>

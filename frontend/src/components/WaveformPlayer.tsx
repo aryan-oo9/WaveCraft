@@ -78,6 +78,7 @@ export interface WaveformPlayerHandle {
   setVolume: (vol: number) => void;
   setMuted: (muted: boolean) => void;
   toggleMute: () => void;
+  getCurrentTime: () => number;
   getAnalyser: () => AnalyserNode | null;
 }
 
@@ -364,6 +365,10 @@ export const WaveformPlayer = forwardRef<WaveformPlayerHandle, WaveformPlayerPro
         toggleMute: () => {
           setMuted((prev) => !prev);
         },
+        getCurrentTime: () =>
+          wsRef.current?.getMediaElement()?.currentTime ??
+          wsRef.current?.getCurrentTime() ??
+          currentTime,
         getAnalyser: () => ensureAnalyser(wsRef.current?.getMediaElement() ?? null),
       }),
       [track.status, duration, estimatedDuration, currentTime, remixReady, effectiveMode],
