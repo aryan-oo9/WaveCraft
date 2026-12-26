@@ -24,10 +24,11 @@ import {
   tokenize,
   type LyricCue as BoldBlockCue,
 } from "./lyrics/BoldBlockLyrics";
+import { KaraokeWipeLyrics } from "./lyrics/KaraokeWipeLyrics";
 import { TypewriterLyrics } from "./lyrics/TypewriterLyrics";
 
 export type LyricsDisplayLanguage = "original" | "hinglish" | "english";
-export type LyricsStyleId = "list" | "focus" | "bold-block" | "typewriter";
+export type LyricsStyleId = "list" | "focus" | "bold-block" | "typewriter" | "karaoke-wipe";
 export type LyricsDisplayLayout = LyricsStyleId;
 
 export const LYRICS_STYLE_OPTIONS: ReadonlyArray<{ id: LyricsStyleId; label: string }> = [
@@ -35,6 +36,7 @@ export const LYRICS_STYLE_OPTIONS: ReadonlyArray<{ id: LyricsStyleId; label: str
   { id: "focus", label: "Focus" },
   { id: "bold-block", label: "Bold Block" },
   { id: "typewriter", label: "Typewriter" },
+  { id: "karaoke-wipe", label: "Karaoke Wipe" },
 ];
 
 const SOUTH_ASIAN_LANGUAGES: Array<{ code: WhisperLanguage; label: string }> = [
@@ -212,7 +214,9 @@ export function LyricsCanvas({
         />
       </div>
 
-      {displayLayout === "bold-block" || displayLayout === "typewriter" ? (
+      {displayLayout === "bold-block" ||
+      displayLayout === "typewriter" ||
+      displayLayout === "karaoke-wipe" ? (
         <div className="relative z-10 flex-1 min-h-0 h-full min-h-[360px] pb-20">
           {displayLayout === "bold-block" ? (
             <BoldBlockLyrics
@@ -230,8 +234,24 @@ export function LyricsCanvas({
               onSeek={onSeekTo}
               className="h-full"
             />
-          ) : (
+          ) : displayLayout === "typewriter" ? (
             <TypewriterLyrics
+              cues={boldBlockCues}
+              currentTimeSec={currentTimeSec}
+              getCurrentTime={getCurrentTime}
+              durationSec={durationSec}
+              isPlaying={isPlaying}
+              tempoRatio={ratio}
+              syncOffsetSec={syncOffset}
+              cuesAlreadyScaled={false}
+              accentColor={accentColor}
+              coverUrl={coverUrl}
+              showTimestamps={showTimestamps}
+              onSeek={onSeekTo}
+              className="h-full"
+            />
+          ) : (
+            <KaraokeWipeLyrics
               cues={boldBlockCues}
               currentTimeSec={currentTimeSec}
               getCurrentTime={getCurrentTime}
