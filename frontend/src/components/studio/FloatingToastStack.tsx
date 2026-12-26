@@ -14,7 +14,7 @@ const MOOD_HEX: Record<VinylMood, string> = {
 
 export interface StudioToast {
   id: string;
-  kind: "error" | "success" | "info";
+  kind: "error" | "warning" | "success" | "info";
   text: string;
 }
 
@@ -38,16 +38,121 @@ interface JobToastState {
 
 const TOAST_STYLES = `
 @keyframes ft-in {
-  from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
+@keyframes ft-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(-6px) scale(0.98); }
+}
 .ft-in {
-  animation: ft-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: ft-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.ft-out {
+  animation: ft-out 180ms cubic-bezier(0.4, 0, 1, 1) both;
 }
 @media (prefers-reduced-motion: reduce) {
-  .ft-in { animation: none !important; }
+  .ft-in, .ft-out { animation: none !important; }
 }
 `;
+
+function NotificationToastItem({
+  toast,
+  onDismiss,
+}: {
+  toast: StudioToast;
+  onDismiss: (id: string) => void;
+}) {
+  const durationMs = toast.kind === "error" || toast.kind === "warning" ? 5000 : 3500;
+  const [hovered, setHovered] = useState(false);
+  const [exiting, setExiting] = useState(false);
+  const remainingRef = useRef(durationMs);
+  const startedAtRef = useRef<number | null>(null);
+  const onDismissRef = useRef(onDismiss);
+  onDismissRef.current = onDismiss;
+
+  const triggerExit = () => {
+    setExiting(true);
+  };
+
+  useEffect(() => {
+    if (exiting) {
+      const reduced =
+        typeof window !== "undefined" &&
+        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      const t = window.setTimeout(() => onDismissRef.current(toast.id), reduced ? 0 : 180);
+      return () => window.clearTimeout(t);
+    }
+  }, [exiting, toast.id]);
+
+  useEffect(() => {
+    if (hovered || exiting) return;
+    startedAtRef.current = performance.now();
+    const wait = Math.max(0, remainingRef.current);
+    const t = window.setTimeout(() => {
+      remainingRef.current = 0;
+      setExiting(true);
+    }, wait);
+    return () => {
+      window.clearTimeout(t);
+      if (startedAtRef.current !== null) {
+        remainingRef.current = Math.max(
+          0,
+          remainingRef.current - (performance.now() - startedAtRef.current),
+        );
+        startedAtRef.current = null;
+      }
+    };
+  }, [hovered, exiting]);
+
+  const isError = toast.kind === "error";
+  const isWarning = toast.kind === "warning";
+
+  return (
+    <div
+      role={isError || isWarning ? "alert" : "status"}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      className={`${exiting ? "ft-out pointer-events-none" : "ft-in pointer-events-auto"} flex items-start justify-between gap-2.5 rounded-xl border bg-[#0d1016]/90 px-3.5 py-2.5 shadow-2xl backdrop-blur-md ${
+        isError
+          ? "border-rose-500/30"
+          : isWarning
+            ? "border-amber-500/30"
+            : "border-white/[0.1]"
+      }`}
+    >
+      <div className="flex min-w-0 items-start gap-2">
+        <span
+          aria-hidden="true"
+          className={`mt-1.5 size-1.5 shrink-0 rounded-full ${
+            isError
+              ? "bg-rose-400"
+              : isWarning
+                ? "bg-amber-400"
+                : toast.kind === "success"
+                  ? "bg-emerald-400"
+                  : "bg-zinc-400"
+          }`}
+        />
+        <span
+          className={`text-[12px] leading-snug ${
+            isError ? "text-rose-200" : isWarning ? "text-amber-200" : "text-zinc-200"
+          }`}
+        >
+          {toast.text}
+        </span>
+      </div>
+      <button
+        type="button"
+        aria-label="Dismiss notification"
+        onClick={triggerExit}
+        className="grid size-5 shrink-0 place-items-center rounded text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-white"
+      >
+        ×
+      </button>
+    </div>
+  );
+}
 
 function stageForProgress(progress: number): TapeReelStage {
   if (progress <= 0) return "idle";
@@ -281,52 +386,21 @@ export function FloatingToastStack({
       {toasts.length > 0 && (
         <div
           aria-live="polite"
-          className="pointer-events-none fixed right-5 top-[68px] z-50 flex w-[320px] flex-col gap-2"
+          className={`pointer-events-none fixed left-1/2 z-50 flex w-[392px] max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col gap-2 transition-[top] duration-200 ${
+            jobToast.open ? "top-[148px]" : "top-[68px]"
+          }`}
         >
           <style href="wavecraft-floating-toast-stack" precedence="default">
             {TOAST_STYLES}
           </style>
 
-          {toasts.map((toast) => {
-            const isError = toast.kind === "error";
-            return (
-              <div
-                key={toast.id}
-                role={isError ? "alert" : "status"}
-                className={`ft-in pointer-events-auto flex items-start justify-between gap-2.5 rounded-xl border bg-[#0d1016]/90 px-3.5 py-2.5 shadow-2xl backdrop-blur-md ${
-                  isError ? "border-rose-500/30" : "border-white/[0.1]"
-                }`}
-              >
-                <div className="flex min-w-0 items-start gap-2">
-                  <span
-                    aria-hidden="true"
-                    className={`mt-0.5 size-1.5 shrink-0 rounded-full ${
-                      isError
-                        ? "bg-rose-400"
-                        : toast.kind === "success"
-                          ? "bg-emerald-400"
-                          : "bg-zinc-400"
-                    }`}
-                  />
-                  <span
-                    className={`text-[12px] leading-snug ${
-                      isError ? "text-rose-200" : "text-zinc-200"
-                    }`}
-                  >
-                    {toast.text}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  aria-label="Dismiss notification"
-                  onClick={() => onDismissToast(toast.id)}
-                  className="grid size-5 shrink-0 place-items-center rounded text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-white"
-                >
-                  ×
-                </button>
-              </div>
-            );
-          })}
+          {toasts.map((toast) => (
+            <NotificationToastItem
+              key={toast.id}
+              toast={toast}
+              onDismiss={onDismissToast}
+            />
+          ))}
         </div>
       )}
     </>

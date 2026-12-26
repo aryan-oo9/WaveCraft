@@ -179,11 +179,6 @@ export function App() {
   const pushToast = useCallback((kind: StudioToast["kind"], text: string) => {
     const id = `toast-${++toastIdRef.current}`;
     setToasts((prev) => [...prev.slice(-3), { id, kind, text }]);
-    if (kind !== "error") {
-      window.setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 3500);
-    }
   }, []);
 
   const setError = useCallback(
