@@ -1,0 +1,307 @@
+import { Maximize2, Minimize2, Pause, Play } from "lucide-react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { resolveActiveCueIndex } from "../lyrics/BoldBlockLyrics";
+import { resolveCueTime } from "../lyrics/lyricsShared";
+import {
+  VISUALIZER_SCENES,
+  type VisualizerSceneId,
+  type VisualizerSceneProps,
+} from "./visualizerShared";
+
+interface VisualizerStageProps extends VisualizerSceneProps {
+  sceneId: VisualizerSceneId;
+  fullscreenRequestSeq: number;
+  onFullscreenChange: (isFullscreen: boolean) => void;
+  onTogglePlay: () => void;
+  onSeek: (timeSec: number) => void;
+}
+
+function formatTime(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) return "0:00";
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+function PlaceholderScene({
+  sceneId,
+  getAudioEnergy,
+  isPlaying,
+  currentTimeSec,
+  getCurrentTime,
+  durationSec,
+  tempoRatio,
+  syncOffsetSec,
+  cuesAlreadyScaled,
+  cues,
+  accentColor,
+  coverUrl,
+  showLyrics,
+  audioReactive,
+  quality,
+}: VisualizerSceneProps & { sceneId: VisualizerSceneId }) {
+  const sceneMeta = VISUALIZER_SCENES.find((s) => s.id === sceneId) ?? VISUALIZER_SCENES[0];
+  const ringRef = useRef<HTMLDivElement | null>(null);
+  const barRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let rafId = 0;
+    const tick = () => {
+      const energy = getAudioEnergy();
+      const pulse = audioReactive && isPlaying ? energy.bass : 0;
+      if (ringRef.current) {
+        const scale = 1 + pulse * 0.24;
+        ringRef.current.style.transform = `scale(${scale.toFixed(3)})`;
+        ringRef.current.style.opacity = `${(0.22 + pulse * 0.55).toFixed(3)}`;
+      }
+      if (barRef.current) {
+        barRef.current.style.transform = `scaleX(${Math.max(0.08, 0.12 + energy.overall * 0.88).toFixed(3)})`;
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [getAudioEnergy, audioReactive, isPlaying]);
+
+  const rawTime = getCurrentTime() || currentTimeSec;
+  const cueTime = resolveCueTime(rawTime, tempoRatio, syncOffsetSec, cuesAlreadyScaled);
+  const cueDur = durationSec > 0 ? resolveCueTime(durationSec, tempoRatio, syncOffsetSec, cuesAlreadyScaled) : Infinity;
+  const activeIdx = showLyrics ? resolveActiveCueIndex(cues, cueTime, cueDur) : -1;
+  const activeLine = activeIdx >= 0 ? cues[activeIdx]?.text : null;
+
+  return (
+    <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden px-8 text-center">
+      {coverUrl && (
+        <img
+          src={coverUrl}
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-[0.06] blur-3xl saturate-150"
+        />
+      )}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background: `radial-gradient(ellipse 56% 48% at 50% 48%, color-mix(in srgb, ${accentColor} 12%, transparent), transparent 72%)`,
+        }}
+      />
+
+      <div className="relative z-10 flex flex-col items-center">
+        <div className="relative mb-6 flex h-24 w-24 items-center justify-center">
+          <div
+            ref={ringRef}
+            className="absolute inset-0 rounded-full border transition-transform duration-75"
+            style={{
+              borderColor: accentColor,
+              boxShadow: `0 0 36px color-mix(in srgb, ${accentColor} 35%, transparent)`,
+            }}
+          />
+          <div
+            className="h-3 w-3 rounded-full"
+            style={{
+              backgroundColor: accentColor,
+              boxShadow: `0 0 18px ${accentColor}`,
+            }}
+          />
+        </div>
+
+        <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-zinc-500">
+          {quality === "high" ? "High Quality" : "Balanced"} · Ready
+        </p>
+        <h2 className="mt-2 text-xl font-semibold tracking-tight text-white sm:text-2xl">
+          {sceneMeta.label}
+        </h2>
+        <p className="mt-1 text-xs text-zinc-400">{sceneMeta.subtitle}</p>
+
+        <div className="mt-5 h-[2px] w-44 overflow-hidden rounded-full bg-white/[0.08]">
+          <div
+            ref={barRef}
+            className="h-full w-full origin-center rounded-full"
+            style={{ backgroundColor: accentColor }}
+          />
+        </div>
+
+        {showLyrics && activeLine && (
+          <p
+            className="mt-8 max-w-xl text-base font-medium leading-relaxed text-zinc-200 sm:text-lg"
+            style={{
+              textShadow: `0 0 24px color-mix(in srgb, ${accentColor} 35%, transparent)`,
+            }}
+          >
+            {activeLine}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function VisualizerStage({
+  sceneId,
+  fullscreenRequestSeq,
+  onFullscreenChange,
+  onTogglePlay,
+  onSeek,
+  ...sceneProps
+}: VisualizerStageProps) {
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [fsHudVisible, setFsHudVisible] = useState(true);
+  const idleTimerRef = useRef<number | null>(null);
+  const lastSeqRef = useRef(fullscreenRequestSeq);
+
+  const toggleFullscreen = useCallback(async () => {
+    try {
+      if (document.fullscreenElement === stageRef.current) {
+        await document.exitFullscreen();
+      } else if (stageRef.current) {
+        await stageRef.current.requestFullscreen();
+      }
+    } catch {
+      // Ignore fullscreen rejection if blocked by browser policy
+    }
+  }, []);
+
+  useEffect(() => {
+    const onChange = () => {
+      const active = document.fullscreenElement === stageRef.current;
+      onFullscreenChange(active);
+      if (active) setFsHudVisible(true);
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, [onFullscreenChange]);
+
+  useEffect(() => {
+    if (fullscreenRequestSeq !== lastSeqRef.current) {
+      lastSeqRef.current = fullscreenRequestSeq;
+      void toggleFullscreen();
+    }
+  }, [fullscreenRequestSeq, toggleFullscreen]);
+
+  const bumpHud = useCallback(() => {
+    if (!sceneProps.isFullscreen) return;
+    setFsHudVisible(true);
+    if (idleTimerRef.current !== null) {
+      window.clearTimeout(idleTimerRef.current);
+    }
+    idleTimerRef.current = window.setTimeout(() => {
+      setFsHudVisible(false);
+    }, 2500);
+  }, [sceneProps.isFullscreen]);
+
+  useEffect(() => {
+    if (!sceneProps.isFullscreen) {
+      if (idleTimerRef.current !== null) {
+        window.clearTimeout(idleTimerRef.current);
+        idleTimerRef.current = null;
+      }
+      setFsHudVisible(true);
+      return;
+    }
+    bumpHud();
+    return () => {
+      if (idleTimerRef.current !== null) {
+        window.clearTimeout(idleTimerRef.current);
+      }
+    };
+  }, [sceneProps.isFullscreen, bumpHud]);
+
+  return (
+    <div
+      ref={stageRef}
+      onMouseMove={bumpHud}
+      onMouseDown={bumpHud}
+      className={`relative flex h-full min-h-[420px] w-full flex-1 flex-col overflow-hidden bg-[#050607] ${
+        sceneProps.isFullscreen ? "rounded-none border-0" : "rounded-2xl border border-white/[0.06]"
+      }`}
+    >
+      {/* Floating top-right Fullscreen button */}
+      <button
+        type="button"
+        onClick={() => void toggleFullscreen()}
+        aria-label={sceneProps.isFullscreen ? "Exit Fullscreen" : "Enter Fullscreen"}
+        title={sceneProps.isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
+        className={`absolute right-4 top-4 z-30 grid h-9 w-9 place-items-center rounded-xl border border-white/[0.1] bg-[#0a0b0f]/80 text-zinc-300 backdrop-blur-md transition-all hover:border-white/[0.22] hover:text-white ${
+          sceneProps.isFullscreen && !fsHudVisible ? "pointer-events-none opacity-0" : "opacity-100"
+        }`}
+      >
+        {sceneProps.isFullscreen ? (
+          <Minimize2 className="h-4 w-4" />
+        ) : (
+          <Maximize2 className="h-4 w-4" />
+        )}
+      </button>
+
+      {/* Active Scene Slot inside Suspense */}
+      <div className="relative flex-1 min-h-0">
+        <Suspense
+          fallback={
+            <div className="flex h-full w-full items-center justify-center bg-[#050607] text-xs text-zinc-500">
+              Loading scene…
+            </div>
+          }
+        >
+          <PlaceholderScene sceneId={sceneId} {...sceneProps} />
+        </Suspense>
+      </div>
+
+      {/* Fullscreen Auto-Hiding Transport Pill */}
+      {sceneProps.isFullscreen && (
+        <div
+          className={`absolute bottom-6 left-1/2 z-30 flex w-[min(560px,calc(100%-2rem))] -translate-x-1/2 items-center gap-3 rounded-full border border-white/[0.12] bg-[#0a0b0f]/85 px-4 py-2 shadow-2xl backdrop-blur-xl transition-opacity duration-300 ${
+            fsHudVisible ? "opacity-100" : "pointer-events-none opacity-0"
+          }`}
+        >
+          <button
+            type="button"
+            onClick={onTogglePlay}
+            aria-label={sceneProps.isPlaying ? "Pause" : "Play"}
+            style={{ backgroundColor: sceneProps.accentColor }}
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-[#050607] transition-transform hover:scale-105"
+          >
+            {sceneProps.isPlaying ? (
+              <Pause className="h-3.5 w-3.5 fill-current" />
+            ) : (
+              <Play className="h-3.5 w-3.5 translate-x-[1px] fill-current" />
+            )}
+          </button>
+
+          <div className="min-w-0 max-w-[140px] shrink-0">
+            <p className="truncate text-[12px] font-semibold text-white">
+              {sceneProps.trackTitle}
+            </p>
+            <p className="truncate text-[10px] text-zinc-400">{sceneProps.artist}</p>
+          </div>
+
+          <span className="font-mono text-[10px] tabular-nums text-zinc-400">
+            {formatTime(sceneProps.currentTimeSec)}
+          </span>
+          <input
+            type="range"
+            min={0}
+            max={Math.max(1, sceneProps.durationSec)}
+            step={0.1}
+            value={Math.min(sceneProps.currentTimeSec, Math.max(1, sceneProps.durationSec))}
+            onChange={(e) => onSeek(Number(e.target.value))}
+            aria-label="Seek playback"
+            style={{ accentColor: sceneProps.accentColor }}
+            className="min-w-0 flex-1 cursor-pointer"
+          />
+          <span className="font-mono text-[10px] tabular-nums text-zinc-500">
+            {formatTime(sceneProps.durationSec)}
+          </span>
+
+          <button
+            type="button"
+            onClick={() => void toggleFullscreen()}
+            aria-label="Exit Fullscreen"
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-zinc-300 hover:bg-white/[0.08] hover:text-white"
+          >
+            <Minimize2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

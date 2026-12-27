@@ -47,6 +47,16 @@ import {
   type LyricsDisplayLanguage,
   type LyricsStyleId,
 } from "./components/studio/LyricsStage";
+import { tokenize, type LyricCue as StageLyricCue } from "./components/studio/lyrics/lyricsShared";
+import { useAudioEnergy } from "./components/studio/visualizer/useAudioEnergy";
+import { VisualizerPanel } from "./components/studio/visualizer/VisualizerPanel";
+import { VisualizerStage } from "./components/studio/visualizer/VisualizerStage";
+import {
+  VISUALIZER_SCENES,
+  type VisualizerLyricsLang,
+  type VisualizerQuality,
+  type VisualizerSceneId,
+} from "./components/studio/visualizer/visualizerShared";
 import MarqueeText from "./components/studio/MarqueeText";
 import MiniDiscProgress from "./components/studio/MiniDiscProgress";
 import type { PreviewStatus } from "./components/studio/PresetsStudio";
@@ -198,6 +208,34 @@ export function App() {
   }, []);
   const [lyricsAutoScroll, setLyricsAutoScroll] = useState(true);
   const [lyricsShowTimestamps, setLyricsShowTimestamps] = useState(true);
+
+  const [visualizerScene, setVisualizerScene] = useState<VisualizerSceneId>(() => {
+    try {
+      const saved = window.localStorage.getItem("wavecraft.visualizer.scene");
+      if (saved && VISUALIZER_SCENES.some((s) => s.id === saved)) {
+        return saved as VisualizerSceneId;
+      }
+    } catch {
+      // Ignore storage failures
+    }
+    return "spectrum-orbit";
+  });
+  const handleChangeVisualizerScene = useCallback((nextScene: VisualizerSceneId) => {
+    setVisualizerScene(nextScene);
+    try {
+      window.localStorage.setItem("wavecraft.visualizer.scene", nextScene);
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+  const [visualizerShowLyrics, setVisualizerShowLyrics] = useState(true);
+  const [visualizerLyricsLang, setVisualizerLyricsLang] =
+    useState<VisualizerLyricsLang>("original");
+  const [visualizerAudioReactive, setVisualizerAudioReactive] = useState(true);
+  const [visualizerReactivity, setVisualizerReactivity] = useState(1.0);
+  const [visualizerQuality, setVisualizerQuality] = useState<VisualizerQuality>("balanced");
+  const [visualizerFullscreen, setVisualizerFullscreen] = useState(false);
+  const [visualizerFullscreenSeq, setVisualizerFullscreenSeq] = useState(0);
   const [playbackTimeSec, setPlaybackTimeSec] = useState(0);
   const [seekRequest, setSeekRequest] = useState<{ time: number; seq: number } | null>(null);
   const [clearNoticeSignal, setClearNoticeSignal] = useState(0);
@@ -969,6 +1007,50 @@ export function App() {
     return { official, wc, activeSource, activeLyrics };
   }, [selectedTrack, lyricsSourceByTrack]);
 
+  const getAudioEnergy = useAudioEnergy({
+    getAnalyser: () => playerRef.current?.getAnalyser() ?? null,
+    isPlaying: playbackState.playing,
+    audioReactive: visualizerAudioReactive,
+    reactivity: visualizerReactivity,
+  });
+
+  const visualizerCues = useMemo<StageLyricCue[]>(() => {
+    const active = selectedLyricsBundle.activeLyrics;
+    const raw = active?.cues ?? [];
+    if (!raw.length) return [];
+    const isPlainLrc = active?.source === "lrclib" || active?.source === "imported_lrc";
+    return raw.map((cue) => {
+      const text =
+        visualizerLyricsLang === "hinglish"
+          ? cue.text_romanized || cue.text
+          : visualizerLyricsLang === "english"
+            ? cue.text_english || cue.text
+            : cue.text;
+      const end = isPlainLrc || cue.end <= cue.start ? cue.start : cue.end;
+      const rawWords = cue.words ?? [];
+      const canUseWords =
+        rawWords.length > 0 &&
+        (visualizerLyricsLang === "original" || rawWords.length === tokenize(text).length);
+      return {
+        id: cue.id,
+        start: cue.start,
+        end,
+        text,
+        words: canUseWords
+          ? rawWords.map((w) => ({ text: w.word, start: w.start, end: w.end }))
+          : undefined,
+      };
+    });
+  }, [selectedLyricsBundle.activeLyrics, visualizerLyricsLang]);
+
+  const visualizerSpatialMode: SpatialMode =
+    activeRemix?.render?.remix_plan?.spatial_8d?.mode ??
+    (activeRemix?.intent?.spatial_mode as SpatialMode | undefined) ??
+    (activeRemix?.intent?.spatial_8d ? "8d" : "off");
+  const visualizerSectionAware = Boolean(
+    activeRemix?.render?.remix_plan?.section_aware?.enabled,
+  );
+
   const navActiveStyle = activeGlassPillStyle(activeAccentColor);
 
   return (
@@ -1047,7 +1129,10 @@ export function App() {
         <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
           <main
             className={
-              (activeView === "studio" || activeView === "lyrics") && selectedTrack
+              (activeView === "studio" ||
+                activeView === "lyrics" ||
+                activeView === "visualizer") &&
+              selectedTrack
                 ? "flex-1 min-h-0 flex flex-col overflow-hidden pl-7 pr-5 pt-[72px] pb-[128px] gap-3"
                 : "flex-1 min-h-0 overflow-y-auto pl-7 pr-5 pt-[76px] pb-40 space-y-4"
             }
@@ -1145,14 +1230,45 @@ export function App() {
               )}
 
               {activeView === "visualizer" && (
-                <div className="flex flex-col items-center justify-center rounded-2xl border border-white/[0.06] bg-[#0a0b0f] p-16 text-center space-y-2">
-                  <Activity className="h-7 w-7 text-zinc-400" />
-                  <h2 className="text-sm font-semibold text-zinc-200">
-                    Visualizer & Spatial Orbit — coming next
-                  </h2>
-                  <p className="text-xs text-zinc-500">
-                    Real-time frequency spectrum and 4D/8D spatial orbit stage.
-                  </p>
+                <div className="flex h-full min-h-0 flex-col">
+                  <VisualizerStage
+                    sceneId={visualizerScene}
+                    fullscreenRequestSeq={visualizerFullscreenSeq}
+                    onFullscreenChange={setVisualizerFullscreen}
+                    onTogglePlay={() => playerRef.current?.togglePlay()}
+                    onSeek={(timeSec) => playerRef.current?.seekTo(timeSec)}
+                    getAudioEnergy={getAudioEnergy}
+                    isPlaying={playbackState.playing}
+                    currentTimeSec={playbackTimeSec}
+                    getCurrentTime={() =>
+                      playerRef.current?.getCurrentTime() ?? playbackTimeSec
+                    }
+                    durationSec={
+                      playbackState.duration || selectedTrack.song_dna?.duration_sec || 0
+                    }
+                    tempoRatio={activeTempoRatio}
+                    syncOffsetSec={selectedLyricsBundle.activeLyrics?.sync_offset_sec ?? 0}
+                    cuesAlreadyScaled={false}
+                    cues={visualizerCues}
+                    accentColor={activeAccentColor}
+                    coverUrl={
+                      selectedTrack.song_dna?.metadata?.has_cover
+                        ? trackCoverUrl(
+                            selectedTrack.id,
+                            selectedTrack.song_dna?.metadata?.cover_version,
+                          )
+                        : null
+                    }
+                    trackTitle={selectedTrack.title}
+                    artist={selectedTrack.artist || "Unknown Artist"}
+                    showLyrics={visualizerShowLyrics}
+                    audioReactive={visualizerAudioReactive}
+                    reactivity={visualizerReactivity}
+                    quality={visualizerQuality}
+                    spatialMode={visualizerSpatialMode}
+                    sectionAware={visualizerSectionAware}
+                    isFullscreen={visualizerFullscreen}
+                  />
                 </div>
               )}
 
@@ -1282,10 +1398,34 @@ export function App() {
           />
         </div>
 
-        {/* Right Column: LyricsControlRail on Lyrics tab, RemixSleeveDeck otherwise */}
+        {/* Right Column: LyricsControlRail / VisualizerPanel / RemixSleeveDeck */}
         <aside className="hidden lg:flex h-full min-h-0 w-[320px] xl:w-[340px] shrink-0 flex-col overflow-hidden">
           {selectedTrack ? (
-            activeView === "lyrics" ? (
+            activeView === "visualizer" ? (
+              <VisualizerPanel
+                sceneId={visualizerScene}
+                showLyrics={visualizerShowLyrics}
+                lyricsLang={visualizerLyricsLang}
+                hasHinglish={Boolean(
+                  selectedLyricsBundle.activeLyrics?.cues?.some((c) => Boolean(c.text_romanized)),
+                )}
+                hasEnglish={Boolean(
+                  selectedLyricsBundle.activeLyrics?.cues?.some((c) => Boolean(c.text_english)),
+                )}
+                audioReactive={visualizerAudioReactive}
+                reactivity={visualizerReactivity}
+                quality={visualizerQuality}
+                isFullscreen={visualizerFullscreen}
+                accentColor={activeAccentColor}
+                onChangeScene={handleChangeVisualizerScene}
+                onToggleShowLyrics={setVisualizerShowLyrics}
+                onChangeLyricsLang={setVisualizerLyricsLang}
+                onToggleAudioReactive={setVisualizerAudioReactive}
+                onChangeReactivity={setVisualizerReactivity}
+                onChangeQuality={setVisualizerQuality}
+                onToggleFullscreen={() => setVisualizerFullscreenSeq((s) => s + 1)}
+              />
+            ) : activeView === "lyrics" ? (
               <LyricsControlRail
                 trackId={selectedTrack.id}
                 trackReady={selectedTrack.status === "ready"}
