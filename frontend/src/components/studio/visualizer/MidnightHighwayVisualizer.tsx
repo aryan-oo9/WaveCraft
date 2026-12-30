@@ -1113,13 +1113,14 @@ function createHighway(container: HTMLDivElement, propsRef: MutableRefObject<Mid
 
     if (useTimedMode) {
       const effSpeed = Math.max(8, s.speedKmh / 3.6);
+      const playbackRate = Math.max(0.25, props.trackContext?.playbackRate ?? 1);
       for (let i = 0; i < GANTRIES; i++) {
         if (slotActive[i]) {
           if (!slotKey[i].startsWith('cue:')) {
             slotActive[i] = false;
             slotKey[i] = '';
           } else {
-            slotZ[i] = READ_Z - effSpeed * (slotStartTime[i] - liveCueTime);
+            slotZ[i] = READ_Z - effSpeed * ((slotStartTime[i] - liveCueTime) / playbackRate);
             if (slotZ[i] > RELEASE_Z) {
               slotActive[i] = false;
               slotKey[i] = '';
@@ -1141,7 +1142,7 @@ function createHighway(container: HTMLDivElement, propsRef: MutableRefObject<Mid
         }
         if (alreadyBound) continue;
 
-        const candZ = READ_Z - effSpeed * (cue.startTime - liveCueTime);
+        const candZ = READ_Z - effSpeed * ((cue.startTime - liveCueTime) / playbackRate);
         if (candZ > RELEASE_Z || candZ < -150) continue;
 
         let freeSlot = -1;
