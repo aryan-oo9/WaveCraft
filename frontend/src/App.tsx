@@ -49,6 +49,12 @@ import {
 } from "./components/studio/LyricsStage";
 import { tokenize, type LyricCue as StageLyricCue } from "./components/studio/lyrics/lyricsShared";
 import { useAudioEnergy } from "./components/studio/visualizer/useAudioEnergy";
+import type { AtmospherePreset, RainIntensity } from "./components/studio/visualizer/cafeDirector";
+import type {
+  CameraViewMode,
+  HighwayMoodMode,
+  TrafficDensity,
+} from "./components/studio/visualizer/midnightHighwayV2Director";
 import { VisualizerPanel } from "./components/studio/visualizer/VisualizerPanel";
 import { VisualizerStage } from "./components/studio/visualizer/VisualizerStage";
 import {
@@ -297,6 +303,346 @@ export function App() {
     setVisualizerShowSideMirror(next);
     try {
       window.localStorage.setItem("wavecraft.visualizer.sideMirror", String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+  const [highwayV2CameraMode, setHighwayV2CameraMode] = useState<CameraViewMode>(() => {
+    try {
+      const saved = window.localStorage.getItem("wavecraft.visualizer.highwayV2.cameraMode");
+      if (
+        saved === "auto" ||
+        saved === "rear_chase" ||
+        saved === "low_rear" ||
+        saved === "elevated_chase"
+      ) {
+        return saved;
+      }
+    } catch {
+      // Ignore storage failures
+    }
+    return "auto";
+  });
+  const handleChangeHighwayV2CameraMode = useCallback((mode: CameraViewMode) => {
+    setHighwayV2CameraMode(mode);
+    try {
+      window.localStorage.setItem("wavecraft.visualizer.highwayV2.cameraMode", mode);
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+  const [highwayV2MoodMode, setHighwayV2MoodMode] = useState<HighwayMoodMode>(() => {
+    try {
+      const saved = window.localStorage.getItem("wavecraft.visualizer.highwayV2.moodMode");
+      if (
+        saved === "auto" ||
+        saved === "midnight" ||
+        saved === "golden_hour" ||
+        saved === "blue_hour" ||
+        saved === "noir"
+      ) {
+        return saved;
+      }
+    } catch {
+      // Ignore storage failures
+    }
+    return "auto";
+  });
+  const handleChangeHighwayV2MoodMode = useCallback((mode: HighwayMoodMode) => {
+    setHighwayV2MoodMode(mode);
+    try {
+      window.localStorage.setItem("wavecraft.visualizer.highwayV2.moodMode", mode);
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+  const [highwayV2TrafficDensity, setHighwayV2TrafficDensity] = useState<TrafficDensity>(() => {
+    try {
+      const saved = window.localStorage.getItem("wavecraft.visualizer.highwayV2.trafficDensity");
+      if (saved === "sparse" || saved === "balanced" || saved === "dense") return saved;
+    } catch {
+      // Ignore storage failures
+    }
+    return "balanced";
+  });
+  const handleChangeHighwayV2TrafficDensity = useCallback((density: TrafficDensity) => {
+    setHighwayV2TrafficDensity(density);
+    try {
+      window.localStorage.setItem("wavecraft.visualizer.highwayV2.trafficDensity", density);
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+  const [highwayV2ShowReflections, setHighwayV2ShowReflections] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("wavecraft.visualizer.highwayV2.showReflections") !== "false";
+    } catch {
+      return true;
+    }
+  });
+  const handleToggleHighwayV2ShowReflections = useCallback((next: boolean) => {
+    setHighwayV2ShowReflections(next);
+    try {
+      window.localStorage.setItem("wavecraft.visualizer.highwayV2.showReflections", String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+  const [highwayV2ShowBloom, setHighwayV2ShowBloom] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("wavecraft.visualizer.highwayV2.showBloom") !== "false";
+    } catch {
+      return true;
+    }
+  });
+  const handleToggleHighwayV2ShowBloom = useCallback((next: boolean) => {
+    setHighwayV2ShowBloom(next);
+    try {
+      window.localStorage.setItem("wavecraft.visualizer.highwayV2.showBloom", String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+  const [highwayV2ShowFog, setHighwayV2ShowFog] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("wavecraft.visualizer.highwayV2.showFog") !== "false";
+    } catch {
+      return true;
+    }
+  });
+  const handleToggleHighwayV2ShowFog = useCallback((next: boolean) => {
+    setHighwayV2ShowFog(next);
+    try {
+      window.localStorage.setItem("wavecraft.visualizer.highwayV2.showFog", String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+  const [highwayV2ReducedMotion, setHighwayV2ReducedMotion] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("wavecraft.visualizer.highwayV2.reducedMotion") === "true";
+    } catch {
+      return false;
+    }
+  });
+  const handleToggleHighwayV2ReducedMotion = useCallback((next: boolean) => {
+    setHighwayV2ReducedMotion(next);
+    try {
+      window.localStorage.setItem("wavecraft.visualizer.highwayV2.reducedMotion", String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+  const [cafeNextLinePreview, setCafeNextLinePreview] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("wavecraft.visualizer.cafe.nextLinePreview") !== "false";
+    } catch {
+      return true;
+    }
+  });
+  const handleToggleCafeNextLinePreview = useCallback((next: boolean) => {
+    setCafeNextLinePreview(next);
+    try {
+      window.localStorage.setItem("wavecraft.visualizer.cafe.nextLinePreview", String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+  const [cafeRainIntensity, setCafeRainIntensity] = useState<RainIntensity>(() => {
+    try {
+      const saved = window.localStorage.getItem("wavecraft.visualizer.cafe.rainIntensity");
+      if (saved === "light" || saved === "steady" || saved === "heavy") return saved;
+    } catch {
+      // Ignore storage failures
+    }
+    return "steady";
+  });
+  const handleChangeCafeRainIntensity = useCallback((next: RainIntensity) => {
+    setCafeRainIntensity(next);
+    try {
+      window.localStorage.setItem("wavecraft.visualizer.cafe.rainIntensity", next);
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+  const [cafeAtmosphere, setCafeAtmosphere] = useState<AtmospherePreset>(() => {
+    try {
+      const saved = window.localStorage.getItem("wavecraft.visualizer.cafe.atmosphere");
+      if (saved === "auto" || saved === "soft" || saved === "dense") return saved;
+    } catch {
+      // Ignore storage failures
+    }
+    return "auto";
+  });
+  const handleChangeCafeAtmosphere = useCallback((next: AtmospherePreset) => {
+    setCafeAtmosphere(next);
+    try {
+      window.localStorage.setItem("wavecraft.visualizer.cafe.atmosphere", next);
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+  const [cafeShowSill, setCafeShowSill] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("wavecraft.visualizer.cafe.showSill") !== "false";
+    } catch {
+      return true;
+    }
+  });
+  const handleToggleCafeShowSill = useCallback((next: boolean) => {
+    setCafeShowSill(next);
+    try {
+      window.localStorage.setItem("wavecraft.visualizer.cafe.showSill", String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+  const [cafeShowTraffic, setCafeShowTraffic] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("wavecraft.visualizer.cafe.showTraffic") !== "false";
+    } catch {
+      return true;
+    }
+  });
+  const handleToggleCafeShowTraffic = useCallback((next: boolean) => {
+    setCafeShowTraffic(next);
+    try {
+      window.localStorage.setItem("wavecraft.visualizer.cafe.showTraffic", String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+  const [cafeShowReflections, setCafeShowReflections] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("wavecraft.visualizer.cafe.showReflections") !== "false";
+    } catch {
+      return true;
+    }
+  });
+  const handleToggleCafeShowReflections = useCallback((next: boolean) => {
+    setCafeShowReflections(next);
+    try {
+      window.localStorage.setItem("wavecraft.visualizer.cafe.showReflections", String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+  const [cafeReducedMotion, setCafeReducedMotion] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("wavecraft.visualizer.cafe.reducedMotion") === "true";
+    } catch {
+      return false;
+    }
+  });
+  const handleToggleCafeReducedMotion = useCallback((next: boolean) => {
+    setCafeReducedMotion(next);
+    try {
+      window.localStorage.setItem("wavecraft.visualizer.cafe.reducedMotion", String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+  const [meadowCatAnimations, setMeadowCatAnimations] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("wavecraft.visualizer.meadow.catAnimations") !== "false";
+    } catch {
+      return true;
+    }
+  });
+  const handleToggleMeadowCatAnimations = useCallback((next: boolean) => {
+    setMeadowCatAnimations(next);
+    try {
+      window.localStorage.setItem("wavecraft.visualizer.meadow.catAnimations", String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+  const [meadowCharacterReactions, setMeadowCharacterReactions] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("wavecraft.visualizer.meadow.characterReactions") !== "false";
+    } catch {
+      return true;
+    }
+  });
+  const handleToggleMeadowCharacterReactions = useCallback((next: boolean) => {
+    setMeadowCharacterReactions(next);
+    try {
+      window.localStorage.setItem("wavecraft.visualizer.meadow.characterReactions", String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+  const [meadowWalkmanAnimation, setMeadowWalkmanAnimation] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("wavecraft.visualizer.meadow.walkmanAnimation") !== "false";
+    } catch {
+      return true;
+    }
+  });
+  const handleToggleMeadowWalkmanAnimation = useCallback((next: boolean) => {
+    setMeadowWalkmanAnimation(next);
+    try {
+      window.localStorage.setItem("wavecraft.visualizer.meadow.walkmanAnimation", String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+  const [meadowShowButterfly, setMeadowShowButterfly] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("wavecraft.visualizer.meadow.showButterfly") !== "false";
+    } catch {
+      return true;
+    }
+  });
+  const handleToggleMeadowShowButterfly = useCallback((next: boolean) => {
+    setMeadowShowButterfly(next);
+    try {
+      window.localStorage.setItem("wavecraft.visualizer.meadow.showButterfly", String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+  const [meadowFloatingPetals, setMeadowFloatingPetals] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("wavecraft.visualizer.meadow.floatingPetals") !== "false";
+    } catch {
+      return true;
+    }
+  });
+  const handleToggleMeadowFloatingPetals = useCallback((next: boolean) => {
+    setMeadowFloatingPetals(next);
+    try {
+      window.localStorage.setItem("wavecraft.visualizer.meadow.floatingPetals", String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+  const [meadowWindAnimation, setMeadowWindAnimation] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("wavecraft.visualizer.meadow.windAnimation") !== "false";
+    } catch {
+      return true;
+    }
+  });
+  const handleToggleMeadowWindAnimation = useCallback((next: boolean) => {
+    setMeadowWindAnimation(next);
+    try {
+      window.localStorage.setItem("wavecraft.visualizer.meadow.windAnimation", String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+  const [meadowReducedMotion, setMeadowReducedMotion] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("wavecraft.visualizer.meadow.reducedMotion") === "true";
+    } catch {
+      return false;
+    }
+  });
+  const handleToggleMeadowReducedMotion = useCallback((next: boolean) => {
+    setMeadowReducedMotion(next);
+    try {
+      window.localStorage.setItem("wavecraft.visualizer.meadow.reducedMotion", String(next));
     } catch {
       // Ignore storage failures
     }
@@ -1374,6 +1720,27 @@ export function App() {
                     cameraMode={visualizerCameraMode}
                     showRearMirror={visualizerShowRearMirror}
                     showSideMirror={visualizerShowSideMirror}
+                    highwayV2CameraMode={highwayV2CameraMode}
+                    highwayV2MoodMode={highwayV2MoodMode}
+                    highwayV2TrafficDensity={highwayV2TrafficDensity}
+                    highwayV2ShowReflections={highwayV2ShowReflections}
+                    highwayV2ShowBloom={highwayV2ShowBloom}
+                    highwayV2ShowFog={highwayV2ShowFog}
+                    highwayV2ReducedMotion={highwayV2ReducedMotion}
+                    cafeNextLinePreview={cafeNextLinePreview}
+                    cafeRainIntensity={cafeRainIntensity}
+                    cafeAtmosphere={cafeAtmosphere}
+                    cafeShowSill={cafeShowSill}
+                    cafeShowTraffic={cafeShowTraffic}
+                    cafeShowReflections={cafeShowReflections}
+                    cafeReducedMotion={cafeReducedMotion}
+                    meadowCatAnimations={meadowCatAnimations}
+                    meadowCharacterReactions={meadowCharacterReactions}
+                    meadowWalkmanAnimation={meadowWalkmanAnimation}
+                    meadowShowButterfly={meadowShowButterfly}
+                    meadowFloatingPetals={meadowFloatingPetals}
+                    meadowWindAnimation={meadowWindAnimation}
+                    meadowReducedMotion={meadowReducedMotion}
                     accentColor={activeAccentColor}
                     coverUrl={
                       selectedTrack.song_dna?.metadata?.has_cover
@@ -1535,6 +1902,27 @@ export function App() {
                 cameraMode={visualizerCameraMode}
                 showRearMirror={visualizerShowRearMirror}
                 showSideMirror={visualizerShowSideMirror}
+                highwayV2CameraMode={highwayV2CameraMode}
+                highwayV2MoodMode={highwayV2MoodMode}
+                highwayV2TrafficDensity={highwayV2TrafficDensity}
+                highwayV2ShowReflections={highwayV2ShowReflections}
+                highwayV2ShowBloom={highwayV2ShowBloom}
+                highwayV2ShowFog={highwayV2ShowFog}
+                highwayV2ReducedMotion={highwayV2ReducedMotion}
+                cafeNextLinePreview={cafeNextLinePreview}
+                cafeRainIntensity={cafeRainIntensity}
+                cafeAtmosphere={cafeAtmosphere}
+                cafeShowSill={cafeShowSill}
+                cafeShowTraffic={cafeShowTraffic}
+                cafeShowReflections={cafeShowReflections}
+                cafeReducedMotion={cafeReducedMotion}
+                meadowCatAnimations={meadowCatAnimations}
+                meadowCharacterReactions={meadowCharacterReactions}
+                meadowWalkmanAnimation={meadowWalkmanAnimation}
+                meadowShowButterfly={meadowShowButterfly}
+                meadowFloatingPetals={meadowFloatingPetals}
+                meadowWindAnimation={meadowWindAnimation}
+                meadowReducedMotion={meadowReducedMotion}
                 sectionOverride={visualizerSectionOverride}
                 spatialOverride={visualizerSpatialOverride}
                 resolvedSpatialMode={visualizerSpatialMode}
@@ -1556,6 +1944,27 @@ export function App() {
                 onChangeCameraMode={handleChangeVisualizerCameraMode}
                 onToggleRearMirror={handleToggleVisualizerRearMirror}
                 onToggleSideMirror={handleToggleVisualizerSideMirror}
+                onChangeHighwayV2CameraMode={handleChangeHighwayV2CameraMode}
+                onChangeHighwayV2MoodMode={handleChangeHighwayV2MoodMode}
+                onChangeHighwayV2TrafficDensity={handleChangeHighwayV2TrafficDensity}
+                onToggleHighwayV2ShowReflections={handleToggleHighwayV2ShowReflections}
+                onToggleHighwayV2ShowBloom={handleToggleHighwayV2ShowBloom}
+                onToggleHighwayV2ShowFog={handleToggleHighwayV2ShowFog}
+                onToggleHighwayV2ReducedMotion={handleToggleHighwayV2ReducedMotion}
+                onToggleCafeNextLinePreview={handleToggleCafeNextLinePreview}
+                onChangeCafeRainIntensity={handleChangeCafeRainIntensity}
+                onChangeCafeAtmosphere={handleChangeCafeAtmosphere}
+                onToggleCafeShowSill={handleToggleCafeShowSill}
+                onToggleCafeShowTraffic={handleToggleCafeShowTraffic}
+                onToggleCafeShowReflections={handleToggleCafeShowReflections}
+                onToggleCafeReducedMotion={handleToggleCafeReducedMotion}
+                onToggleMeadowCatAnimations={handleToggleMeadowCatAnimations}
+                onToggleMeadowCharacterReactions={handleToggleMeadowCharacterReactions}
+                onToggleMeadowWalkmanAnimation={handleToggleMeadowWalkmanAnimation}
+                onToggleMeadowShowButterfly={handleToggleMeadowShowButterfly}
+                onToggleMeadowFloatingPetals={handleToggleMeadowFloatingPetals}
+                onToggleMeadowWindAnimation={handleToggleMeadowWindAnimation}
+                onToggleMeadowReducedMotion={handleToggleMeadowReducedMotion}
                 onTriggerTunnel={() =>
                   document
                     .querySelector("[data-highway-host]")

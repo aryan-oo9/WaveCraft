@@ -5,9 +5,17 @@ import { resolveActiveCueIndex } from "../lyrics/BoldBlockLyrics";
 import { findLastStartedIndex, tokenize } from "../lyrics/lyricsShared";
 import { effectiveCueEnd, resolveCueTime } from "../lyrics/lyricsShared";
 import type {
+  CafeSection,
+  CafeTrackContext,
+} from "./cafeDirector";
+import type {
+  MeadowSection,
+  MeadowTrackContext,
+} from "./meadowDirector";
+import type {
   HighwaySection,
   HighwayTrackContext,
-} from "./MidnightHighwayVisualizer";
+} from "./midnightHighwayV2Director";
 import type {
   LyricCue as StadiumLyricCue,
   SongSection,
@@ -21,9 +29,23 @@ import {
 } from "./visualizerShared";
 
 const StadiumVisualizer = lazy(() => import("./StadiumVisualizer"));
-const MidnightHighwayVisualizer = lazy(() => import("./MidnightHighwayVisualizer"));
+const MidnightHighwayVisualizer = lazy(() => import("./MidnightHighwayV2Visualizer"));
+const RainyCafeVisualizer = lazy(() => import("./RainyCafeVisualizer"));
+const SundayMeadowVisualizer = lazy(() => import("./SundayMeadowVisualizer"));
 
 function mapHighwaySection(section: SongSection): HighwaySection {
+  if (section === "build") return "verse";
+  if (section === "drop") return "chorus";
+  return section;
+}
+
+function mapCafeSection(section: SongSection): CafeSection {
+  if (section === "build") return "verse";
+  if (section === "drop") return "chorus";
+  return section;
+}
+
+function mapMeadowSection(section: SongSection): MeadowSection {
   if (section === "build") return "verse";
   if (section === "drop") return "chorus";
   return section;
@@ -292,9 +314,30 @@ export function VisualizerStage({
     reverbMix = 0,
     bassBoost = 0,
     recipeMood = "original",
-    cameraMode,
-    showRearMirror,
-    showSideMirror,
+    cameraMode: _cameraMode,
+    showRearMirror: _showRearMirror,
+    showSideMirror: _showSideMirror,
+    highwayV2CameraMode,
+    highwayV2MoodMode,
+    highwayV2TrafficDensity,
+    highwayV2ShowReflections,
+    highwayV2ShowBloom,
+    highwayV2ShowFog,
+    highwayV2ReducedMotion,
+    cafeNextLinePreview,
+    cafeRainIntensity,
+    cafeAtmosphere,
+    cafeShowSill,
+    cafeShowTraffic,
+    cafeShowReflections,
+    cafeReducedMotion,
+    meadowCatAnimations,
+    meadowCharacterReactions,
+    meadowWalkmanAnimation,
+    meadowShowButterfly,
+    meadowFloatingPetals,
+    meadowWindAnimation,
+    meadowReducedMotion,
     audioReactive,
     reactivity,
     quality,
@@ -419,6 +462,14 @@ export function VisualizerStage({
     ],
   );
 
+  const isInstSegment = useMemo(() => {
+    if (sectionOverride !== "auto" || !segments?.length) return false;
+    const origSec = rawTime * (tempoRatio > 0 ? tempoRatio : 1);
+    const seg = segments.find((s) => origSec >= s.start && origSec <= s.end);
+    const label = (seg?.label ?? "").trim().toLowerCase();
+    return label.includes("inst");
+  }, [sectionOverride, segments, rawTime, tempoRatio]);
+
   const highwayContext = useMemo<HighwayTrackContext>(
     () => ({
       bpm: trackBpm && trackBpm > 0 ? trackBpm : 112,
@@ -507,25 +558,56 @@ export function VisualizerStage({
                 className="w-full h-full"
               />
             ) : sceneId === "midnight-highway" ? (
-              <MidnightHighwayVisualizer
+              <div
+                className="relative h-full w-full"
+                style={{
+                  ["--wc-dock-clearance" as string]: sceneProps.isFullscreen ? "76px" : "0px",
+                }}
+              >
+                <MidnightHighwayVisualizer
+                  energyRef={energyRef}
+                  isPlaying={isPlaying}
+                  accentColor={accentColor}
+                  spatialMode={mapSpatialMode(spatialMode)}
+                  section={isInstSegment ? "inst" : mapHighwaySection(activeSection)}
+                  quality={quality}
+                  cameraMode={highwayV2CameraMode}
+                  moodMode={highwayV2MoodMode}
+                  trafficDensity={highwayV2TrafficDensity}
+                  showReflections={highwayV2ShowReflections}
+                  showBloom={highwayV2ShowBloom}
+                  showFog={highwayV2ShowFog}
+                  reducedMotion={highwayV2ReducedMotion}
+                  showLyrics={showLyrics}
+                  lyricCue={
+                    lyricAnalysis.cue
+                      ? {
+                          ...lyricAnalysis.cue,
+                          currentTime: cueTime,
+                          upcomingLines: lyricAnalysis.upcomingLines,
+                        }
+                      : null
+                  }
+                  trackContext={highwayContext}
+                  className="w-full h-full"
+                />
+              </div>
+            ) : sceneId === "rainy-cafe" ? (
+              <RainyCafeVisualizer
                 energyRef={energyRef}
                 isPlaying={isPlaying}
                 accentColor={accentColor}
                 spatialMode={mapSpatialMode(spatialMode)}
-                section={mapHighwaySection(activeSection)}
+                section={isInstSegment ? "inst" : mapCafeSection(activeSection)}
                 quality={quality}
-                cameraMode={cameraMode}
-                showRearMirror={showRearMirror}
-                showSideMirror={showSideMirror}
                 showLyrics={showLyrics}
-                getCueTime={() =>
-                  resolveCueTime(
-                    getCurrentTime() || currentTimeSec,
-                    tempoRatio,
-                    syncOffsetSec,
-                    cuesAlreadyScaled,
-                  )
-                }
+                nextLinePreview={cafeNextLinePreview}
+                rainIntensity={cafeRainIntensity}
+                atmosphere={cafeAtmosphere}
+                showCafeSill={cafeShowSill}
+                showTraffic={cafeShowTraffic}
+                showInteriorReflections={cafeShowReflections}
+                reducedMotion={cafeReducedMotion}
                 lyricCue={
                   lyricAnalysis.cue
                     ? {
@@ -535,7 +617,35 @@ export function VisualizerStage({
                       }
                     : null
                 }
-                trackContext={highwayContext}
+                trackContext={highwayContext satisfies CafeTrackContext}
+                className="w-full h-full"
+              />
+            ) : sceneId === "sunday-meadow" ? (
+              <SundayMeadowVisualizer
+                energyRef={energyRef}
+                isPlaying={isPlaying}
+                accentColor={accentColor}
+                spatialMode={mapSpatialMode(spatialMode)}
+                section={isInstSegment ? "inst" : mapMeadowSection(activeSection)}
+                quality={quality}
+                showLyrics={showLyrics}
+                catAnimations={meadowCatAnimations}
+                characterReactions={meadowCharacterReactions}
+                walkmanAnimation={meadowWalkmanAnimation}
+                showButterfly={meadowShowButterfly}
+                floatingPetals={meadowFloatingPetals}
+                windAnimation={meadowWindAnimation}
+                reducedMotion={meadowReducedMotion}
+                lyricCue={
+                  lyricAnalysis.cue
+                    ? {
+                        ...lyricAnalysis.cue,
+                        currentTime: cueTime,
+                        upcomingLines: lyricAnalysis.upcomingLines,
+                      }
+                    : null
+                }
+                trackContext={highwayContext satisfies MeadowTrackContext}
                 className="w-full h-full"
               />
             ) : (

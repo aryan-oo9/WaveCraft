@@ -1,6 +1,12 @@
 import type { MutableRefObject } from "react";
 import type { SongSegment, SpatialMode } from "../../../types/wavecraft";
 import type { LyricCue } from "../lyrics/lyricsShared";
+import type { AtmospherePreset, RainIntensity } from "./cafeDirector";
+import type {
+  CameraViewMode,
+  HighwayMoodMode,
+  TrafficDensity,
+} from "./midnightHighwayV2Director";
 import type { AudioEnergyFrame, SongSection } from "./StadiumVisualizer";
 
 export type VisualizerSectionOverride = "auto" | SongSection;
@@ -12,6 +18,7 @@ export type VisualizerSceneId =
   | "spectrum-orbit"
   | "midnight-highway"
   | "rainy-cafe"
+  | "sunday-meadow"
   | "dusk-silhouette";
 
 export type VisualizerQuality = "balanced" | "high";
@@ -37,6 +44,11 @@ export const VISUALIZER_SCENES: ReadonlyArray<{
     id: "rainy-cafe",
     label: "Rainy Cafe Window",
     subtitle: "Warm glass droplets & lo-fi ambience",
+  },
+  {
+    id: "sunday-meadow",
+    label: "Sunday Meadow",
+    subtitle: "Sunlit hillside, Walkman & wildflowers",
   },
   {
     id: "dusk-silhouette",
@@ -74,6 +86,27 @@ export interface VisualizerSceneProps {
   cameraMode: HighwayCameraMode;
   showRearMirror: boolean;
   showSideMirror: boolean;
+  highwayV2CameraMode: CameraViewMode;
+  highwayV2MoodMode: HighwayMoodMode;
+  highwayV2TrafficDensity: TrafficDensity;
+  highwayV2ShowReflections: boolean;
+  highwayV2ShowBloom: boolean;
+  highwayV2ShowFog: boolean;
+  highwayV2ReducedMotion: boolean;
+  cafeNextLinePreview: boolean;
+  cafeRainIntensity: RainIntensity;
+  cafeAtmosphere: AtmospherePreset;
+  cafeShowSill: boolean;
+  cafeShowTraffic: boolean;
+  cafeShowReflections: boolean;
+  cafeReducedMotion: boolean;
+  meadowCatAnimations: boolean;
+  meadowCharacterReactions: boolean;
+  meadowWalkmanAnimation: boolean;
+  meadowShowButterfly: boolean;
+  meadowFloatingPetals: boolean;
+  meadowWindAnimation: boolean;
+  meadowReducedMotion: boolean;
   accentColor: string;
   coverUrl: string | null;
   trackTitle: string;

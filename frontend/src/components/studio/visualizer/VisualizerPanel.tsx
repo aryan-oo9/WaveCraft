@@ -1,5 +1,11 @@
 import { Activity, Maximize2, Minimize2 } from "lucide-react";
 import type { SpatialMode } from "../../../types/wavecraft";
+import type { AtmospherePreset, RainIntensity } from "./cafeDirector";
+import type {
+  CameraViewMode,
+  HighwayMoodMode,
+  TrafficDensity,
+} from "./midnightHighwayV2Director";
 import {
   VISUALIZER_SCENES,
   type HighwayCameraMode,
@@ -16,6 +22,27 @@ interface VisualizerPanelProps {
   cameraMode: HighwayCameraMode;
   showRearMirror: boolean;
   showSideMirror: boolean;
+  highwayV2CameraMode: CameraViewMode;
+  highwayV2MoodMode: HighwayMoodMode;
+  highwayV2TrafficDensity: TrafficDensity;
+  highwayV2ShowReflections: boolean;
+  highwayV2ShowBloom: boolean;
+  highwayV2ShowFog: boolean;
+  highwayV2ReducedMotion: boolean;
+  cafeNextLinePreview: boolean;
+  cafeRainIntensity: RainIntensity;
+  cafeAtmosphere: AtmospherePreset;
+  cafeShowSill: boolean;
+  cafeShowTraffic: boolean;
+  cafeShowReflections: boolean;
+  cafeReducedMotion: boolean;
+  meadowCatAnimations: boolean;
+  meadowCharacterReactions: boolean;
+  meadowWalkmanAnimation: boolean;
+  meadowShowButterfly: boolean;
+  meadowFloatingPetals: boolean;
+  meadowWindAnimation: boolean;
+  meadowReducedMotion: boolean;
   sectionOverride: VisualizerSectionOverride;
   spatialOverride: VisualizerSpatialOverride;
   resolvedSpatialMode: SpatialMode;
@@ -33,6 +60,27 @@ interface VisualizerPanelProps {
   onChangeCameraMode: (mode: HighwayCameraMode) => void;
   onToggleRearMirror: (next: boolean) => void;
   onToggleSideMirror: (next: boolean) => void;
+  onChangeHighwayV2CameraMode: (mode: CameraViewMode) => void;
+  onChangeHighwayV2MoodMode: (mode: HighwayMoodMode) => void;
+  onChangeHighwayV2TrafficDensity: (density: TrafficDensity) => void;
+  onToggleHighwayV2ShowReflections: (next: boolean) => void;
+  onToggleHighwayV2ShowBloom: (next: boolean) => void;
+  onToggleHighwayV2ShowFog: (next: boolean) => void;
+  onToggleHighwayV2ReducedMotion: (next: boolean) => void;
+  onToggleCafeNextLinePreview: (next: boolean) => void;
+  onChangeCafeRainIntensity: (next: RainIntensity) => void;
+  onChangeCafeAtmosphere: (next: AtmospherePreset) => void;
+  onToggleCafeShowSill: (next: boolean) => void;
+  onToggleCafeShowTraffic: (next: boolean) => void;
+  onToggleCafeShowReflections: (next: boolean) => void;
+  onToggleCafeReducedMotion: (next: boolean) => void;
+  onToggleMeadowCatAnimations: (next: boolean) => void;
+  onToggleMeadowCharacterReactions: (next: boolean) => void;
+  onToggleMeadowWalkmanAnimation: (next: boolean) => void;
+  onToggleMeadowShowButterfly: (next: boolean) => void;
+  onToggleMeadowFloatingPetals: (next: boolean) => void;
+  onToggleMeadowWindAnimation: (next: boolean) => void;
+  onToggleMeadowReducedMotion: (next: boolean) => void;
   onTriggerTunnel?: () => void;
   onTriggerOvertake?: () => void;
   onChangeSectionOverride: (next: VisualizerSectionOverride) => void;
@@ -67,9 +115,30 @@ const SPATIAL_OPTIONS: ReadonlyArray<{ id: VisualizerSpatialOverride; label: str
 export function VisualizerPanel({
   enabled,
   sceneId,
-  cameraMode,
-  showRearMirror,
-  showSideMirror,
+  cameraMode: _cameraMode,
+  showRearMirror: _showRearMirror,
+  showSideMirror: _showSideMirror,
+  highwayV2CameraMode,
+  highwayV2MoodMode,
+  highwayV2TrafficDensity,
+  highwayV2ShowReflections,
+  highwayV2ShowBloom,
+  highwayV2ShowFog,
+  highwayV2ReducedMotion,
+  cafeNextLinePreview,
+  cafeRainIntensity,
+  cafeAtmosphere,
+  cafeShowSill,
+  cafeShowTraffic,
+  cafeShowReflections,
+  cafeReducedMotion,
+  meadowCatAnimations,
+  meadowCharacterReactions,
+  meadowWalkmanAnimation,
+  meadowShowButterfly,
+  meadowFloatingPetals,
+  meadowWindAnimation,
+  meadowReducedMotion,
   sectionOverride,
   spatialOverride,
   resolvedSpatialMode,
@@ -84,11 +153,32 @@ export function VisualizerPanel({
   accentColor,
   onToggleEnabled,
   onChangeScene,
-  onChangeCameraMode,
-  onToggleRearMirror,
-  onToggleSideMirror,
-  onTriggerTunnel,
-  onTriggerOvertake,
+  onChangeCameraMode: _onChangeCameraMode,
+  onToggleRearMirror: _onToggleRearMirror,
+  onToggleSideMirror: _onToggleSideMirror,
+  onChangeHighwayV2CameraMode,
+  onChangeHighwayV2MoodMode,
+  onChangeHighwayV2TrafficDensity,
+  onToggleHighwayV2ShowReflections,
+  onToggleHighwayV2ShowBloom,
+  onToggleHighwayV2ShowFog,
+  onToggleHighwayV2ReducedMotion,
+  onToggleCafeNextLinePreview,
+  onChangeCafeRainIntensity,
+  onChangeCafeAtmosphere,
+  onToggleCafeShowSill,
+  onToggleCafeShowTraffic,
+  onToggleCafeShowReflections,
+  onToggleCafeReducedMotion,
+  onToggleMeadowCatAnimations,
+  onToggleMeadowCharacterReactions,
+  onToggleMeadowWalkmanAnimation,
+  onToggleMeadowShowButterfly,
+  onToggleMeadowFloatingPetals,
+  onToggleMeadowWindAnimation,
+  onToggleMeadowReducedMotion,
+  onTriggerTunnel: _onTriggerTunnel,
+  onTriggerOvertake: _onTriggerOvertake,
   onChangeSectionOverride,
   onChangeSpatialOverride,
   onToggleShowLyrics,
@@ -170,32 +260,36 @@ export function VisualizerPanel({
 
         {/* Midnight Highway Controls */}
         {sceneId === "midnight-highway" && (
-          <div className="space-y-2.5 border-t border-white/[0.06] pt-3">
-            <div className="flex items-center justify-between text-[11px] text-zinc-300">
-              <span>Camera Mode</span>
-              <div className="inline-flex rounded-lg border border-white/[0.06] bg-[#050607] p-0.5">
+          <div className="space-y-3 border-t border-white/[0.06] pt-3">
+            <div className="space-y-1.5">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                Camera
+              </div>
+              <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/[0.06] bg-[#050607] p-1">
                 {(
                   [
-                    { id: "cockpit", label: "Cockpit POV" },
-                    { id: "chase", label: "Chase Cam" },
+                    { id: "auto", label: "Auto" },
+                    { id: "rear_chase", label: "Rear Chase" },
+                    { id: "low_rear", label: "Low Rear" },
+                    { id: "elevated_chase", label: "Elevated" },
                   ] as const
                 ).map((opt) => {
-                  const active = cameraMode === opt.id;
+                  const active = highwayV2CameraMode === opt.id;
                   return (
                     <button
                       key={opt.id}
                       type="button"
-                      onClick={() => onChangeCameraMode(opt.id)}
+                      onClick={() => onChangeHighwayV2CameraMode(opt.id)}
                       style={
                         active
                           ? {
-                              backgroundColor: `color-mix(in srgb, ${accentColor} 18%, #0d1016)`,
-                              color: "#ffffff",
+                              backgroundColor: `color-mix(in srgb, ${accentColor} 16%, #0d1016)`,
+                              borderColor: `color-mix(in srgb, ${accentColor} 38%, transparent)`,
                             }
                           : undefined
                       }
-                      className={`rounded-md px-2 py-0.5 text-[10px] font-medium transition-colors ${
-                        active ? "" : "text-zinc-400 hover:text-zinc-200"
+                      className={`rounded-lg border px-1.5 py-1 text-[10px] font-medium transition-colors ${
+                        active ? "text-white" : "border-transparent text-zinc-400 hover:text-zinc-200"
                       }`}
                     >
                       {opt.label}
@@ -205,70 +299,321 @@ export function VisualizerPanel({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                disabled={!enabled}
-                onClick={onTriggerTunnel}
-                className="rounded-xl border border-white/[0.08] bg-[#0a0b0f] py-1.5 text-[11px] font-medium text-zinc-200 transition-colors hover:border-white/[0.18] hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+            <div className="space-y-1.5">
+              <label
+                htmlFor="highway-v2-mood-select"
+                className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500"
               >
-                Tunnel Pass
-              </button>
-              <button
-                type="button"
-                disabled={!enabled}
-                onClick={onTriggerOvertake}
-                className="rounded-xl border border-white/[0.08] bg-[#0a0b0f] py-1.5 text-[11px] font-medium text-zinc-200 transition-colors hover:border-white/[0.18] hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                Mood
+              </label>
+              <select
+                id="highway-v2-mood-select"
+                value={highwayV2MoodMode}
+                onChange={(e) => onChangeHighwayV2MoodMode(e.target.value as HighwayMoodMode)}
+                className="w-full rounded-xl border border-white/[0.08] bg-[#0a0b0f] px-3 py-1.5 text-[12px] font-medium text-zinc-100 outline-none focus:border-white/[0.2]"
               >
-                Overtake
-              </button>
+                <option value="auto">Auto</option>
+                <option value="midnight">Midnight</option>
+                <option value="golden_hour">Golden Hour</option>
+                <option value="blue_hour">Blue Hour</option>
+                <option value="noir">Noir</option>
+              </select>
             </div>
 
-            {cameraMode === "cockpit" && (
-              <div className="space-y-2 pt-1">
-                <label className="flex cursor-pointer items-center justify-between text-[11px] text-zinc-300">
-                  <span>Rear Mirror</span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={showRearMirror}
-                    aria-label="Toggle Rear Mirror"
-                    onClick={() => onToggleRearMirror(!showRearMirror)}
-                    style={{
-                      backgroundColor: showRearMirror ? accentColor : "rgba(255,255,255,0.12)",
-                    }}
-                    className="relative inline-flex h-4 w-7 shrink-0 cursor-pointer items-center rounded-full transition-colors"
-                  >
-                    <span
-                      className={`inline-block h-2.5 w-2.5 transform rounded-full bg-[#050607] shadow transition-transform ${
-                        showRearMirror ? "translate-x-[15px]" : "translate-x-[3px]"
-                      }`}
-                    />
-                  </button>
-                </label>
-
-                <label className="flex cursor-pointer items-center justify-between text-[11px] text-zinc-300">
-                  <span>Side Mirror</span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={showSideMirror}
-                    aria-label="Toggle Side Mirror"
-                    onClick={() => onToggleSideMirror(!showSideMirror)}
-                    style={{
-                      backgroundColor: showSideMirror ? accentColor : "rgba(255,255,255,0.12)",
-                    }}
-                    className="relative inline-flex h-4 w-7 shrink-0 cursor-pointer items-center rounded-full transition-colors"
-                  >
-                    <span
-                      className={`inline-block h-2.5 w-2.5 transform rounded-full bg-[#050607] shadow transition-transform ${
-                        showSideMirror ? "translate-x-[15px]" : "translate-x-[3px]"
-                      }`}
-                    />
-                  </button>
-                </label>
+            <div className="space-y-1.5">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                Traffic Density
               </div>
-            )}
+              <div className="grid grid-cols-3 rounded-xl border border-white/[0.06] bg-[#050607] p-1">
+                {(
+                  [
+                    { id: "sparse", label: "Sparse" },
+                    { id: "balanced", label: "Balanced" },
+                    { id: "dense", label: "Dense" },
+                  ] as const
+                ).map((opt) => {
+                  const active = highwayV2TrafficDensity === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onChangeHighwayV2TrafficDensity(opt.id)}
+                      style={
+                        active
+                          ? {
+                              backgroundColor: `color-mix(in srgb, ${accentColor} 16%, #0d1016)`,
+                              borderColor: `color-mix(in srgb, ${accentColor} 38%, transparent)`,
+                            }
+                          : undefined
+                      }
+                      className={`rounded-lg border px-1 py-1 text-[10px] font-medium transition-colors ${
+                        active ? "text-white" : "border-transparent text-zinc-400 hover:text-zinc-200"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-0.5">
+              {(
+                [
+                  {
+                    label: "Reflections",
+                    checked: highwayV2ShowReflections,
+                    onToggle: onToggleHighwayV2ShowReflections,
+                  },
+                  {
+                    label: "Bloom",
+                    checked: highwayV2ShowBloom,
+                    onToggle: onToggleHighwayV2ShowBloom,
+                  },
+                  {
+                    label: "Fog",
+                    checked: highwayV2ShowFog,
+                    onToggle: onToggleHighwayV2ShowFog,
+                  },
+                  {
+                    label: "Reduced Motion",
+                    checked: highwayV2ReducedMotion,
+                    onToggle: onToggleHighwayV2ReducedMotion,
+                  },
+                ] as const
+              ).map((item) => (
+                <label
+                  key={item.label}
+                  className="flex cursor-pointer items-center justify-between text-[11px] text-zinc-300"
+                >
+                  <span>{item.label}</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={item.checked}
+                    aria-label={`Toggle ${item.label}`}
+                    onClick={() => item.onToggle(!item.checked)}
+                    style={{
+                      backgroundColor: item.checked ? accentColor : "rgba(255,255,255,0.12)",
+                    }}
+                    className="relative inline-flex h-4 w-7 shrink-0 cursor-pointer items-center rounded-full transition-colors"
+                  >
+                    <span
+                      className={`inline-block h-2.5 w-2.5 transform rounded-full bg-[#050607] shadow transition-transform ${
+                        item.checked ? "translate-x-[15px]" : "translate-x-[3px]"
+                      }`}
+                    />
+                  </button>
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Rainy Cafe Window Controls */}
+        {sceneId === "rainy-cafe" && (
+          <div className="space-y-3 border-t border-white/[0.06] pt-3">
+            <div className="space-y-1.5">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                Rain Intensity
+              </div>
+              <div className="grid grid-cols-3 rounded-xl border border-white/[0.06] bg-[#050607] p-1">
+                {(
+                  [
+                    { id: "light", label: "Light" },
+                    { id: "steady", label: "Steady" },
+                    { id: "heavy", label: "Heavy" },
+                  ] as const
+                ).map((opt) => {
+                  const active = cafeRainIntensity === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onChangeCafeRainIntensity(opt.id)}
+                      style={
+                        active
+                          ? {
+                              backgroundColor: `color-mix(in srgb, ${accentColor} 16%, #0d1016)`,
+                              borderColor: `color-mix(in srgb, ${accentColor} 38%, transparent)`,
+                            }
+                          : undefined
+                      }
+                      className={`rounded-lg border px-1 py-1 text-[10px] font-medium transition-colors ${
+                        active ? "text-white" : "border-transparent text-zinc-400 hover:text-zinc-200"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                Atmosphere
+              </div>
+              <div className="grid grid-cols-3 rounded-xl border border-white/[0.06] bg-[#050607] p-1">
+                {(
+                  [
+                    { id: "auto", label: "Auto" },
+                    { id: "soft", label: "Soft" },
+                    { id: "dense", label: "Dense" },
+                  ] as const
+                ).map((opt) => {
+                  const active = cafeAtmosphere === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onChangeCafeAtmosphere(opt.id)}
+                      style={
+                        active
+                          ? {
+                              backgroundColor: `color-mix(in srgb, ${accentColor} 16%, #0d1016)`,
+                              borderColor: `color-mix(in srgb, ${accentColor} 38%, transparent)`,
+                            }
+                          : undefined
+                      }
+                      className={`rounded-lg border px-1 py-1 text-[10px] font-medium transition-colors ${
+                        active ? "text-white" : "border-transparent text-zinc-400 hover:text-zinc-200"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-0.5">
+              {(
+                [
+                  {
+                    label: "Next Line Preview",
+                    checked: cafeNextLinePreview,
+                    onToggle: onToggleCafeNextLinePreview,
+                  },
+                  {
+                    label: "Cafe Sill",
+                    checked: cafeShowSill,
+                    onToggle: onToggleCafeShowSill,
+                  },
+                  {
+                    label: "Outside Traffic",
+                    checked: cafeShowTraffic,
+                    onToggle: onToggleCafeShowTraffic,
+                  },
+                  {
+                    label: "Interior Reflections",
+                    checked: cafeShowReflections,
+                    onToggle: onToggleCafeShowReflections,
+                  },
+                  {
+                    label: "Reduced Motion",
+                    checked: cafeReducedMotion,
+                    onToggle: onToggleCafeReducedMotion,
+                  },
+                ] as const
+              ).map((item) => (
+                <label
+                  key={item.label}
+                  className="flex cursor-pointer items-center justify-between text-[11px] text-zinc-300"
+                >
+                  <span>{item.label}</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={item.checked}
+                    aria-label={`Toggle ${item.label}`}
+                    onClick={() => item.onToggle(!item.checked)}
+                    style={{
+                      backgroundColor: item.checked ? accentColor : "rgba(255,255,255,0.12)",
+                    }}
+                    className="relative inline-flex h-4 w-7 shrink-0 cursor-pointer items-center rounded-full transition-colors"
+                  >
+                    <span
+                      className={`inline-block h-2.5 w-2.5 transform rounded-full bg-[#050607] shadow transition-transform ${
+                        item.checked ? "translate-x-[15px]" : "translate-x-[3px]"
+                      }`}
+                    />
+                  </button>
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Sunday Meadow Controls */}
+        {sceneId === "sunday-meadow" && (
+          <div className="space-y-2 border-t border-white/[0.06] pt-3">
+            <div className="pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+              Sunday Meadow
+            </div>
+            {(
+              [
+                {
+                  label: "Cat Animations",
+                  checked: meadowCatAnimations,
+                  onToggle: onToggleMeadowCatAnimations,
+                },
+                {
+                  label: "Character Reactions",
+                  checked: meadowCharacterReactions,
+                  onToggle: onToggleMeadowCharacterReactions,
+                },
+                {
+                  label: "Walkman Animation",
+                  checked: meadowWalkmanAnimation,
+                  onToggle: onToggleMeadowWalkmanAnimation,
+                },
+                {
+                  label: "Butterfly",
+                  checked: meadowShowButterfly,
+                  onToggle: onToggleMeadowShowButterfly,
+                },
+                {
+                  label: "Floating Petals",
+                  checked: meadowFloatingPetals,
+                  onToggle: onToggleMeadowFloatingPetals,
+                },
+                {
+                  label: "Wind Animation",
+                  checked: meadowWindAnimation,
+                  onToggle: onToggleMeadowWindAnimation,
+                },
+                {
+                  label: "Reduced Motion",
+                  checked: meadowReducedMotion,
+                  onToggle: onToggleMeadowReducedMotion,
+                },
+              ] as const
+            ).map((item) => (
+              <label
+                key={item.label}
+                className="flex cursor-pointer items-center justify-between text-[11px] text-zinc-300"
+              >
+                <span>{item.label}</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={item.checked}
+                  aria-label={`Toggle ${item.label}`}
+                  onClick={() => item.onToggle(!item.checked)}
+                  style={{
+                    backgroundColor: item.checked ? accentColor : "rgba(255,255,255,0.12)",
+                  }}
+                  className="relative inline-flex h-4 w-7 shrink-0 cursor-pointer items-center rounded-full transition-colors"
+                >
+                  <span
+                    className={`inline-block h-2.5 w-2.5 transform rounded-full bg-[#050607] shadow transition-transform ${
+                      item.checked ? "translate-x-[15px]" : "translate-x-[3px]"
+                    }`}
+                  />
+                </button>
+              </label>
+            ))}
           </div>
         )}
 
