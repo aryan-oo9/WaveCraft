@@ -56,6 +56,8 @@ import {
   type VisualizerLyricsLang,
   type VisualizerQuality,
   type VisualizerSceneId,
+  type VisualizerSectionOverride,
+  type VisualizerSpatialOverride,
 } from "./components/studio/visualizer/visualizerShared";
 import MarqueeText from "./components/studio/MarqueeText";
 import MiniDiscProgress from "./components/studio/MiniDiscProgress";
@@ -234,6 +236,10 @@ export function App() {
   const [visualizerAudioReactive, setVisualizerAudioReactive] = useState(true);
   const [visualizerReactivity, setVisualizerReactivity] = useState(1.0);
   const [visualizerQuality, setVisualizerQuality] = useState<VisualizerQuality>("balanced");
+  const [visualizerSectionOverride, setVisualizerSectionOverride] =
+    useState<VisualizerSectionOverride>("auto");
+  const [visualizerSpatialOverride, setVisualizerSpatialOverride] =
+    useState<VisualizerSpatialOverride>("auto");
   const [visualizerFullscreen, setVisualizerFullscreen] = useState(false);
   const [visualizerFullscreenSeq, setVisualizerFullscreenSeq] = useState(0);
   const [playbackTimeSec, setPlaybackTimeSec] = useState(0);
@@ -1007,11 +1013,24 @@ export function App() {
     return { official, wc, activeSource, activeLyrics };
   }, [selectedTrack, lyricsSourceByTrack]);
 
+  const autoSpatialMode: SpatialMode =
+    playbackState.effectiveMode === "remix" && activeRemix
+      ? (activeRemix.render?.remix_plan?.spatial_8d?.mode ??
+        (activeRemix.render?.remix_plan?.spatial_8d?.enabled ? "8d" : undefined) ??
+        (activeRemix.intent?.spatial_mode as SpatialMode | undefined) ??
+        (activeRemix.intent?.spatial_8d ? "8d" : "off"))
+      : (currentPlan?.remix_plan?.spatial_8d?.mode ??
+        (currentPlan?.remix_plan?.spatial_8d?.enabled ? "8d" : "off"));
+
+  const visualizerSpatialMode: SpatialMode =
+    visualizerSpatialOverride !== "auto" ? visualizerSpatialOverride : autoSpatialMode;
+
   const { getAudioEnergy, energyRef } = useAudioEnergy({
     getAnalyser: () => playerRef.current?.getAnalyser() ?? null,
     isPlaying: playbackState.playing,
     audioReactive: visualizerAudioReactive,
     reactivity: visualizerReactivity,
+    spatialMode: visualizerSpatialMode,
     active: activeView === "visualizer",
   });
 
@@ -1044,10 +1063,6 @@ export function App() {
     });
   }, [selectedLyricsBundle.activeLyrics, visualizerLyricsLang]);
 
-  const visualizerSpatialMode: SpatialMode =
-    activeRemix?.render?.remix_plan?.spatial_8d?.mode ??
-    (activeRemix?.intent?.spatial_mode as SpatialMode | undefined) ??
-    (activeRemix?.intent?.spatial_8d ? "8d" : "off");
   const visualizerSectionAware = Boolean(
     activeRemix?.render?.remix_plan?.section_aware?.enabled,
   );
@@ -1270,6 +1285,7 @@ export function App() {
                     quality={visualizerQuality}
                     spatialMode={visualizerSpatialMode}
                     sectionAware={visualizerSectionAware}
+                    sectionOverride={visualizerSectionOverride}
                     isFullscreen={visualizerFullscreen}
                   />
                 </div>
@@ -1407,6 +1423,9 @@ export function App() {
             activeView === "visualizer" ? (
               <VisualizerPanel
                 sceneId={visualizerScene}
+                sectionOverride={visualizerSectionOverride}
+                spatialOverride={visualizerSpatialOverride}
+                resolvedSpatialMode={visualizerSpatialMode}
                 showLyrics={visualizerShowLyrics}
                 lyricsLang={visualizerLyricsLang}
                 hasHinglish={Boolean(
@@ -1421,6 +1440,8 @@ export function App() {
                 isFullscreen={visualizerFullscreen}
                 accentColor={activeAccentColor}
                 onChangeScene={handleChangeVisualizerScene}
+                onChangeSectionOverride={setVisualizerSectionOverride}
+                onChangeSpatialOverride={setVisualizerSpatialOverride}
                 onToggleShowLyrics={setVisualizerShowLyrics}
                 onChangeLyricsLang={setVisualizerLyricsLang}
                 onToggleAudioReactive={setVisualizerAudioReactive}

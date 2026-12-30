@@ -21,16 +21,43 @@ function mapSpatialMode(mode: SpatialMode): StadiumSpatialMode {
   return mode;
 }
 
+function estimateDynamicSection(
+  rawTimeSec: number,
+  durationSec: number,
+  bass: number,
+  mid: number,
+  overall: number,
+): SongSection {
+  if (durationSec > 0) {
+    const progress = rawTimeSec / durationSec;
+    if (progress < 0.08) return "intro";
+    if (progress > 0.9) return "outro";
+    if (progress >= 0.6 && progress <= 0.74 && overall < 0.36) return "bridge";
+  }
+  if (bass > 0.7) return "drop";
+  if (bass > 0.52 || overall > 0.48) return "chorus";
+  if (mid > 0.4 && bass < 0.42) return "build";
+  return "verse";
+}
+
 function resolveSongSection(
   segments: SongSegment[] | undefined,
   rawTimeSec: number,
+  durationSec: number,
   tempoRatio: number,
+  bass: number,
+  mid: number,
+  overall: number,
 ): SongSection {
-  if (!segments || segments.length === 0) return "verse";
+  if (!segments || segments.length === 0) {
+    return estimateDynamicSection(rawTimeSec, durationSec, bass, mid, overall);
+  }
   const origSec = rawTimeSec * (tempoRatio > 0 ? tempoRatio : 1);
   const seg = segments.find((s) => origSec >= s.start && origSec <= s.end);
   const label = (seg?.label ?? "").trim().toLowerCase();
-  if (!label) return "verse";
+  if (!label) {
+    return estimateDynamicSection(rawTimeSec, durationSec, bass, mid, overall);
+  }
   if (label.includes("intro")) return "intro";
   if (label.includes("outro") || label.includes("end")) return "outro";
   if (label.includes("bridge")) return "bridge";
@@ -244,7 +271,7 @@ export function VisualizerStage({
     isPlaying,
     accentColor,
     spatialMode,
-    sectionAware,
+    sectionOverride,
     segments,
     quality,
     coverUrl,
@@ -259,9 +286,18 @@ export function VisualizerStage({
   } = sceneProps;
 
   const rawTime = getCurrentTime() || currentTimeSec;
-  const activeSection: SongSection = sectionAware
-    ? resolveSongSection(segments, rawTime, tempoRatio)
-    : "verse";
+  const activeSection: SongSection =
+    sectionOverride !== "auto"
+      ? sectionOverride
+      : resolveSongSection(
+          segments,
+          rawTime,
+          durationSec,
+          tempoRatio,
+          energyRef.current.bass,
+          energyRef.current.mid,
+          energyRef.current.overall,
+        );
 
   const stadiumLyricCue = useMemo<StadiumLyricCue | null>(() => {
     if (!showLyrics || !cues.length) return null;

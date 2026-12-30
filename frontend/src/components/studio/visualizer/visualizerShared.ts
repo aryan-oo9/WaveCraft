@@ -1,7 +1,10 @@
 import type { MutableRefObject } from "react";
 import type { SongSegment, SpatialMode } from "../../../types/wavecraft";
 import type { LyricCue } from "../lyrics/lyricsShared";
-import type { AudioEnergyFrame } from "./StadiumVisualizer";
+import type { AudioEnergyFrame, SongSection } from "./StadiumVisualizer";
+
+export type VisualizerSectionOverride = "auto" | SongSection;
+export type VisualizerSpatialOverride = "auto" | SpatialMode;
 
 export type VisualizerSceneId =
   | "spectrum-orbit"
@@ -70,5 +73,6 @@ export interface VisualizerSceneProps {
   quality: VisualizerQuality;
   spatialMode: SpatialMode;
   sectionAware: boolean;
+  sectionOverride: VisualizerSectionOverride;
   isFullscreen: boolean;
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, type MutableRefObject } from "react";
+import type { SpatialMode } from "../../../types/wavecraft";
 import type { AudioEnergyFrame } from "./StadiumVisualizer";
 import type { AudioEnergySnapshot } from "./visualizerShared";
 
@@ -7,6 +8,7 @@ interface UseAudioEnergyOptions {
   isPlaying: boolean;
   audioReactive: boolean;
   reactivity: number;
+  spatialMode?: SpatialMode;
   active?: boolean;
 }
 
@@ -36,6 +38,7 @@ export function useAudioEnergy({
   isPlaying,
   audioReactive,
   reactivity,
+  spatialMode = "off",
   active = true,
 }: UseAudioEnergyOptions): {
   getAudioEnergy: () => AudioEnergySnapshot;
@@ -66,8 +69,8 @@ export function useAudioEnergy({
     bins: EMPTY_BINS,
   });
 
-  const optsRef = useRef({ getAnalyser, isPlaying, audioReactive, reactivity });
-  optsRef.current = { getAnalyser, isPlaying, audioReactive, reactivity };
+  const optsRef = useRef({ getAnalyser, isPlaying, audioReactive, reactivity, spatialMode });
+  optsRef.current = { getAnalyser, isPlaying, audioReactive, reactivity, spatialMode };
 
   const sample = useCallback((): AudioEnergySnapshot => {
     const now = performance.now();
@@ -81,6 +84,7 @@ export function useAudioEnergy({
       isPlaying: playing,
       audioReactive: reactive,
       reactivity: gain,
+      spatialMode: spMode,
     } = optsRef.current;
     const frame = energyRef.current;
 
@@ -90,6 +94,7 @@ export function useAudioEnergy({
       frame.mid *= 0.84;
       frame.high *= 0.84;
       frame.overall *= 0.84;
+      frame.stereoPan = (frame.stereoPan ?? 0) * 0.84;
       beatRef.current *= 0.78;
       frame.beat = beatRef.current;
       if (frame.overall < 0.002) {
@@ -99,6 +104,7 @@ export function useAudioEnergy({
         frame.high = 0;
         frame.overall = 0;
         frame.beat = 0;
+        frame.stereoPan = 0;
       }
       frame.bins = EMPTY_FLOAT_BINS;
       snapshotRef.current.bass = frame.bass;
@@ -163,6 +169,12 @@ export function useAudioEnergy({
     prevRawBassRef.current = rawBass;
     beatRef.current = onset > beatRef.current ? onset : beatRef.current * 0.82;
     frame.beat = beatRef.current;
+    frame.stereoPan =
+      spMode === "8d"
+        ? Math.sin(now * 0.00105)
+        : spMode === "4d"
+          ? Math.sin(now * 0.00075) * 0.45
+          : 0;
     frame.bins = floatBins;
 
     snapshotRef.current.bass = frame.bass;

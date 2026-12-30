@@ -1,13 +1,19 @@
 import { Activity, Maximize2, Minimize2 } from "lucide-react";
+import type { SpatialMode } from "../../../types/wavecraft";
 import {
   VISUALIZER_SCENES,
   type VisualizerLyricsLang,
   type VisualizerQuality,
   type VisualizerSceneId,
+  type VisualizerSectionOverride,
+  type VisualizerSpatialOverride,
 } from "./visualizerShared";
 
 interface VisualizerPanelProps {
   sceneId: VisualizerSceneId;
+  sectionOverride: VisualizerSectionOverride;
+  spatialOverride: VisualizerSpatialOverride;
+  resolvedSpatialMode: SpatialMode;
   showLyrics: boolean;
   lyricsLang: VisualizerLyricsLang;
   hasHinglish: boolean;
@@ -18,6 +24,8 @@ interface VisualizerPanelProps {
   isFullscreen: boolean;
   accentColor: string;
   onChangeScene: (sceneId: VisualizerSceneId) => void;
+  onChangeSectionOverride: (next: VisualizerSectionOverride) => void;
+  onChangeSpatialOverride: (next: VisualizerSpatialOverride) => void;
   onToggleShowLyrics: (next: boolean) => void;
   onChangeLyricsLang: (lang: VisualizerLyricsLang) => void;
   onToggleAudioReactive: (next: boolean) => void;
@@ -26,8 +34,30 @@ interface VisualizerPanelProps {
   onToggleFullscreen: () => void;
 }
 
+const SECTION_OPTIONS: ReadonlyArray<{ id: VisualizerSectionOverride; label: string }> = [
+  { id: "auto", label: "Auto (Song DNA / RMS)" },
+  { id: "intro", label: "Intro" },
+  { id: "verse", label: "Verse" },
+  { id: "bridge", label: "Bridge (Phone Wave)" },
+  { id: "build", label: "Build (Converge)" },
+  { id: "chorus", label: "Chorus" },
+  { id: "drop", label: "Drop" },
+  { id: "outro", label: "Outro" },
+];
+
+const SPATIAL_OPTIONS: ReadonlyArray<{ id: VisualizerSpatialOverride; label: string }> = [
+  { id: "auto", label: "Auto" },
+  { id: "off", label: "Off" },
+  { id: "stereo_wide", label: "Wide" },
+  { id: "4d", label: "4D" },
+  { id: "8d", label: "8D" },
+];
+
 export function VisualizerPanel({
   sceneId,
+  sectionOverride,
+  spatialOverride,
+  resolvedSpatialMode,
   showLyrics,
   lyricsLang,
   hasHinglish,
@@ -38,6 +68,8 @@ export function VisualizerPanel({
   isFullscreen,
   accentColor,
   onChangeScene,
+  onChangeSectionOverride,
+  onChangeSpatialOverride,
   onToggleShowLyrics,
   onChangeLyricsLang,
   onToggleAudioReactive,
@@ -86,6 +118,66 @@ export function VisualizerPanel({
               </option>
             ))}
           </select>
+        </div>
+
+        {/* Stage Mood / Section & Spatial Field */}
+        <div className="space-y-2.5 border-t border-white/[0.06] pt-3">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="visualizer-section-select"
+              className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500"
+            >
+              Stage Mood / Section
+            </label>
+            <select
+              id="visualizer-section-select"
+              value={sectionOverride}
+              onChange={(e) =>
+                onChangeSectionOverride(e.target.value as VisualizerSectionOverride)
+              }
+              className="w-full rounded-xl border border-white/[0.08] bg-[#0a0b0f] px-3 py-1.5 text-[12px] font-medium text-zinc-100 outline-none focus:border-white/[0.2]"
+            >
+              {SECTION_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+              <span>Spatial Field</span>
+              <span className="font-mono text-zinc-300">
+                {resolvedSpatialMode === "stereo_wide" ? "WIDE" : resolvedSpatialMode.toUpperCase()}
+              </span>
+            </div>
+            <div className="grid grid-cols-5 rounded-xl border border-white/[0.06] bg-[#050607] p-1">
+              {SPATIAL_OPTIONS.map((opt) => {
+                const active = spatialOverride === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onChangeSpatialOverride(opt.id)}
+                    style={
+                      active
+                        ? {
+                            backgroundColor: `color-mix(in srgb, ${accentColor} 16%, #0d1016)`,
+                            borderColor: `color-mix(in srgb, ${accentColor} 38%, transparent)`,
+                          }
+                        : undefined
+                    }
+                    className={`rounded-lg border px-1 py-1 text-[10px] font-medium transition-colors ${
+                      active ? "text-white" : "border-transparent text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
         {/* Lyrics Overlay */}
