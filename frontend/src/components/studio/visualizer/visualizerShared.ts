@@ -20,8 +20,8 @@ export const VISUALIZER_SCENES: ReadonlyArray<{
 }> = [
   {
     id: "spectrum-orbit",
-    label: "Spectrum & Spatial Orbit",
-    subtitle: "3D frequency ring & spatial soundfield",
+    label: "Concert Stadium",
+    subtitle: "3D concert arena & spatial soundfield",
   },
   {
     id: "midnight-highway",

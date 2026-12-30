@@ -61,7 +61,7 @@ export interface StadiumVisualizerProps {
 
 const TIER = {
   balanced: { dpr: 1.5, crowd: 1800, cones: 6, dust: 260, bloom: 0.48, radius: 0.35, samples: 0 },
-  high: { dpr: 2.0, crowd: 4200, cones: 8, dust: 600, bloom: 0.65, radius: 0.5, samples: 4 },
+  high: { dpr: 1.5, crowd: 4200, cones: 8, dust: 600, bloom: 0.65, radius: 0.5, samples: 0 },
 } as const;
 
 const BARS = 64;
