@@ -148,41 +148,13 @@ const SPHERE_DISPLACE = /* glsl */ `
   vec3 displaceCore(vec3 p, out float outHeight) {
     float r0 = length(p);
     vec3 n = p / max(r0, 0.0001);
-    float calm = mix(1.0, 0.36, uBridge);
-    float moodDrive = (0.72 + uChorus * 0.55 + uBuild * 0.25 + uStage * 0.18) * calm;
-
-    /* Large low-frequency liquid swells (bass) */
-    float swell1 = sin(n.x * 2.8 + uTime * 1.15) * cos(n.y * 3.1 - uTime * 0.95) * sin(n.z * 2.6 + uTime * 0.85);
-    float swell2 = sin((n.x * 1.9 - n.y * 2.3 + n.z * 2.0) * 1.9 + uTime * 1.45) * 0.65;
-    float bassSwell = (swell1 + swell2) * (0.14 + uBass * 0.18) * moodDrive;
-
-    /* Faster multi-directional travelling ripples (mid) */
-    float rip1 = sin((n.x * 5.2 + n.y * 4.4) - uTime * 2.6);
-    float rip2 = cos((n.y * 5.6 - n.z * 4.8) + uTime * 2.3);
-    float midRipple = (rip1 * rip2) * (0.04 + uMid * 0.09) * moodDrive;
-
-    /* Vertical bottom-to-top traveling shock ring on beat onset (uShock: 0..1) */
-    float shockY = -1.25 + uShock * 2.5;
-    float shockEnv = (1.0 - smoothstep(0.72, 1.0, uShock)) * step(0.001, uShock);
-    float shockWave = exp(-pow((n.y - shockY) * 5.2, 2.0)) * shockEnv * (0.07 + uPunch * 0.13) * calm;
-
-    /* 4D twisted diagonal traveling wave */
-    float twist4D = sin((n.x + n.y) * 5.4 - uTime * 2.4 + n.z * 2.2) * cos((n.y - n.z) * 4.8 + uTime * 2.0) * 0.075 * u4D;
-
-    /* 8D local surface crest swell attracted toward uBeaconDir */
-    float bAlign = pow(max(dot(n, normalize(uBeaconDir)), 0.0), 3.0);
-    float swell8D = bAlign * (0.07 + uBass * 0.07) * u8D;
-
-    /* Sub-bass + punch full-body radial breathing */
-    float bodyPulse = (uSubBass * 0.055 + uPunch * 0.045) * calm;
-    float disp = bassSwell + midRipple + shockWave + twist4D + swell8D + uAmp * 0.25 * swell1;
-
-    vec3 outP = n * (r0 * (1.0 + bodyPulse + disp));
-    /* Wide mode: subtle left/right hemisphere width modulation synced to uStereoPan */
-    outP.x *= 1.0 + uWide * (0.08 + 0.055 * uStereoPan * sign(n.x + 0.0001));
-
-    outHeight = clamp(0.42 + (bassSwell + midRipple + twist4D) * 2.1 + shockWave * 2.8 + swell8D * 2.2, 0.0, 1.0);
-    return outP;
+    float calm = mix(1.0, 0.45, uBridge);
+    /* Strictly micro-shimmer (0.00 .. 0.022 MAX) to preserve a razor-clean sphere silhouette */
+    float micro = sin(n.x * 5.0 + uTime * 2.1) * cos(n.y * 5.5 - uTime * 1.8) * sin(n.z * 4.5 + uTime * 1.5);
+    float disp = micro * min(0.022, (0.004 + uBass * 0.014 + uAmp * 0.02) * calm);
+    float waveSignal = 0.5 + 0.5 * sin((n.y + 0.14 * sin(n.x * 3.5 + uTime * 1.4)) * 10.0);
+    outHeight = clamp(waveSignal * (0.45 + uBass * 0.35 + uMid * 0.25), 0.0, 1.0);
+    return n * (r0 * (1.0 + disp));
   }`;
 const SPHERE_VERT = SPHERE_DISPLACE + /* glsl */ `
   varying vec3 vNormal; varying vec3 vV; varying vec3 vLocalPos; varying float vHeight;
@@ -190,22 +162,10 @@ const SPHERE_VERT = SPHERE_DISPLACE + /* glsl */ `
     float r0 = length(position);
     vec3 n = normalize(position);
     vLocalPos = n;
-
-    vec3 up = abs(n.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-    vec3 t1 = normalize(cross(up, n));
-    vec3 t2 = normalize(cross(n, t1));
-    float eps = 0.018;
-
-    float h0 = 0.0; float h1 = 0.0; float h2 = 0.0;
+    float h0 = 0.0;
     vec3 d0 = displaceCore(n * r0, h0);
-    vec3 d1 = displaceCore(normalize(n + t1 * eps) * r0, h1);
-    vec3 d2 = displaceCore(normalize(n + t2 * eps) * r0, h2);
-
-    vec3 localN = normalize(cross(d1 - d0, d2 - d0));
-    if (dot(localN, n) < 0.0) localN = -localN;
-
     vec4 mv = modelViewMatrix * vec4(d0, 1.0);
-    vNormal = normalize(normalMatrix * localN);
+    vNormal = normalize(normalMatrix * n);
     vV = -mv.xyz;
     vHeight = h0;
     gl_Position = projectionMatrix * mv;
@@ -213,8 +173,8 @@ const SPHERE_VERT = SPHERE_DISPLACE + /* glsl */ `
 const SPHERE_FRAG = /* glsl */ `
   uniform vec3 uAccent; uniform vec3 uSecondary; uniform float uGain; uniform float uTime; uniform float uLevel;
   uniform float uSubBass; uniform float uBass; uniform float uMid; uniform float uHigh; uniform float uPunch;
-  uniform float uShock; uniform float uWide; uniform float u4D; uniform float u8D;
-  uniform float uBridge; uniform float uChorus;
+  uniform float uShock; uniform float uStereoPan; uniform float uWide; uniform float u4D; uniform float u8D;
+  uniform float uBridge; uniform float uBuild; uniform float uChorus;
   uniform vec3 uBeaconDir;
   varying vec3 vNormal; varying vec3 vV; varying vec3 vLocalPos; varying float vHeight;
   void main() {
@@ -222,51 +182,55 @@ const SPHERE_FRAG = /* glsl */ `
     vec3 N = normalize(vNormal);
     vec3 V = normalize(vV);
     float ndv = clamp(dot(N, V), 0.0, 1.0);
-    float fresnel = pow(1.0 - ndv, 2.35);
 
-    /* Glossy ferrofluid specular relief from sculpted displaced normal */
-    vec3 L1 = normalize(vec3(0.45, 0.82, 0.55));
-    vec3 L2 = normalize(vec3(-0.6, 0.35, 0.65));
-    vec3 H1 = normalize(L1 + V);
-    vec3 H2 = normalize(L2 + V);
-    float spec = pow(max(dot(N, H1), 0.0), 42.0) * 0.65 + pow(max(dot(N, H2), 0.0), 28.0) * 0.35;
+    /* Pitch-dark obsidian glass (#040508) + fine Fresnel rim + crisp specular reflection */
+    vec3 obsidian = vec3(0.0157, 0.0196, 0.0314);
+    float rim = pow(1.0 - ndv, 3.6);
+    vec3 L1 = normalize(vec3(0.42, 0.85, 0.58));
+    float spec = pow(max(dot(N, normalize(L1 + V)), 0.0), 64.0) * 0.48;
 
-    /* Deep glossy matte-obsidian (#05060A) base in valleys */
-    vec3 obsidian = vec3(0.0196, 0.0235, 0.0392);
-    float crest = smoothstep(0.46, 0.90, vHeight);
-    vec3 crestCol = mix(uAccent, uSecondary, crest * 0.65 + fresnel * 0.35);
+    float calm = mix(1.0, 0.52, uBridge);
+    float wideMod = 1.0 + uWide * (0.35 * uStereoPan * sign(p.x + 0.0001));
+    float bendAmp = (0.09 + (uBass * 0.14 + uMid * 0.11) * wideMod) * calm;
 
-    /* Crisp glowing contour veins */
-    float veinLat = abs(sin((p.y + 0.16 * sin(p.x * 3.4 + uTime * 0.85) + 0.12 * cos(p.z * 3.8 - uTime * 0.7)) * 9.0));
-    float veinLine = pow(max(0.0, 1.0 - veinLat), 14.0);
-    float spiralA = pow(max(0.0, 1.0 - abs(sin((p.x + p.y) * 7.5 - uTime * 2.2 + sin(p.z * 3.0)))), 14.0);
-    float spiralB = pow(max(0.0, 1.0 - abs(sin((p.y - p.z) * 7.5 + uTime * 2.0 + cos(p.x * 3.0)))), 14.0);
-    float vein4D = (spiralA + spiralB) * 0.75 * u4D;
-    float veinChorus = pow(max(0.0, 1.0 - abs(sin(p.x * 7.0 + sin(p.y * 5.0 - uTime * 1.6)))), 14.0) * uChorus * 0.75;
-    float veins = veinLine * mix(0.65, 0.45, uBridge) + vein4D + veinChorus;
+    /* (a) Crisp thin audio-wave latitude ribbons (tilting into 4D spirals when u4D > 0) */
+    float latWarp = bendAmp * (
+      sin(p.x * 4.2 + uTime * (1.8 + uMid * 1.4)) * cos(p.z * 3.6 - uTime * 1.4) +
+      0.55 * sin((p.x - p.z) * 7.0 - uTime * 2.6)
+    );
+    float coordBase = mix(p.y, (p.y * 0.65 + (p.x - p.z) * 0.55), u4D);
+    float ribPhase = (coordBase + latWarp) * 14.0;
+    float ribbonMain = smoothstep(0.93, 0.995, abs(sin(ribPhase)));
+    float ribbonCounter = smoothstep(0.94, 0.996, abs(sin((p.y * 0.65 - (p.x + p.z) * 0.55 - latWarp) * 14.0 + uTime * 0.8))) * u4D;
+    float ribbons = (ribbonMain + ribbonCounter * 0.85) * (0.65 + 0.35 * wideMod);
 
-    /* Traveling bottom-to-top kick shockwave band */
-    float shockY = -1.25 + uShock * 2.5;
-    float shockEnv = (1.0 - smoothstep(0.75, 1.0, uShock)) * step(0.001, uShock);
-    float shockBand = exp(-pow((p.y - shockY) * 18.0, 2.0)) * shockEnv;
+    /* (b) Razor-thin flowing plasma filament interference across the dark glass */
+    float f1 = sin(p.x * 6.0 + sin(p.y * 4.2 + uTime * 1.3) * 1.6 + cos(p.z * 3.8 - uTime * 1.0));
+    float f2 = sin(p.y * 6.8 + cos(p.z * 4.5 - uTime * 1.4) * 1.5 - sin(p.x * 3.6 + uTime * 1.1));
+    float filamentA = smoothstep(0.96, 0.998, 1.0 - abs(f1));
+    float filamentB = smoothstep(0.96, 0.998, 1.0 - abs(f2));
+    float plasma = (filamentA + filamentB * 0.85) * (0.35 + uChorus * 0.65 + uBuild * 0.4 + uMid * 0.3) * calm;
 
-    /* 8D directional flare tracking uBeaconDir */
-    float beaconRim = pow(max(dot(p, normalize(uBeaconDir)), 0.0), 3.2) * (0.35 + 0.65 * fresnel) * u8D;
+    /* (c) Traveling kick shockwave ring sweeping cleanly bottom (-1) -> top (+1) */
+    float shockY = -1.15 + uShock * 2.3;
+    float shockEnv = (1.0 - smoothstep(0.74, 1.0, uShock)) * step(0.001, uShock);
+    float shockRing = exp(-pow((p.y - shockY) * 28.0, 2.0)) * shockEnv;
 
-    float calmScale = mix(1.0, 0.68, uBridge);
-    float energyGlow = (0.55 + uBass * 0.35 + uMid * 0.25 + uPunch * 0.22 + uChorus * 0.25) * calmScale;
+    /* (e) 8D directional hotspot facing uBeaconDir */
+    float beaconDot = max(dot(p, normalize(uBeaconDir)), 0.0);
+    float hotspot8D = (pow(beaconDot, 5.0) * 0.65 + pow(beaconDot, 2.4) * rim * 1.35) * u8D;
 
+    vec3 glassRimCol = mix(uAccent, uSecondary, 0.45 + uWide * 0.15);
     vec3 col = obsidian;
-    col += mix(uAccent, uSecondary, 0.35) * spec * (0.28 + uHigh * 0.32 + uGain * 0.14);
-    col += crestCol * fresnel * uGain * (0.42 + uSubBass * 0.22 + uPunch * 0.18) * calmScale;
-    col += crestCol * crest * uGain * 0.58 * energyGlow;
-    col += mix(uAccent, uSecondary, 0.5) * veins * uGain * (0.55 + uMid * 0.35) * uLevel;
-    col += mix(uAccent, vec3(1.0), 0.3) * shockBand * uGain * (0.75 + uPunch * 0.5);
-    col += mix(uAccent, vec3(1.0), 0.35) * beaconRim * uGain * 0.9;
+    col += vec3(0.78, 0.88, 1.0) * spec * (0.35 + uHigh * 0.45);
+    col += glassRimCol * rim * uGain * (0.68 + uSubBass * 0.28 + uPunch * 0.2) * calm;
+    col += mix(uAccent, uSecondary, 0.35) * ribbons * uGain * (0.62 + uBass * 0.35 + uMid * 0.28) * uLevel;
+    col += uSecondary * plasma * uGain * 0.72 * uLevel;
+    col += mix(uAccent, vec3(1.0), 0.32) * shockRing * uGain * (0.95 + uPunch * 0.6);
+    col += mix(uAccent, vec3(1.0), 0.4) * hotspot8D * uGain * 0.95;
 
-    /* Safe ACES-friendly compression on glowing highlights only */
     vec3 glowOnly = max(col - obsidian, vec3(0.0));
-    glowOnly = glowOnly / (1.0 + glowOnly * 0.38);
+    glowOnly = glowOnly / (1.0 + glowOnly * 0.35);
     gl_FragColor = vec4(obsidian + glowOnly, 1.0);
   }`;
 const SPHERE_PTS_VERT = SPHERE_DISPLACE + /* glsl */ `
@@ -275,25 +239,25 @@ const SPHERE_PTS_VERT = SPHERE_DISPLACE + /* glsl */ `
   void main() {
     float h = 0.0;
     vec3 n = normalize(position);
-    vec3 dp = displaceCore(position, h) + n * 0.05;
+    vec3 dp = displaceCore(position, h);
     vec4 mv = modelViewMatrix * vec4(dp, 1.0);
     vec3 vn = normalize(normalMatrix * n);
-    float edge = pow(1.0 - abs(dot(vn, normalize(-mv.xyz))), 1.4);
-    float crestMask = smoothstep(0.52, 0.88, h);
-    float bGlow = pow(max(dot(n, normalize(uBeaconDir)), 0.0), 2.8) * u8D;
-    float sparkle = crestMask * (0.35 + uHigh * 0.95) + uHigh * 0.55 * edge + bGlow * 0.5;
-    vSpark = clamp(sparkle, 0.0, 1.35);
-    gl_PointSize = (0.032 + 0.048 * crestMask + 0.032 * uHigh * edge) * uScale / -mv.z;
+    float edge = pow(1.0 - abs(dot(vn, normalize(-mv.xyz))), 2.0);
+    float peakMask = smoothstep(0.55, 0.9, h);
+    float bGlow = pow(max(dot(n, normalize(uBeaconDir)), 0.0), 3.2) * u8D;
+    float sparkle = peakMask * (0.28 + uHigh * 0.85) + uHigh * 0.65 * edge + bGlow * 0.45;
+    vSpark = clamp(sparkle, 0.0, 1.25);
+    gl_PointSize = (0.022 + 0.026 * peakMask + 0.022 * uHigh * edge) * uScale / -mv.z;
     gl_Position = projectionMatrix * mv;
   }`;
 const SPHERE_PTS_FRAG = /* glsl */ `
   uniform vec3 uAccent; uniform vec3 uSecondary; uniform float uGain; uniform float uLevel; uniform float uHigh;
   varying float vSpark;
   void main() {
-    if (vSpark < 0.06) discard;
+    if (vSpark < 0.08) discard;
     float d = length(gl_PointCoord - 0.5);
-    float a = smoothstep(0.45, 0.04, d) * vSpark;
-    vec3 col = mix(uAccent, uSecondary, 0.35 + uHigh * 0.45) * uGain * max(uLevel, 0.45);
+    float a = smoothstep(0.36, 0.02, d) * vSpark;
+    vec3 col = mix(uAccent, uSecondary, 0.3 + uHigh * 0.5) * uGain * max(uLevel, 0.5);
     gl_FragColor = vec4(col, a);
   }`;
 
@@ -607,7 +571,7 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
     uBeaconDir: { value: new THREE.Vector3(0, 0, 1) },
   };
   const sphere = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(2.4, 24),
+    new THREE.IcosahedronGeometry(2.35, 32),
     new THREE.ShaderMaterial({
       uniforms: sphereU,
       vertexShader: SPHERE_VERT,
@@ -626,9 +590,9 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
     const y = 1 - (2 * (i + 0.5)) / nPts;
     const r = Math.sqrt(1 - y * y);
     const a = i * 2.399963;
-    sp[i * 3] = Math.cos(a) * r * 2.44;
-    sp[i * 3 + 1] = y * 2.44;
-    sp[i * 3 + 2] = Math.sin(a) * r * 2.44;
+    sp[i * 3] = Math.cos(a) * r * 2.38;
+    sp[i * 3 + 1] = y * 2.38;
+    sp[i * 3 + 2] = Math.sin(a) * r * 2.38;
   }
   const spGeo = new THREE.BufferGeometry();
   spGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
@@ -1243,7 +1207,7 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
     sphereU.uBuild.value = mood[BUILD];
     sphereU.uChorus.value = chorus;
     sphereU.uStage.value = stage;
-    const pulse = 1 + subBass * 0.07 + punch * 0.04 + breathe * 0.012;
+    const pulse = 1 + subBass * 0.055 + punch * 0.035 + breathe * 0.01;
     const bob = CORE_Y + Math.sin(time * 0.7) * 0.1;
     sphereU.uBeaconDir.value
       .set(beaconPos.x, beaconPos.y - bob, beaconPos.z)
