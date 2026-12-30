@@ -260,8 +260,8 @@ export function VisualizerPanel({
             </div>
             <input
               type="range"
-              min={0.5}
-              max={1.5}
+              min={0}
+              max={2}
               step={0.05}
               disabled={!audioReactive}
               value={reactivity}

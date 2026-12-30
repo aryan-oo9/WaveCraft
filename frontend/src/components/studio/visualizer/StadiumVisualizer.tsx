@@ -14,6 +14,18 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import {
+  MOOD_BRIDGE,
+  MOOD_BUILD,
+  MOOD_CHORUS,
+  MOOD_CALM,
+  MOOD_PAUSED,
+  MOOD_VERSE,
+  createLightingDirector,
+  type TrackLightingContext,
+} from './lightingDirector';
+
+export type { TrackLightingContext } from './lightingDirector';
 
 /* ------------------------------------------------------------------ */
 /* Public contract                                                     */
@@ -52,6 +64,7 @@ export interface StadiumVisualizerProps {
   coverUrl?: string | null;
   showLyrics?: boolean;
   lyricCue?: LyricCue | null;
+  trackContext?: TrackLightingContext;
   className?: string;
 }
 
@@ -69,35 +82,6 @@ const HALF = BARS / 2;
 const HEADS = 8;
 const TAU = Math.PI * 2;
 const CORE_Y = 4.45;
-
-/** Mood columns: intro/outro, verse, bridge, build, chorus/drop, paused */
-const CALM = 0, VERSE = 1, BRIDGE = 2, BUILD = 3, CHORUS = 4, PAUSED = 5, MOODS = 6;
-const M = {
-  stage: [0.35, 0.65, 0.3, 0.75, 1.0, 0.25],
-  beam: [0.2, 0.34, 0.26, 0.42, 0.44, 0.12],
-  beamCount: [2, 4, 6, 8, 8, 2],
-  crowdActive: [0.2, 0.36, 0.95, 0.62, 0.9, 0.1],
-  crowdBright: [0.8, 0.9, 1.15, 1.0, 1.1, 0.6],
-  spectrum: [0.55, 0.85, 0.42, 0.95, 1.15, 0.15],
-  core: [0.55, 0.8, 0.5, 0.9, 1.1, 0.45],
-  camDist: [1.08, 1.0, 0.98, 0.98, 0.96, 1.04],
-  camSpeed: [0.06, 0.11, 0.05, 0.09, 0.13, 0.025],
-  camAmp: [0.14, 0.22, 0.13, 0.09, 0.12, 0.09],
-  dustRise: [0.12, 0.18, 0.1, 0.6, 0.35, 0.07],
-  beamSpeed: [0.25, 0.55, 0.3, 0.7, 0.95, 0.12],
-};
-
-function moodIndex(section: SongSection | undefined): number {
-  switch (section) {
-    case 'intro':
-    case 'outro': return CALM;
-    case 'bridge': return BRIDGE;
-    case 'build': return BUILD;
-    case 'chorus':
-    case 'drop': return CHORUS;
-    default: return VERSE;
-  }
-}
 
 /* ------------------------------------------------------------------ */
 /* Shaders                                                             */
@@ -922,6 +906,7 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
   composer.addPass(new OutputPass());
 
   /* ---------------- pre-allocated frame state ---------------- */
+  const director = createLightingDirector();
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
   const accentTarget = new THREE.Color();
@@ -930,16 +915,13 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
   const beaconPos = new THREE.Vector3();
   const lookAt = new THREE.Vector3(0, 3.0, 0);
   const hsl = { h: 0, s: 0, l: 0 };
-  const mood = new Float32Array(MOODS);
-  mood[PAUSED] = 1;
   const binTarget = new Float32Array(HALF);
   const level = new Float32Array(BARS);
   const peak = new Float32Array(BARS);
   const peakHold = new Float32Array(BARS);
   const peakVel = new Float32Array(BARS);
 
-  let subBass = 0, bass = 0, mid = 0, high = 0, pan = 0;
-  let slowSub = 0, prevBeat = 0, lastFlash = -10, flash = 0, shockAge = 10;
+  let pan = 0, shockAge = 10, orbShockAge = 10, shockIntensity = 0;
   let wOff = 1, wWide = 0, w4d = 0, w8d = 0;
   let time = 0, camPhase = 0, beamPhase = 0, swayPhase = 0, wavePhase = 0, ripplePhase = 0, dustRise = 0;
   let orbit = 0, discSpin = 0, buildProgress = 0, prevPan = 0, panRange = 0;
@@ -952,11 +934,6 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
   const follow = (cur: number, to: number, dt: number, attack: number, release: number) =>
     damp(cur, to, dt, to > cur ? attack : release);
   const clamp01 = (v: number) => (v > 0 ? (v < 1 ? v : 1) : 0); /* also maps NaN to 0 */
-  const blend = (row: number[]) => {
-    let s = 0;
-    for (let i = 0; i < MOODS; i++) s += row[i] * mood[i];
-    return s;
-  };
 
   /* ---------------- cover art ---------------- */
   const loader = new THREE.TextureLoader();
@@ -1064,48 +1041,43 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
     U.uGain.value = gain;
     U.uTime.value = time;
 
-    /* ----- mood + spatial weights ----- */
-    const want = playing ? moodIndex(props.section) : PAUSED;
-    for (let i = 0; i < MOODS; i++) mood[i] = damp(mood[i], i === want ? 1 : 0, dt, 0.55);
+    /* ----- lighting director (4-layer architecture) ----- */
+    const cue = director.step(dt, e, props.section, props.spatialMode, playing, props.trackContext);
+    const mood = cue.moodWeights;
+    const subBass = cue.subBass;
+    const bass = cue.bass;
+    const mid = cue.mid;
+    const high = cue.high;
+    const punch = cue.punch;
+    const stage = cue.stageLevel;
+    const chorus = mood[MOOD_CHORUS];
+
     const sm = props.spatialMode;
     wOff = damp(wOff, sm === 'off' ? 1 : 0, dt, 0.45);
     wWide = damp(wWide, sm === 'wide' ? 1 : 0, dt, 0.45);
     w4d = damp(w4d, sm === '4d' ? 1 : 0, dt, 0.45);
     w8d = damp(w8d, sm === '8d' ? 1 : 0, dt, 0.45);
-
-    /* ----- audio envelopes ----- */
-    const rawSub = playing ? clamp01(e.subBass) : 0;
-    subBass = follow(subBass, rawSub, dt, 0.04, 0.26);
-    bass = follow(bass, playing ? clamp01(e.bass) : 0, dt, 0.045, 0.3);
-    mid = follow(mid, playing ? clamp01(e.mid) : 0, dt, 0.05, 0.32);
-    high = follow(high, playing ? clamp01(e.high) : 0, dt, 0.035, 0.22);
     pan = damp(pan, playing ? Math.max(-1, Math.min(1, e.stereoPan || 0)) : 0, dt, 0.12);
 
-    /* anti-strobe flash: >= 350 ms apart, rises over ~100 ms */
-    slowSub = damp(slowSub, rawSub, dt, 0.35);
-    const beat = playing ? clamp01(e.beat ?? 0) : 0;
-    const onset = e.beat !== undefined ? beat > 0.55 && prevBeat <= 0.55 : rawSub - slowSub > 0.2;
-    prevBeat = beat;
-    if (playing && onset && time - lastFlash >= 0.35) {
-      lastFlash = time;
-      if (mood[CHORUS] > 0.5) shockAge = 0;
+    if (cue.shockTriggered) {
+      shockAge = 0;
+      orbShockAge = 0;
+      shockIntensity = Math.max(chorus, cue.transitionFlare);
     }
-    const flashTarget = Math.exp(-(time - lastFlash) / 0.24);
-    flash += Math.max(-dt / 0.2, Math.min(dt / 0.1, flashTarget - flash));
 
-    const stage = blend(M.stage);
-    const chorus = mood[CHORUS];
-    const punch = flash * (0.35 + 0.65 * chorus) * (1 - mood[BRIDGE] * 0.8);
-    buildProgress = damp(buildProgress, want === BUILD ? 1 : 0, dt, want === BUILD ? 3.5 : 0.8);
+    const baseTier = TIER[q];
+    bloom.strength = baseTier.bloom + cue.bloomBoost;
+    bloom.radius = baseTier.radius + ((props.trackContext?.reverbMix ?? 0) > 0.4 ? 0.08 : 0);
+    buildProgress = damp(buildProgress, playing && props.section === 'build' ? 1 : 0, dt, props.section === 'build' ? 3.5 : 0.8);
 
-    /* ----- phases (integrated so speed changes never jump) ----- */
-    camPhase += dt * blend(M.camSpeed);
-    beamPhase += dt * blend(M.beamSpeed) * (1 + mid * 0.35);
+    /* ----- phases (BPM-locked + continuous integration so speed changes never jump) ----- */
+    camPhase += dt * cue.camSpeed;
+    beamPhase += dt * cue.beamSpeed;
     swayPhase = (swayPhase + dt * (1.5 + chorus * 2.2)) % TAU;
     wavePhase = (wavePhase + dt * 1.9) % TAU;
     ripplePhase = (ripplePhase + dt * (3.5 + buildProgress * 5)) % TAU;
-    dustRise = (dustRise + dt * blend(M.dustRise)) % 1100;
-    if (playing) discSpin = (discSpin + dt * 0.35) % TAU;
+    dustRise = (dustRise + dt * cue.dustRiseSpeed) % 1100;
+    if (playing) discSpin = (discSpin + dt * 0.35 * (props.trackContext?.playbackRate ?? 1)) % TAU;
 
     /* 8D orbit: free-running, gently pulled toward stereoPan when it is moving */
     orbit += dt * 1.05;
@@ -1147,7 +1119,7 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
       }
       binTarget[k] = clamp01(v);
     }
-    const specScale = blend(M.spectrum);
+    const specScale = cue.spectrumScale;
     for (let i = 0; i < BARS; i++) {
       const k = i < HALF ? i : BARS - 1 - i; /* mirrored: no seam */
       const sideSign = i < HALF ? 1 : -1;
@@ -1155,7 +1127,7 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
       const width8 = 1 + wWide * (0.45 * pan * sideSign + 0.22 * sideSign * Math.sin(time * 1.7 + k * 0.25));
       const d = Math.atan2(Math.sin(phi - orbit), Math.cos(phi - orbit));
       const hi8 = w8d * Math.exp(-d * d * 5);
-      const idle = mood[PAUSED] * (0.04 + 0.03 * Math.sin(time * 1.1 + k * 0.4));
+      const idle = mood[MOOD_PAUSED] * (0.04 + 0.03 * Math.sin(time * 1.1 + k * 0.4));
       level[i] = follow(level[i], clamp01(binTarget[k] * width8) + idle, dt, 0.045, 0.24);
       const h = 0.08 + level[i] * specScale * 1.9 + hi8 * 0.45;
       const r = 5.2;
@@ -1189,22 +1161,23 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
     peakMat.color.copy(U.uSecondary.value).multiplyScalar(gain * (0.25 + stage * 0.45));
 
     /* ----- core ----- */
+    orbShockAge += dt;
     const breathe = 0.5 + 0.5 * Math.sin(time * 1.15);
-    const coreLevel = blend(M.core) * (0.85 + bass * 0.25 + punch * 0.18 + breathe * 0.06);
+    const coreLevel = cue.coreLevel * (1 + breathe * 0.04);
     sphereU.uLevel.value = coreLevel;
-    sphereU.uAmp.value = 0.025 + bass * 0.085 + mid * 0.04;
+    sphereU.uAmp.value = (0.025 + bass * 0.085 + mid * 0.04) * cue.orbRibbonSpeed;
     sphereU.uSubBass.value = subBass;
     sphereU.uBass.value = bass;
     sphereU.uMid.value = mid;
-    sphereU.uHigh.value = high;
+    sphereU.uHigh.value = clamp01(high + cue.brightness * 0.18);
     sphereU.uPunch.value = punch;
-    sphereU.uShock.value = playing ? Math.max(0, Math.min(1, (time - lastFlash) / 0.55)) : 1;
+    sphereU.uShock.value = playing ? clamp01(orbShockAge / 0.55) : 1;
     sphereU.uStereoPan.value = pan;
     sphereU.uWide.value = wWide;
     sphereU.u4D.value = w4d;
     sphereU.u8D.value = w8d;
-    sphereU.uBridge.value = mood[BRIDGE];
-    sphereU.uBuild.value = mood[BUILD];
+    sphereU.uBridge.value = mood[MOOD_BRIDGE];
+    sphereU.uBuild.value = mood[MOOD_BUILD];
     sphereU.uChorus.value = chorus;
     sphereU.uStage.value = stage;
     const pulse = 1 + subBass * 0.055 + punch * 0.035 + breathe * 0.01;
@@ -1230,24 +1203,25 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
       const vp = beamPhase + pair * 1.15;
       const conv = 1 - buildProgress;
       let tx =
-        (mood[CALM] + mood[PAUSED]) * (pos.x * 0.42 + Math.sin(beamPhase * 0.4 + pair) * 0.9) +
-        mood[VERSE] * (-s * (1.8 + pair * 0.6) + Math.sin(vp) * 2.2) +
-        mood[BRIDGE] * (pos.x * 1.18 + Math.sin(beamPhase * 0.5 + pair) * 1.1) +
-        mood[BUILD] * (s * conv * 2.6) +
-        mood[CHORUS] * (s * (2.8 + pair * 1.6) + Math.sin(beamPhase * 1.7 + pair * 0.9) * (3.2 + punch * 1.8));
+        (mood[MOOD_CALM] + mood[MOOD_PAUSED]) * (pos.x * 0.42 + Math.sin(beamPhase * 0.4 + pair) * 0.9) +
+        mood[MOOD_VERSE] * (-s * (1.8 + pair * 0.6) + Math.sin(vp) * 2.2) +
+        mood[MOOD_BRIDGE] * (pos.x * 1.18 + Math.sin(beamPhase * 0.5 + pair) * 1.1) +
+        mood[MOOD_BUILD] * (s * conv * 2.6) +
+        mood[MOOD_CHORUS] * (s * (2.8 + pair * 1.6) + Math.sin(beamPhase * 1.7 + pair * 0.9) * (3.2 + punch * 1.8));
       const ty =
-        (mood[CALM] + mood[PAUSED]) * 11.5 +
-        mood[VERSE] * (9.5 + Math.cos(vp * 0.8) * 1.5) +
-        mood[BRIDGE] * 13.0 +
-        mood[BUILD] * (CORE_Y + conv * 5.0) +
-        mood[CHORUS] * (8.5 + Math.sin(beamPhase * 1.7 + pair) * 2.8);
+        (mood[MOOD_CALM] + mood[MOOD_PAUSED]) * 11.5 +
+        mood[MOOD_VERSE] * (9.5 + Math.cos(vp * 0.8) * 1.5) +
+        mood[MOOD_BRIDGE] * 13.0 +
+        mood[MOOD_BUILD] * (CORE_Y + conv * 5.0) +
+        mood[MOOD_CHORUS] * (8.5 + Math.sin(beamPhase * 1.7 + pair) * 2.8) +
+        cue.beamElevationMod * 3.5;
       let tz =
-        (mood[CALM] + mood[PAUSED]) * (pos.z * 0.42 + Math.cos(beamPhase * 0.35 + pair) * 0.8) +
-        mood[VERSE] * (pos.z * 0.25 + Math.sin(vp * 1.3) * 2.0) +
-        mood[BRIDGE] * (pos.z * 0.9 + Math.cos(beamPhase * 0.5 + pair) * 1.1) +
-        mood[BUILD] * (pos.z * conv * 0.45) +
-        mood[CHORUS] * (pos.z * 0.35 + Math.cos(beamPhase * 1.7 + pair) * 2.8);
-      tx *= 1 + wWide * 0.45;
+        (mood[MOOD_CALM] + mood[MOOD_PAUSED]) * (pos.z * 0.42 + Math.cos(beamPhase * 0.35 + pair) * 0.8) +
+        mood[MOOD_VERSE] * (pos.z * 0.25 + Math.sin(vp * 1.3) * 2.0) +
+        mood[MOOD_BRIDGE] * (pos.z * 0.9 + Math.cos(beamPhase * 0.5 + pair) * 1.1) +
+        mood[MOOD_BUILD] * (pos.z * conv * 0.45) +
+        mood[MOOD_CHORUS] * (pos.z * 0.35 + Math.cos(beamPhase * 1.7 + pair) * 2.8);
+      tx *= cue.beamWidthMod;
       const alt = (pair & 1 ? Math.PI : 0) + (s > 0 ? Math.PI / 2 : 0);
       tx += w4d * Math.sin(beamPhase * 1.3 + alt) * 2.4;
       tz += w4d * Math.cos(beamPhase * 1.3 + alt) * 2.0;
@@ -1258,7 +1232,7 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
       const cone = upCones[i];
       cone.lookAt(target);
       const upLen = 9.5 + stage * 1.8 + punch * 1.2;
-      const upRad = 0.6 + 0.1 * wWide + 0.08 * mood[BRIDGE];
+      const upRad = 0.6 + 0.1 * wWide + 0.08 * mood[MOOD_BRIDGE];
       cone.scale.set(upRad, upRad, upLen);
       const upEnergy =
         pair === 0 ? subBass * 0.55 + bass * 0.45 : pair === 1 ? mid : high * 0.8 + punch * 0.45;
@@ -1266,7 +1240,7 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
         .copy(pair === 1 ? U.uSecondary.value : accent)
         .multiplyScalar(gain * 0.72);
       cone.material.uniforms.uIntensity.value =
-        blend(M.beam) * 0.42 * (0.65 + upEnergy * 0.75 + punch * 0.2) + mood[BRIDGE] * 0.2;
+        cue.beamIntensity * 1.05 * (0.65 + upEnergy * 0.75 + punch * 0.2) + mood[MOOD_BRIDGE] * 0.2;
     }
     coreLight.color.copy(accent);
     coreLight.intensity = 20 + coreLevel * 35 + punch * 15;
@@ -1277,8 +1251,8 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
     screenU.uLevel.value = 0.25 + stage * 0.6;
 
     /* ----- moving heads ----- */
-    const beamCount = blend(M.beamCount);
-    const beamBase = blend(M.beam) * (0.82 + mid * 0.25 + punch * 0.3 + buildProgress * mood[BUILD] * 0.45);
+    const beamCount = cue.beamCount;
+    const beamBase = cue.beamIntensity * cue.downbeatAccent;
     const nCones = TIER[q].cones;
     const p = beamPhase;
     for (let i = 0; i < HEADS; i++) {
@@ -1287,21 +1261,22 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
       const conv = (1 - buildProgress) * 3.5;
       /* targets are blended by mood weight */
       let tx =
-        mood[CALM] * (s * (3 + k * 1.4) + Math.sin(p * 0.8 + k) * 3) +
-        mood[VERSE] * (s * (1.5 + k) + Math.sin(vp) * 4) +
-        mood[BRIDGE] * (h.x * 0.55 + Math.sin(p * 0.8 + k) * 2.5) +
-        mood[BUILD] * (s * conv + Math.sin(vp * 2) * 0.3) +
-        mood[CHORUS] * (s * (5 + k * 2.4 + Math.sin(p * 1.7) * 5)) +
-        mood[PAUSED] * s * (2 + k * 1.5);
+        mood[MOOD_CALM] * (s * (3 + k * 1.4) + Math.sin(p * 0.8 + k) * 3) +
+        mood[MOOD_VERSE] * (s * (1.5 + k) + Math.sin(vp) * 4) +
+        mood[MOOD_BRIDGE] * (h.x * 0.55 + Math.sin(p * 0.8 + k) * 2.5) +
+        mood[MOOD_BUILD] * (s * conv + Math.sin(vp * 2) * 0.3) +
+        mood[MOOD_CHORUS] * (s * (5 + k * 2.4 + Math.sin(p * 1.7) * 5)) +
+        mood[MOOD_PAUSED] * s * (2 + k * 1.5);
       const ty =
-        mood[VERSE] * 0.3 + mood[BRIDGE] * 22 + mood[BUILD] * CORE_Y +
-        mood[CHORUS] * (4 + Math.sin(p * 1.7 + k * 0.9) * 4.5);
+        mood[MOOD_VERSE] * 0.3 + mood[MOOD_BRIDGE] * 22 + mood[MOOD_BUILD] * CORE_Y +
+        mood[MOOD_CHORUS] * (4 + Math.sin(p * 1.7 + k * 0.9) * 4.5) +
+        cue.beamElevationMod * 6.0;
       let tz =
-        mood[CALM] * (-1 + Math.cos(p * 0.6 + k * 2) * 3) +
-        mood[VERSE] * Math.sin(vp * 2) * 3 +
-        mood[BRIDGE] * (h.z * 0.4 + Math.cos(p * 0.8 + k) * 2.5) +
-        mood[CHORUS] * (3 + Math.cos(p * 1.7 + k) * 4);
-      tx *= 1 + wWide * 0.65;
+        mood[MOOD_CALM] * (-1 + Math.cos(p * 0.6 + k * 2) * 3) +
+        mood[MOOD_VERSE] * Math.sin(vp * 2) * 3 +
+        mood[MOOD_BRIDGE] * (h.z * 0.4 + Math.cos(p * 0.8 + k) * 2.5) +
+        mood[MOOD_CHORUS] * (3 + Math.cos(p * 1.7 + k) * 4);
+      tx *= cue.beamWidthMod * (1 + wWide * 0.12);
       const alt = (i & 2 ? Math.PI : 0) + (s > 0 ? Math.PI / 2 : 0);
       tx += w4d * Math.sin(p * 1.4 + alt) * 4.5;
       tz += w4d * Math.sin(p * 1.4 + alt) * 3.5;
@@ -1316,7 +1291,7 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
       const dist = Math.max(0.001, Math.sqrt(dx * dx + dy * dy + dz * dz));
       const toFloor = dy < -0.5 ? h.y / -dy : 99;
       const len = Math.min(19, toFloor * dist);
-      const radius = len * (0.082 + 0.018 * wWide + 0.015 * mood[BRIDGE]);
+      const radius = len * (0.082 + 0.018 * wWide + 0.015 * mood[MOOD_BRIDGE]);
       cone.lookAt(target);
       cone.scale.set(radius, radius, len * 1.04);
       cone.material.uniforms.uColor.value.copy(i & 2 ? U.uSecondary.value : accent).multiplyScalar(gain * 0.85);
@@ -1359,27 +1334,27 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
     /* ----- shockwave ----- */
     shockAge += dt;
     shockU.uRadius.value = 4.2 + shockAge * 13;
-    shockU.uAlpha.value = shockAge < 0.9 ? Math.min(1, shockAge / 0.09) * (1 - shockAge / 0.9) ** 2 * 0.6 * chorus : 0;
+    shockU.uAlpha.value = shockAge < 0.9 ? Math.min(1, shockAge / 0.09) * (1 - shockAge / 0.9) ** 2 * 0.6 * shockIntensity : 0;
 
     /* ----- crowd + dust ----- */
-    crowdU.uActive.value = blend(M.crowdActive);
-    crowdU.uBright.value = blend(M.crowdBright);
+    crowdU.uActive.value = cue.crowdActive;
+    crowdU.uBright.value = cue.crowdBright;
     crowdU.uSwayPhase.value = swayPhase;
-    crowdU.uSway.value = 0.55 + mood[BRIDGE] * 0.8 + mood[VERSE] * 0.3 - mood[PAUSED] * 0.3;
-    crowdU.uWave.value = mood[BRIDGE];
+    crowdU.uSway.value = 0.55 + mood[MOOD_BRIDGE] * 0.8 + mood[MOOD_VERSE] * 0.3 - mood[MOOD_PAUSED] * 0.3;
+    crowdU.uWave.value = mood[MOOD_BRIDGE] + cue.crowdWarmBoost * 0.5;
     crowdU.uWavePhase.value = wavePhase;
-    crowdU.uBuild.value = mood[BUILD];
+    crowdU.uBuild.value = mood[MOOD_BUILD];
     crowdU.uRipple.value = ripplePhase;
     crowdU.uChorus.value = chorus;
-    crowdU.uKick.value = flash * (0.5 + bass * 0.5);
+    crowdU.uKick.value = (cue.onsetImpulse * 0.6 + punch * 0.4) * (0.5 + bass * 0.5);
     dustU.uRise.value = dustRise;
 
     /* ----- camera ----- */
-    const yaw = Math.sin(camPhase) * blend(M.camAmp);
-    const dist = 20 * blend(M.camDist) - buildProgress * mood[BUILD] * 2.2 - punch * chorus * 0.35;
+    const yaw = Math.sin(camPhase) * cue.camAmp;
+    const dist = 20 * cue.camDistScale - buildProgress * mood[MOOD_BUILD] * 2.2 - punch * chorus * 0.35;
     camera.position.set(
       Math.sin(yaw) * dist,
-      8 + Math.sin(camPhase * 0.7) * 0.35 - mood[BRIDGE] * 0.5 + Math.sin(time * 0.5) * 0.06,
+      8 + Math.sin(camPhase * 0.7) * 0.35 - mood[MOOD_BRIDGE] * 0.5 + Math.sin(time * 0.5) * 0.06,
       Math.cos(yaw) * dist,
     );
     camera.lookAt(lookAt);

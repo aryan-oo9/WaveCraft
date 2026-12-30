@@ -1029,7 +1029,7 @@ export function App() {
     getAnalyser: () => playerRef.current?.getAnalyser() ?? null,
     isPlaying: playbackState.playing,
     audioReactive: visualizerAudioReactive,
-    reactivity: visualizerReactivity,
+    reactivity: visualizerScene === "spectrum-orbit" ? 1.0 : visualizerReactivity,
     spatialMode: visualizerSpatialMode,
     active: activeView === "visualizer",
   });
@@ -1063,9 +1063,10 @@ export function App() {
     });
   }, [selectedLyricsBundle.activeLyrics, visualizerLyricsLang]);
 
-  const visualizerSectionAware = Boolean(
-    activeRemix?.render?.remix_plan?.section_aware?.enabled,
-  );
+  const visualizerReverbMix =
+    playbackState.effectiveMode === "remix" && activeRemix?.render?.remix_plan?.reverb?.enabled
+      ? (activeRemix.render.remix_plan.reverb.wet_level ?? 0.25)
+      : 0;
 
   const navActiveStyle = activeGlassPillStyle(activeAccentColor);
 
@@ -1268,6 +1269,8 @@ export function App() {
                     cuesAlreadyScaled={false}
                     cues={visualizerCues}
                     segments={selectedTrack.song_dna?.segments}
+                    trackBpm={selectedTrack.song_dna?.bpm}
+                    reverbMix={visualizerReverbMix}
                     accentColor={activeAccentColor}
                     coverUrl={
                       selectedTrack.song_dna?.metadata?.has_cover
@@ -1284,7 +1287,9 @@ export function App() {
                     reactivity={visualizerReactivity}
                     quality={visualizerQuality}
                     spatialMode={visualizerSpatialMode}
-                    sectionAware={visualizerSectionAware}
+                    sectionAware={Boolean(
+                      activeRemix?.render?.remix_plan?.section_aware?.enabled,
+                    )}
                     sectionOverride={visualizerSectionOverride}
                     isFullscreen={visualizerFullscreen}
                   />

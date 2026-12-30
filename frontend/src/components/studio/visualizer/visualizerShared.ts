@@ -63,6 +63,8 @@ export interface VisualizerSceneProps {
   cuesAlreadyScaled: boolean;
   cues: LyricCue[];
   segments?: SongSegment[];
+  trackBpm?: number | null;
+  reverbMix?: number;
   accentColor: string;
   coverUrl: string | null;
   trackTitle: string;

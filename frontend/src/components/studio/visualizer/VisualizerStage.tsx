@@ -2,11 +2,13 @@ import { Maximize2, Minimize2, Pause, Play } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SongSegment, SpatialMode } from "../../../types/wavecraft";
 import { resolveActiveCueIndex } from "../lyrics/BoldBlockLyrics";
+import { findLastStartedIndex, tokenize } from "../lyrics/lyricsShared";
 import { effectiveCueEnd, resolveCueTime } from "../lyrics/lyricsShared";
 import type {
   LyricCue as StadiumLyricCue,
   SongSection,
   SpatialMode as StadiumSpatialMode,
+  TrackLightingContext,
 } from "./StadiumVisualizer";
 import {
   VISUALIZER_SCENES,
@@ -273,6 +275,10 @@ export function VisualizerStage({
     spatialMode,
     sectionOverride,
     segments,
+    trackBpm,
+    reverbMix = 0,
+    audioReactive,
+    reactivity,
     quality,
     coverUrl,
     showLyrics,
@@ -286,6 +292,12 @@ export function VisualizerStage({
   } = sceneProps;
 
   const rawTime = getCurrentTime() || currentTimeSec;
+  const cueTime = resolveCueTime(rawTime, tempoRatio, syncOffsetSec, cuesAlreadyScaled);
+  const cueDur =
+    durationSec > 0
+      ? resolveCueTime(durationSec, tempoRatio, syncOffsetSec, cuesAlreadyScaled)
+      : Infinity;
+
   const activeSection: SongSection =
     sectionOverride !== "auto"
       ? sectionOverride
@@ -299,27 +311,76 @@ export function VisualizerStage({
           energyRef.current.overall,
         );
 
-  const stadiumLyricCue = useMemo<StadiumLyricCue | null>(() => {
-    if (!showLyrics || !cues.length) return null;
-    const cueTime = resolveCueTime(rawTime, tempoRatio, syncOffsetSec, cuesAlreadyScaled);
-    const cueDur =
-      durationSec > 0
-        ? resolveCueTime(durationSec, tempoRatio, syncOffsetSec, cuesAlreadyScaled)
-        : Infinity;
-    const activeIdx = resolveActiveCueIndex(cues, cueTime, cueDur);
+  const lyricAnalysis = useMemo<{
+    cue: StadiumLyricCue | null;
+    timeSinceLyric: number;
+    vocalDensity: number;
+  }>(() => {
+    if (!cues.length) {
+      return { cue: null, timeSinceLyric: 0, vocalDensity: 0.4 };
+    }
+    const lastIdx = findLastStartedIndex(cues, cueTime);
+    const activeIdx =
+      lastIdx >= 0 && cueTime < effectiveCueEnd(cues, lastIdx, cueDur) ? lastIdx : -1;
+
+    let timeSinceLyric = 0;
+    let vocalDensity = 0.4;
+    if (activeIdx >= 0) {
+      const active = cues[activeIdx];
+      const end = effectiveCueEnd(cues, activeIdx, cueDur);
+      const span = Math.max(0.5, end - active.start);
+      const words = tokenize(active.text).length;
+      vocalDensity = Math.max(0, Math.min(1, words / span / 4.5));
+    } else if (lastIdx >= 0) {
+      const prevEnd = effectiveCueEnd(cues, lastIdx, cueDur);
+      timeSinceLyric = Math.max(0, cueTime - prevEnd);
+    } else {
+      timeSinceLyric = Math.max(0, cueTime);
+    }
+
+    if (!showLyrics) {
+      return { cue: null, timeSinceLyric, vocalDensity };
+    }
     if (activeIdx < 0) {
-      return { nextLine: cues[0]?.text };
+      return { cue: { nextLine: cues[0]?.text }, timeSinceLyric, vocalDensity };
     }
     const cue = cues[activeIdx];
     const end = effectiveCueEnd(cues, activeIdx, cueDur);
     const span = Math.max(0.1, end - cue.start);
     const progress = Math.max(0, Math.min(1, (cueTime - cue.start) / span));
     return {
-      currentLine: cue.text,
-      nextLine: cues[activeIdx + 1]?.text,
-      progress,
+      cue: {
+        currentLine: cue.text,
+        nextLine: cues[activeIdx + 1]?.text,
+        progress,
+      },
+      timeSinceLyric,
+      vocalDensity,
     };
-  }, [showLyrics, cues, rawTime, tempoRatio, syncOffsetSec, cuesAlreadyScaled, durationSec]);
+  }, [cues, cueTime, cueDur, showLyrics]);
+
+  const trackContext = useMemo<TrackLightingContext>(
+    () => ({
+      bpm: trackBpm && trackBpm > 0 ? trackBpm : 112,
+      progress: durationSec > 0 ? Math.max(0, Math.min(1, rawTime / durationSec)) : 0.35,
+      playbackRate: tempoRatio > 0 ? tempoRatio : 1,
+      reverbMix,
+      reactivity: audioReactive ? reactivity : 0,
+      timeSinceLyric: lyricAnalysis.timeSinceLyric,
+      vocalDensity: lyricAnalysis.vocalDensity,
+    }),
+    [
+      trackBpm,
+      durationSec,
+      rawTime,
+      tempoRatio,
+      reverbMix,
+      audioReactive,
+      reactivity,
+      lyricAnalysis.timeSinceLyric,
+      lyricAnalysis.vocalDensity,
+    ],
+  );
 
   return (
     <div
@@ -360,7 +421,8 @@ export function VisualizerStage({
               quality={quality}
               coverUrl={coverUrl}
               showLyrics={showLyrics}
-              lyricCue={stadiumLyricCue}
+              lyricCue={lyricAnalysis.cue}
+              trackContext={trackContext}
               className="w-full h-full"
             />
           ) : (
