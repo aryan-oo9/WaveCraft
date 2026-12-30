@@ -14,6 +14,8 @@ interface VisualizerPanelProps {
   enabled: boolean;
   sceneId: VisualizerSceneId;
   cameraMode: HighwayCameraMode;
+  showRearMirror: boolean;
+  showSideMirror: boolean;
   sectionOverride: VisualizerSectionOverride;
   spatialOverride: VisualizerSpatialOverride;
   resolvedSpatialMode: SpatialMode;
@@ -29,6 +31,8 @@ interface VisualizerPanelProps {
   onToggleEnabled: (next: boolean) => void;
   onChangeScene: (sceneId: VisualizerSceneId) => void;
   onChangeCameraMode: (mode: HighwayCameraMode) => void;
+  onToggleRearMirror: (next: boolean) => void;
+  onToggleSideMirror: (next: boolean) => void;
   onTriggerTunnel?: () => void;
   onTriggerOvertake?: () => void;
   onChangeSectionOverride: (next: VisualizerSectionOverride) => void;
@@ -64,6 +68,8 @@ export function VisualizerPanel({
   enabled,
   sceneId,
   cameraMode,
+  showRearMirror,
+  showSideMirror,
   sectionOverride,
   spatialOverride,
   resolvedSpatialMode,
@@ -79,6 +85,8 @@ export function VisualizerPanel({
   onToggleEnabled,
   onChangeScene,
   onChangeCameraMode,
+  onToggleRearMirror,
+  onToggleSideMirror,
   onTriggerTunnel,
   onTriggerOvertake,
   onChangeSectionOverride,
@@ -215,6 +223,52 @@ export function VisualizerPanel({
                 Overtake
               </button>
             </div>
+
+            {cameraMode === "cockpit" && (
+              <div className="space-y-2 pt-1">
+                <label className="flex cursor-pointer items-center justify-between text-[11px] text-zinc-300">
+                  <span>Rear Mirror</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={showRearMirror}
+                    aria-label="Toggle Rear Mirror"
+                    onClick={() => onToggleRearMirror(!showRearMirror)}
+                    style={{
+                      backgroundColor: showRearMirror ? accentColor : "rgba(255,255,255,0.12)",
+                    }}
+                    className="relative inline-flex h-4 w-7 shrink-0 cursor-pointer items-center rounded-full transition-colors"
+                  >
+                    <span
+                      className={`inline-block h-2.5 w-2.5 transform rounded-full bg-[#050607] shadow transition-transform ${
+                        showRearMirror ? "translate-x-[15px]" : "translate-x-[3px]"
+                      }`}
+                    />
+                  </button>
+                </label>
+
+                <label className="flex cursor-pointer items-center justify-between text-[11px] text-zinc-300">
+                  <span>Side Mirror</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={showSideMirror}
+                    aria-label="Toggle Side Mirror"
+                    onClick={() => onToggleSideMirror(!showSideMirror)}
+                    style={{
+                      backgroundColor: showSideMirror ? accentColor : "rgba(255,255,255,0.12)",
+                    }}
+                    className="relative inline-flex h-4 w-7 shrink-0 cursor-pointer items-center rounded-full transition-colors"
+                  >
+                    <span
+                      className={`inline-block h-2.5 w-2.5 transform rounded-full bg-[#050607] shadow transition-transform ${
+                        showSideMirror ? "translate-x-[15px]" : "translate-x-[3px]"
+                      }`}
+                    />
+                  </button>
+                </label>
+              </div>
+            )}
           </div>
         )}
 

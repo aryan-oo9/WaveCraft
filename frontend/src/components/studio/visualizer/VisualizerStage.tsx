@@ -293,6 +293,8 @@ export function VisualizerStage({
     bassBoost = 0,
     recipeMood = "original",
     cameraMode,
+    showRearMirror,
+    showSideMirror,
     audioReactive,
     reactivity,
     quality,
@@ -329,11 +331,17 @@ export function VisualizerStage({
 
   const lyricAnalysis = useMemo<{
     cue: StadiumLyricCue | null;
+    upcomingLines: Array<{
+      id: number | string;
+      text: string;
+      startTime: number;
+      endTime: number;
+    }>;
     timeSinceLyric: number;
     vocalDensity: number;
   }>(() => {
     if (!cues.length) {
-      return { cue: null, timeSinceLyric: 0, vocalDensity: 0.4 };
+      return { cue: null, upcomingLines: [], timeSinceLyric: 0, vocalDensity: 0.4 };
     }
     const lastIdx = findLastStartedIndex(cues, cueTime);
     const activeIdx =
@@ -355,10 +363,22 @@ export function VisualizerStage({
     }
 
     if (!showLyrics) {
-      return { cue: null, timeSinceLyric, vocalDensity };
+      return { cue: null, upcomingLines: [], timeSinceLyric, vocalDensity };
     }
+    const startFrom = activeIdx >= 0 ? activeIdx : lastIdx >= 0 ? lastIdx + 1 : 0;
+    const upcomingLines = cues.slice(startFrom, startFrom + 4).map((c, offset) => ({
+      id: startFrom + offset,
+      text: c.text,
+      startTime: c.start,
+      endTime: effectiveCueEnd(cues, startFrom + offset, cueDur),
+    }));
     if (activeIdx < 0) {
-      return { cue: { nextLine: cues[0]?.text }, timeSinceLyric, vocalDensity };
+      return {
+        cue: { nextLine: cues[startFrom]?.text },
+        upcomingLines,
+        timeSinceLyric,
+        vocalDensity,
+      };
     }
     const cue = cues[activeIdx];
     const end = effectiveCueEnd(cues, activeIdx, cueDur);
@@ -370,6 +390,7 @@ export function VisualizerStage({
         nextLine: cues[activeIdx + 1]?.text,
         progress,
       },
+      upcomingLines,
       timeSinceLyric,
       vocalDensity,
     };
@@ -494,8 +515,26 @@ export function VisualizerStage({
                 section={mapHighwaySection(activeSection)}
                 quality={quality}
                 cameraMode={cameraMode}
+                showRearMirror={showRearMirror}
+                showSideMirror={showSideMirror}
                 showLyrics={showLyrics}
-                lyricCue={lyricAnalysis.cue}
+                getCueTime={() =>
+                  resolveCueTime(
+                    getCurrentTime() || currentTimeSec,
+                    tempoRatio,
+                    syncOffsetSec,
+                    cuesAlreadyScaled,
+                  )
+                }
+                lyricCue={
+                  lyricAnalysis.cue
+                    ? {
+                        ...lyricAnalysis.cue,
+                        currentTime: cueTime,
+                        upcomingLines: lyricAnalysis.upcomingLines,
+                      }
+                    : null
+                }
                 trackContext={highwayContext}
                 className="w-full h-full"
               />

@@ -36,10 +36,19 @@ export interface AudioEnergyFrame {
   beat?: number;
   stereoPan?: number;
 }
+export interface TimedLyricLine {
+  id?: number | string;
+  text: string;
+  startTime: number;
+  endTime: number;
+  section?: HighwaySection;
+}
 export interface LyricCue {
   currentLine?: string;
   nextLine?: string;
   progress?: number;
+  currentTime?: number;
+  upcomingLines?: TimedLyricLine[];
 }
 export interface HighwayTrackContext {
   bpm?: number;
@@ -60,6 +69,9 @@ export interface MidnightHighwayProps {
   quality?: QualityTier;
   cameraMode?: HighwayCameraMode;
   showLyrics?: boolean;
+  showRearMirror?: boolean;
+  showSideMirror?: boolean;
+  getCueTime?: () => number;
   lyricCue?: LyricCue | null;
   trackContext?: HighwayTrackContext;
   className?: string;
@@ -672,6 +684,14 @@ function createHighway(container: HTMLDivElement, propsRef: MutableRefObject<Mid
   const signBadge = ['', '', ''];
   const signSub = [false, false, false];
   const signPainted = [false, false, false];
+  const slotKey = ['', '', ''];
+  const slotZ = [-150, -150, -150];
+  const slotStartTime = [0, 0, 0];
+  const slotActive = [false, false, false];
+  const READ_Z = -24;
+  const MIN_GANTRY_GAP = 28;
+  const RELEASE_Z = 10;
+  const activeIndices: number[] = [];
   for (let i = 0; i < GANTRIES; i++) {
     const tex = canvasTexture(1024, 326, () => {});
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -1084,26 +1104,131 @@ function createHighway(container: HTMLDivElement, propsRef: MutableRefObject<Mid
     }
     trees.instanceMatrix.needsUpdate = true;
 
-    /* ----- gantries: nearest readable one carries the current line ----- */
+    /* ----- gantries: spawn-locked SRT lyric gantries or branding ----- */
     const gLoop = GANTRIES * GANTRY_SPACING;
-    const lyrics = props.showLyrics && section !== 'inst' ? props.lyricCue : null;
-    for (let i = 0; i < GANTRIES; i++) {
-      const z = ((i * GANTRY_SPACING + s.distance) % gLoop) - gLoop + 4;
-      const show = !hidden(s, z, 6);
-      /* 0 = passing overhead, 1 = front, 2 = distant */
-      const ahead = -z < 17 ? 0 : -z < 17 + GANTRY_SPACING ? 1 : -z < 17 + GANTRY_SPACING * 2 ? 2 : 3;
-      if (ahead === 1) updateSign(i, lyrics?.currentLine || 'WAVECRAFT EXPRESS', BADGES[section], false);
-      else if (ahead === 2) {
-        updateSign(i, lyrics?.nextLine || 'WAVECRAFT EXPRESS', BADGES[section], Boolean(lyrics?.nextLine));
-      } else if (!signPainted[i]) updateSign(i, 'WAVECRAFT EXPRESS', BADGES[section], false);
-      const on = show ? 1 : 0;
-      place(trusses, i, 0, 0, z, on, on, on);
-      place(signLamps, i, 0, 0, z, on, on, on);
-      signs[i].position.set(1.75, 7.35, z + 0.2);
-      signs[i].visible = show;
-      signs[i].scale.setScalar(Math.max(0.66, Math.min(1, camera.aspect / 1.2)));
-      signs[i].material.opacity = Math.min(1, Math.max(0, (gLoop - 8 + z) / 30));
-      signs[i].material.color.setScalar(0.82 + s.lampGlow * 0.08);
+    const showLyricsMode = Boolean(props.showLyrics && section !== 'inst');
+    const timedLines = showLyricsMode ? props.lyricCue?.upcomingLines : undefined;
+    const liveCueTime = props.getCueTime ? props.getCueTime() : props.lyricCue?.currentTime;
+    const useTimedMode = showLyricsMode && Array.isArray(timedLines) && typeof liveCueTime === 'number';
+
+    if (useTimedMode) {
+      const effSpeed = Math.max(8, s.speedKmh / 3.6);
+      for (let i = 0; i < GANTRIES; i++) {
+        if (slotActive[i]) {
+          if (!slotKey[i].startsWith('cue:')) {
+            slotActive[i] = false;
+            slotKey[i] = '';
+          } else {
+            slotZ[i] = READ_Z - effSpeed * (slotStartTime[i] - liveCueTime);
+            if (slotZ[i] > RELEASE_Z) {
+              slotActive[i] = false;
+              slotKey[i] = '';
+            }
+          }
+        }
+      }
+
+      for (let k = 0; k < timedLines.length; k++) {
+        const cue = timedLines[k];
+        if (!cue || !cue.text) continue;
+        const key = `cue:${cue.id !== undefined ? String(cue.id) : `${cue.startTime.toFixed(3)}:${cue.text}`}`;
+        let alreadyBound = false;
+        for (let i = 0; i < GANTRIES; i++) {
+          if (slotActive[i] && slotKey[i] === key) {
+            alreadyBound = true;
+            break;
+          }
+        }
+        if (alreadyBound) continue;
+
+        const candZ = READ_Z - effSpeed * (cue.startTime - liveCueTime);
+        if (candZ > RELEASE_Z || candZ < -150) continue;
+
+        let freeSlot = -1;
+        for (let i = 0; i < GANTRIES; i++) {
+          if (!slotActive[i]) {
+            freeSlot = i;
+            break;
+          }
+        }
+        if (freeSlot === -1) break;
+
+        slotActive[freeSlot] = true;
+        slotKey[freeSlot] = key;
+        slotStartTime[freeSlot] = cue.startTime;
+        slotZ[freeSlot] = candZ;
+        updateSign(freeSlot, cue.text, BADGES[cue.section ?? section], false);
+      }
+
+      activeIndices.length = 0;
+      for (let i = 0; i < GANTRIES; i++) {
+        if (slotActive[i]) activeIndices.push(i);
+      }
+      activeIndices.sort((a, b) => slotZ[b] - slotZ[a]);
+      for (let k = 1; k < activeIndices.length; k++) {
+        const nearIdx = activeIndices[k - 1];
+        const farIdx = activeIndices[k];
+        if (slotZ[farIdx] > slotZ[nearIdx] - MIN_GANTRY_GAP) {
+          slotZ[farIdx] = slotZ[nearIdx] - MIN_GANTRY_GAP;
+        }
+      }
+
+      for (let i = 0; i < GANTRIES; i++) {
+        const z = slotZ[i];
+        const visibleInRange = slotActive[i] && z >= -145 && z <= RELEASE_Z;
+        const show = visibleInRange && !hidden(s, z, 6);
+        if (!show) {
+          place(trusses, i, 0, 0, -200, 0, 0, 0);
+          place(signLamps, i, 0, 0, -200, 0, 0, 0);
+          signs[i].visible = false;
+          signs[i].scale.setScalar(0);
+          continue;
+        }
+        place(trusses, i, 0, 0, z, 1, 1, 1);
+        place(signLamps, i, 0, 0, z, 1, 1, 1);
+        signs[i].position.set(1.75, 7.35, z + 0.2);
+        signs[i].visible = true;
+        signs[i].scale.setScalar(Math.max(0.66, Math.min(1, camera.aspect / 1.2)));
+        signs[i].material.opacity = Math.min(1, Math.max(0, (140 + z) / 32));
+        signs[i].material.color.setScalar(0.82 + s.lampGlow * 0.08);
+      }
+    } else {
+      const lyrics = showLyricsMode ? props.lyricCue : null;
+      for (let i = 0; i < GANTRIES; i++) {
+        const z = ((i * GANTRY_SPACING + s.distance) % gLoop) - gLoop + 4;
+        slotZ[i] = z;
+        const show = !hidden(s, z, 6);
+        if (!showLyricsMode) {
+          slotActive[i] = false;
+          slotKey[i] = 'brand';
+          if (!signPainted[i] || signHead[i] !== 'WAVECRAFT EXPRESS') {
+            updateSign(i, 'WAVECRAFT EXPRESS', BADGES[section], false);
+          }
+        } else {
+          const ahead = -z < 17 ? 0 : -z < 17 + GANTRY_SPACING ? 1 : -z < 17 + GANTRY_SPACING * 2 ? 2 : 3;
+          const isSpawnEdge = z < -gLoop + 26 || !signPainted[i] || slotKey[i] === 'brand';
+          if (isSpawnEdge) {
+            if (ahead === 1) {
+              slotKey[i] = 'fb-1';
+              updateSign(i, lyrics?.currentLine || 'WAVECRAFT EXPRESS', BADGES[section], false);
+            } else if (ahead === 2) {
+              slotKey[i] = 'fb-2';
+              updateSign(i, lyrics?.nextLine || 'WAVECRAFT EXPRESS', BADGES[section], Boolean(lyrics?.nextLine));
+            } else if (!signPainted[i] || slotKey[i] === 'brand') {
+              slotKey[i] = 'fb-0';
+              updateSign(i, lyrics?.currentLine || 'WAVECRAFT EXPRESS', BADGES[section], false);
+            }
+          }
+        }
+        const on = show ? 1 : 0;
+        place(trusses, i, 0, 0, z, on, on, on);
+        place(signLamps, i, 0, 0, z, on, on, on);
+        signs[i].position.set(1.75, 7.35, z + 0.2);
+        signs[i].visible = show;
+        signs[i].scale.setScalar(Math.max(0.66, Math.min(1, camera.aspect / 1.2)));
+        signs[i].material.opacity = Math.min(1, Math.max(0, (gLoop - 8 + z) / 30));
+        signs[i].material.color.setScalar(0.82 + s.lampGlow * 0.08);
+      }
     }
     trusses.instanceMatrix.needsUpdate = signLamps.instanceMatrix.needsUpdate = true;
 
@@ -1185,7 +1310,16 @@ function createHighway(container: HTMLDivElement, propsRef: MutableRefObject<Mid
     overlayClock += dt;
     if (!chase && overlayClock >= 1 / 62) {
       overlayClock = 0;
-      cockpit.draw(s, eq, eqPeak, tach, wheelSway, vib * 260);
+      cockpit.draw(
+        s,
+        eq,
+        eqPeak,
+        tach,
+        wheelSway,
+        vib * 260,
+        props.showRearMirror !== false,
+        props.showSideMirror !== false,
+      );
     }
   }
 

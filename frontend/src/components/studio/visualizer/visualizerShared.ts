@@ -72,6 +72,8 @@ export interface VisualizerSceneProps {
   bassBoost?: number;
   recipeMood?: HighwayRecipeMood;
   cameraMode: HighwayCameraMode;
+  showRearMirror: boolean;
+  showSideMirror: boolean;
   accentColor: string;
   coverUrl: string | null;
   trackTitle: string;

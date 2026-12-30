@@ -8,7 +8,16 @@ import type { DirectorState } from './highwayDirector';
 export interface Cockpit {
   root: HTMLDivElement;
   resize(width: number, height: number, dpr: number): void;
-  draw(state: DirectorState, eq: Float32Array, peaks: Float32Array, tach: number, sway: number, bob: number): void;
+  draw(
+    state: DirectorState,
+    eq: Float32Array,
+    peaks: Float32Array,
+    tach: number,
+    sway: number,
+    bob: number,
+    showRearMirror?: boolean,
+    showSideMirror?: boolean,
+  ): void;
   /** Screen y (CSS px) of the dashboard's top edge. */
   dashTop(): number;
   dispose(): void;
@@ -68,6 +77,8 @@ export function createCockpit(): Cockpit {
   let eqX = 0, eqW = 0;
   let sideX = 14, sideY = 540, rearX = 1280, rearY = 92;
   let lastSway = NaN, lastBob = NaN;
+  let showRearMirror = true;
+  let showSideMirror = true;
 
   function sideShape(g: G) {
     g.beginPath();
@@ -205,20 +216,25 @@ export function createCockpit(): Cockpit {
     glowStroke(g, '#c2571c', 4);
 
     /* mirror housings */
-    g.fillStyle = '#150b0c';
-    path(g, [rearX + 190, 0, rearX + 250, 0, rearX + 236, rearY, rearX + 178, rearY]);
-    g.fill();
-    rounded(g, rearX - 11, rearY - 11, 390, 144, 44);
-    g.fill();
-    glowStroke(g, '#8c3d1b', 3);
-    g.save();
-    g.translate(sideX + 130, sideY + 90);
-    g.scale(1.12, 1.17);
-    g.translate(-(sideX + 130), -(sideY + 90));
-    sideShape(g);
-    g.fill();
-    glowStroke(g, '#a8481c', 3);
-    g.restore();
+    if (showRearMirror) {
+      g.fillStyle = '#150b0c';
+      path(g, [rearX + 190, 0, rearX + 250, 0, rearX + 236, rearY, rearX + 178, rearY]);
+      g.fill();
+      rounded(g, rearX - 11, rearY - 11, 390, 144, 44);
+      g.fill();
+      glowStroke(g, '#8c3d1b', 3);
+    }
+    if (showSideMirror) {
+      g.fillStyle = '#150b0c';
+      g.save();
+      g.translate(sideX + 130, sideY + 90);
+      g.scale(1.12, 1.17);
+      g.translate(-(sideX + 130), -(sideY + 90));
+      sideShape(g);
+      g.fill();
+      glowStroke(g, '#a8481c', 3);
+      g.restore();
+    }
 
     /* gauge faces */
     for (let i = 0; i < 2; i++) {
@@ -412,7 +428,21 @@ export function createCockpit(): Cockpit {
     g.fillText(unit, x, y + 52);
   }
 
-  function draw(s: DirectorState, eq: Float32Array, peaks: Float32Array, tach: number, sway: number, bob: number) {
+  function draw(
+    s: DirectorState,
+    eq: Float32Array,
+    peaks: Float32Array,
+    tach: number,
+    sway: number,
+    bob: number,
+    nextRearMirror = true,
+    nextSideMirror = true,
+  ) {
+    if (nextRearMirror !== showRearMirror || nextSideMirror !== showSideMirror) {
+      showRearMirror = nextRearMirror;
+      showSideMirror = nextSideMirror;
+      paintBase();
+    }
     const g = live;
     const oy = off;
     g.setTransform(k, 0, 0, k, 0, 0);
@@ -421,8 +451,8 @@ export function createCockpit(): Cockpit {
     g.clearRect(cx - 205, oy + 725, 410, 180);
     g.clearRect(eqX - 12, oy + 716, eqW + 24, 120);
 
-    mirror(g, rearShape, rearX, rearY, 368, 122, s, false);
-    mirror(g, sideShape, sideX, sideY, 262, 180, s, true);
+    if (showRearMirror) mirror(g, rearShape, rearX, rearY, 368, 122, s, false);
+    if (showSideMirror) mirror(g, sideShape, sideX, sideY, 262, 180, s, true);
 
     const kmh = Math.round(Math.max(0, Math.min(260, s.speedKmh)));
     gauge(g, cx - 112, oy + 815, s.speedKmh / 200, NUM[kmh], 'km/h');

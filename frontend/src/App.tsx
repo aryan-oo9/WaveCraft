@@ -271,6 +271,36 @@ export function App() {
       // Ignore storage failures
     }
   }, []);
+  const [visualizerShowRearMirror, setVisualizerShowRearMirror] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("wavecraft.visualizer.rearMirror") !== "false";
+    } catch {
+      return true;
+    }
+  });
+  const handleToggleVisualizerRearMirror = useCallback((next: boolean) => {
+    setVisualizerShowRearMirror(next);
+    try {
+      window.localStorage.setItem("wavecraft.visualizer.rearMirror", String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+  const [visualizerShowSideMirror, setVisualizerShowSideMirror] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("wavecraft.visualizer.sideMirror") !== "false";
+    } catch {
+      return true;
+    }
+  });
+  const handleToggleVisualizerSideMirror = useCallback((next: boolean) => {
+    setVisualizerShowSideMirror(next);
+    try {
+      window.localStorage.setItem("wavecraft.visualizer.sideMirror", String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
   const [visualizerSectionOverride, setVisualizerSectionOverride] =
     useState<VisualizerSectionOverride>("auto");
   const [visualizerSpatialOverride, setVisualizerSpatialOverride] =
@@ -1342,6 +1372,8 @@ export function App() {
                     bassBoost={visualizerBassBoost}
                     recipeMood={visualizerRecipeMood}
                     cameraMode={visualizerCameraMode}
+                    showRearMirror={visualizerShowRearMirror}
+                    showSideMirror={visualizerShowSideMirror}
                     accentColor={activeAccentColor}
                     coverUrl={
                       selectedTrack.song_dna?.metadata?.has_cover
@@ -1501,6 +1533,8 @@ export function App() {
                 enabled={visualizerEnabled}
                 sceneId={visualizerScene}
                 cameraMode={visualizerCameraMode}
+                showRearMirror={visualizerShowRearMirror}
+                showSideMirror={visualizerShowSideMirror}
                 sectionOverride={visualizerSectionOverride}
                 spatialOverride={visualizerSpatialOverride}
                 resolvedSpatialMode={visualizerSpatialMode}
@@ -1520,6 +1554,8 @@ export function App() {
                 onToggleEnabled={handleToggleVisualizerEnabled}
                 onChangeScene={handleChangeVisualizerScene}
                 onChangeCameraMode={handleChangeVisualizerCameraMode}
+                onToggleRearMirror={handleToggleVisualizerRearMirror}
+                onToggleSideMirror={handleToggleVisualizerSideMirror}
                 onTriggerTunnel={() =>
                   document
                     .querySelector("[data-highway-host]")
