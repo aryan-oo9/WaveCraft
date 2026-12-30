@@ -1,12 +1,44 @@
 import { Maximize2, Minimize2, Pause, Play } from "lucide-react";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { SongSegment, SpatialMode } from "../../../types/wavecraft";
 import { resolveActiveCueIndex } from "../lyrics/BoldBlockLyrics";
-import { resolveCueTime } from "../lyrics/lyricsShared";
+import { effectiveCueEnd, resolveCueTime } from "../lyrics/lyricsShared";
+import type {
+  LyricCue as StadiumLyricCue,
+  SongSection,
+  SpatialMode as StadiumSpatialMode,
+} from "./StadiumVisualizer";
 import {
   VISUALIZER_SCENES,
   type VisualizerSceneId,
   type VisualizerSceneProps,
 } from "./visualizerShared";
+
+const StadiumVisualizer = lazy(() => import("./StadiumVisualizer"));
+
+function mapSpatialMode(mode: SpatialMode): StadiumSpatialMode {
+  if (mode === "stereo_wide") return "wide";
+  return mode;
+}
+
+function resolveSongSection(
+  segments: SongSegment[] | undefined,
+  rawTimeSec: number,
+  tempoRatio: number,
+): SongSection {
+  if (!segments || segments.length === 0) return "verse";
+  const origSec = rawTimeSec * (tempoRatio > 0 ? tempoRatio : 1);
+  const seg = segments.find((s) => origSec >= s.start && origSec <= s.end);
+  const label = (seg?.label ?? "").trim().toLowerCase();
+  if (!label) return "verse";
+  if (label.includes("intro")) return "intro";
+  if (label.includes("outro") || label.includes("end")) return "outro";
+  if (label.includes("bridge")) return "bridge";
+  if (label.includes("pre") || label.includes("build") || label.includes("riser")) return "build";
+  if (label.includes("drop") || label.includes("solo") || label.includes("inst")) return "drop";
+  if (label.includes("chorus") || label.includes("refrain") || label.includes("hook")) return "chorus";
+  return "verse";
+}
 
 interface VisualizerStageProps extends VisualizerSceneProps {
   sceneId: VisualizerSceneId;
@@ -207,6 +239,52 @@ export function VisualizerStage({
     };
   }, [sceneProps.isFullscreen, bumpHud]);
 
+  const {
+    energyRef,
+    isPlaying,
+    accentColor,
+    spatialMode,
+    sectionAware,
+    segments,
+    quality,
+    coverUrl,
+    showLyrics,
+    cues,
+    currentTimeSec,
+    getCurrentTime,
+    durationSec,
+    tempoRatio,
+    syncOffsetSec,
+    cuesAlreadyScaled,
+  } = sceneProps;
+
+  const rawTime = getCurrentTime() || currentTimeSec;
+  const activeSection: SongSection = sectionAware
+    ? resolveSongSection(segments, rawTime, tempoRatio)
+    : "verse";
+
+  const stadiumLyricCue = useMemo<StadiumLyricCue | null>(() => {
+    if (!showLyrics || !cues.length) return null;
+    const cueTime = resolveCueTime(rawTime, tempoRatio, syncOffsetSec, cuesAlreadyScaled);
+    const cueDur =
+      durationSec > 0
+        ? resolveCueTime(durationSec, tempoRatio, syncOffsetSec, cuesAlreadyScaled)
+        : Infinity;
+    const activeIdx = resolveActiveCueIndex(cues, cueTime, cueDur);
+    if (activeIdx < 0) {
+      return { nextLine: cues[0]?.text };
+    }
+    const cue = cues[activeIdx];
+    const end = effectiveCueEnd(cues, activeIdx, cueDur);
+    const span = Math.max(0.1, end - cue.start);
+    const progress = Math.max(0, Math.min(1, (cueTime - cue.start) / span));
+    return {
+      currentLine: cue.text,
+      nextLine: cues[activeIdx + 1]?.text,
+      progress,
+    };
+  }, [showLyrics, cues, rawTime, tempoRatio, syncOffsetSec, cuesAlreadyScaled, durationSec]);
+
   return (
     <div
       ref={stageRef}
@@ -234,15 +312,24 @@ export function VisualizerStage({
       </button>
 
       {/* Active Scene Slot inside Suspense */}
-      <div className="relative flex-1 min-h-0">
-        <Suspense
-          fallback={
-            <div className="flex h-full w-full items-center justify-center bg-[#050607] text-xs text-zinc-500">
-              Loading scene…
-            </div>
-          }
-        >
-          <PlaceholderScene sceneId={sceneId} {...sceneProps} />
+      <div className="relative h-full w-full flex-1 min-h-[360px]">
+        <Suspense fallback={<div className="h-full w-full bg-[#06070A]" />}>
+          {sceneId === "spectrum-orbit" ? (
+            <StadiumVisualizer
+              energyRef={energyRef}
+              isPlaying={isPlaying}
+              accentColor={accentColor}
+              spatialMode={mapSpatialMode(spatialMode)}
+              section={activeSection}
+              quality={quality}
+              coverUrl={coverUrl}
+              showLyrics={showLyrics}
+              lyricCue={stadiumLyricCue}
+              className="w-full h-full"
+            />
+          ) : (
+            <PlaceholderScene sceneId={sceneId} {...sceneProps} />
+          )}
         </Suspense>
       </div>
 

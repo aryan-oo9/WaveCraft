@@ -1,5 +1,7 @@
-import type { SpatialMode } from "../../../types/wavecraft";
+import type { MutableRefObject } from "react";
+import type { SongSegment, SpatialMode } from "../../../types/wavecraft";
 import type { LyricCue } from "../lyrics/lyricsShared";
+import type { AudioEnergyFrame } from "./StadiumVisualizer";
 
 export type VisualizerSceneId =
   | "spectrum-orbit"
@@ -48,6 +50,7 @@ export interface AudioEnergySnapshot {
 
 export interface VisualizerSceneProps {
   getAudioEnergy: () => AudioEnergySnapshot;
+  energyRef: MutableRefObject<AudioEnergyFrame>;
   isPlaying: boolean;
   currentTimeSec: number;
   getCurrentTime: () => number;
@@ -56,6 +59,7 @@ export interface VisualizerSceneProps {
   syncOffsetSec: number;
   cuesAlreadyScaled: boolean;
   cues: LyricCue[];
+  segments?: SongSegment[];
   accentColor: string;
   coverUrl: string | null;
   trackTitle: string;

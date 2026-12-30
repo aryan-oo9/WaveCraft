@@ -1007,11 +1007,12 @@ export function App() {
     return { official, wc, activeSource, activeLyrics };
   }, [selectedTrack, lyricsSourceByTrack]);
 
-  const getAudioEnergy = useAudioEnergy({
+  const { getAudioEnergy, energyRef } = useAudioEnergy({
     getAnalyser: () => playerRef.current?.getAnalyser() ?? null,
     isPlaying: playbackState.playing,
     audioReactive: visualizerAudioReactive,
     reactivity: visualizerReactivity,
+    active: activeView === "visualizer",
   });
 
   const visualizerCues = useMemo<StageLyricCue[]>(() => {
@@ -1238,6 +1239,7 @@ export function App() {
                     onTogglePlay={() => playerRef.current?.togglePlay()}
                     onSeek={(timeSec) => playerRef.current?.seekTo(timeSec)}
                     getAudioEnergy={getAudioEnergy}
+                    energyRef={energyRef}
                     isPlaying={playbackState.playing}
                     currentTimeSec={playbackTimeSec}
                     getCurrentTime={() =>
@@ -1250,6 +1252,7 @@ export function App() {
                     syncOffsetSec={selectedLyricsBundle.activeLyrics?.sync_offset_sec ?? 0}
                     cuesAlreadyScaled={false}
                     cues={visualizerCues}
+                    segments={selectedTrack.song_dna?.segments}
                     accentColor={activeAccentColor}
                     coverUrl={
                       selectedTrack.song_dna?.metadata?.has_cover
