@@ -186,6 +186,7 @@ export function createLightingDirector(): LightingDirector {
   let fluxMean = 0.1;
   let lastOnsetTime = -10;
   let lastFlashTime = -10;
+  let lastShockTime = -10;
   let prevExternalBeat = 0;
   let flash = 0;
   let onsetEnv = 0;
@@ -354,10 +355,17 @@ export function createLightingDirector(): LightingDirector {
       if (isPlaying && curRank - prevRank >= 2 && flashGateOk) {
         lastFlashTime = clockTime;
         flareTarget = 1.0;
-        shockTriggered = true;
+        if (clockTime - lastShockTime >= 1.5) {
+          lastShockTime = clockTime;
+          shockTriggered = true;
+        }
       } else if (isPlaying && firedOnset && flashGateOk) {
         lastFlashTime = clockTime;
-        if (mood[MOOD_CHORUS] > 0.5 || section === 'drop') {
+        if (
+          (mood[MOOD_CHORUS] > 0.5 || section === 'drop') &&
+          clockTime - lastShockTime >= 4.5
+        ) {
+          lastShockTime = clockTime;
           shockTriggered = true;
         }
       }

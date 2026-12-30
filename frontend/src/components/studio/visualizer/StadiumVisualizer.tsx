@@ -122,28 +122,70 @@ const BAR_FRAG = /* glsl */ `
     gl_FragColor = vec4(c, 1.0);
   }`;
 
-const SPHERE_DISPLACE = /* glsl */ `
-  uniform float uTime; uniform float uAmp;
-  uniform float uSubBass; uniform float uBass; uniform float uMid; uniform float uHigh; uniform float uPunch;
-  uniform float uShock; uniform float uStereoPan; uniform float uWide; uniform float u4D; uniform float u8D;
-  uniform float uBridge; uniform float uBuild; uniform float uChorus; uniform float uStage;
-  uniform vec3 uBeaconDir;
+/* Calm smoky obsidian-glass base sphere: ZERO vertex distortion */
+const SPHERE_VERT = /* glsl */ `
+  varying vec3 vNormal; varying vec3 vV; varying vec3 vLocalPos;
+  void main() {
+    vLocalPos = normalize(position);
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vNormal = normalize(normalMatrix * normal);
+    vV = -mv.xyz;
+    gl_Position = projectionMatrix * mv;
+  }`;
+const SPHERE_FRAG = /* glsl */ `
+  uniform vec3 uAccent; uniform vec3 uSecondary; uniform float uGain; uniform float uTime; uniform float uLevel;
+  uniform float uBridge; uniform float u8D; uniform vec3 uBeaconDir;
+  varying vec3 vNormal; varying vec3 vV; varying vec3 vLocalPos;
+  void main() {
+    vec3 p = normalize(vLocalPos);
+    vec3 N = normalize(vNormal);
+    vec3 V = normalize(vV);
+    float ndv = clamp(dot(N, V), 0.0, 1.0);
+    vec3 obsidian = vec3(0.0157, 0.0196, 0.0314);
+    float fresnel = pow(1.0 - ndv, 3.2);
+    vec3 L1 = normalize(vec3(0.42, 0.85, 0.58));
+    float spec = pow(max(dot(N, normalize(L1 + V)), 0.0), 64.0) * 0.38;
+    float breathe = 0.5 + 0.5 * sin(uTime * 0.75 + p.y * 1.4);
+    float beaconDot = max(dot(p, normalize(uBeaconDir)), 0.0);
+    float rim8D = pow(beaconDot, 3.0) * fresnel * u8D;
+    vec3 col = obsidian;
+    col += vec3(0.75, 0.86, 1.0) * spec;
+    col += mix(uAccent, uSecondary, 0.4) * fresnel * uGain * (0.28 + breathe * 0.08) * mix(1.0, 0.7, uBridge);
+    col += mix(uAccent, vec3(1.0), 0.3) * rim8D * uGain * 0.45;
+    gl_FragColor = vec4(col, 1.0);
+  }`;
 
-  /* Smooth watery 3D caustic undulations (max 0.035..0.055 — never giant clay lobes) */
-  vec3 displaceCore(vec3 p, out float outCaustic) {
+/* Reactive Liquid Membrane Shells wrapping over the calm base sphere */
+const AURA_VERT = /* glsl */ `
+  uniform float uTime; uniform float uSubBass; uniform float uBass; uniform float uMid; uniform float uHigh;
+  uniform float uBridge; uniform float uWide; uniform float u4D; uniform float u8D; uniform float uStereoPan;
+  uniform float uLayer; uniform vec3 uBeaconDir;
+  varying vec3 vNormal; varying vec3 vV; varying vec3 vLocalPos; varying float vCrest;
+
+  vec3 displaceLiquid(vec3 p, out float outCrest) {
     float r0 = length(p);
     vec3 n = p / max(r0, 0.0001);
-    float calm = mix(1.0, 0.42, uBridge);
-    float w1 = sin(n.x * 3.1 + uTime * 1.1) * cos(n.y * 3.4 - uTime * 0.9) * sin(n.z * 2.9 + uTime * 0.8);
-    float w2 = sin((n.x * 2.4 - n.y * 2.8 + n.z * 2.2) * 1.6 + uTime * 1.35) * 0.6;
-    float w3 = cos((n.y * 3.6 + n.z * 3.0 - n.x * 2.5) * 1.5 - uTime * 1.15) * 0.45;
-    float caustic = (w1 + w2 + w3) * 0.48;
-    float amp = min(0.055, (0.012 + uBass * 0.022 + uMid * 0.014 + uAmp * 0.06) * calm);
-    outCaustic = clamp(0.5 + caustic * (0.65 + uMid * 0.4 + uBass * 0.3), 0.0, 1.0);
-    return n * (r0 * (1.0 + caustic * amp));
-  }`;
-const SPHERE_VERT = SPHERE_DISPLACE + /* glsl */ `
-  varying vec3 vNormal; varying vec3 vV; varying vec3 vLocalPos; varying float vCaustic;
+    float calm = mix(1.0, 0.45, uBridge);
+    float flowSpd = 0.75 + uMid * 1.15 + uLayer * 0.28;
+
+    /* 3-5 smooth spherical-harmonic lobes creating unmistakable liquid perimeter undulations */
+    float l1 = sin(n.x * 2.6 + uTime * flowSpd) * cos(n.y * 2.9 - uTime * flowSpd * 0.82);
+    float l2 = sin(n.z * 3.1 - uTime * flowSpd * 0.9) * cos(n.x * 2.2 + n.y * 2.4 + uTime * flowSpd * 0.65);
+    float l3 = cos((n.y * 3.4 - n.z * 2.7) + uTime * flowSpd * 1.1) * 0.55;
+    float lobe = clamp((l1 * 0.5 + l2 * 0.35 + l3 * 0.25) * 0.5 + 0.5, 0.0, 1.0);
+
+    float drive = clamp(uSubBass * 0.5 + uBass * 0.6 + uMid * 0.25, 0.0, 1.2);
+    /* Radial swell: 0.04 (idle) up to 0.28 (strong bass/mid) */
+    float swell = (0.04 + drive * 0.20) * calm * (1.0 + uLayer * 0.22);
+    swell += u8D * pow(max(dot(n, normalize(uBeaconDir)), 0.0), 3.0) * 0.06;
+    swell += u4D * sin((n.x + n.y) * 4.0 - uTime * 1.8) * 0.035;
+
+    vec3 outP = n * (r0 * (1.0 + lobe * swell));
+    outP.x *= 1.0 + uWide * (0.06 + 0.04 * uStereoPan * sign(n.x + 0.0001));
+    outCrest = lobe;
+    return outP;
+  }
+
   void main() {
     float r0 = length(position);
     vec3 n = normalize(position);
@@ -152,12 +194,12 @@ const SPHERE_VERT = SPHERE_DISPLACE + /* glsl */ `
     vec3 up = abs(n.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
     vec3 t1 = normalize(cross(up, n));
     vec3 t2 = normalize(cross(n, t1));
-    float eps = 0.016;
+    float eps = 0.018;
 
     float c0 = 0.0; float c1 = 0.0; float c2 = 0.0;
-    vec3 d0 = displaceCore(n * r0, c0);
-    vec3 d1 = displaceCore(normalize(n + t1 * eps) * r0, c1);
-    vec3 d2 = displaceCore(normalize(n + t2 * eps) * r0, c2);
+    vec3 d0 = displaceLiquid(n * r0, c0);
+    vec3 d1 = displaceLiquid(normalize(n + t1 * eps) * r0, c1);
+    vec3 d2 = displaceLiquid(normalize(n + t2 * eps) * r0, c2);
 
     vec3 localN = normalize(cross(d1 - d0, d2 - d0));
     if (dot(localN, n) < 0.0) localN = -localN;
@@ -165,118 +207,47 @@ const SPHERE_VERT = SPHERE_DISPLACE + /* glsl */ `
     vec4 mv = modelViewMatrix * vec4(d0, 1.0);
     vNormal = normalize(normalMatrix * localN);
     vV = -mv.xyz;
-    vCaustic = c0;
+    vCrest = c0;
     gl_Position = projectionMatrix * mv;
   }`;
-const SPHERE_FRAG = /* glsl */ `
+const AURA_FRAG = /* glsl */ `
   uniform vec3 uAccent; uniform vec3 uSecondary; uniform float uGain; uniform float uTime; uniform float uLevel;
-  uniform float uSubBass; uniform float uBass; uniform float uMid; uniform float uHigh; uniform float uPunch;
-  uniform float uStereoPan; uniform float uWide; uniform float u4D; uniform float u8D;
-  uniform float uBridge; uniform float uChorus;
-  uniform vec3 uBeaconDir;
-  varying vec3 vNormal; varying vec3 vV; varying vec3 vLocalPos; varying float vCaustic;
+  uniform float uBass; uniform float uMid; uniform float uHigh; uniform float uBridge;
+  uniform float u4D; uniform float u8D; uniform float uLayer; uniform vec3 uBeaconDir;
+  varying vec3 vNormal; varying vec3 vV; varying vec3 vLocalPos; varying float vCrest;
   void main() {
     vec3 p = normalize(vLocalPos);
     vec3 N = normalize(vNormal);
     vec3 V = normalize(vV);
-    float ndv = clamp(dot(N, V), 0.0, 1.0);
+    float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
 
-    /* Deep smoky obsidian center (#040508) + delicate Fresnel glass glow */
-    vec3 obsidian = vec3(0.0157, 0.0196, 0.0314);
-    float fresnel = pow(1.0 - ndv, 2.8);
-    vec3 L1 = normalize(vec3(0.42, 0.85, 0.58));
-    float spec = pow(max(dot(N, normalize(L1 + V)), 0.0), 56.0) * 0.42;
+    /* Bright Fresnel liquid rim strongest along undulating perimeter waves */
+    float rim = pow(1.0 - ndv, 2.7) * smoothstep(0.0, 0.28, 1.0 - ndv);
 
-    float calm = mix(1.0, 0.55, uBridge);
-    float wideMod = 1.0 + uWide * (0.28 * uStereoPan * sign(p.x + 0.0001));
+    /* Soft flowing caustic light streaks gliding across the curved fluid surface */
+    float f1 = sin(p.x * 3.8 + sin(p.y * 2.9 + uTime * (0.8 + uMid * 0.9)) * 1.4 + cos(p.z * 3.1 - uTime * 0.7));
+    float f2 = cos(p.y * 4.2 - cos(p.z * 3.3 - uTime * (0.9 + uMid * 0.8)) * 1.3);
+    float caustic = smoothstep(0.25, 0.95, 0.5 + 0.5 * f1 * f2);
 
-    /* Smooth 3D layered caustic ripples across the whole surface (no horizontal stripes) */
-    float f1 = sin(p.x * 4.4 + sin(p.y * 3.2 + uTime * 0.95) * 1.5 + cos(p.z * 3.5 - uTime * 0.8));
-    float f2 = sin(p.y * 4.8 + cos(p.z * 3.6 - uTime * 1.05) * 1.4 - sin(p.x * 3.1 + uTime * 0.85));
-    float f3 = cos((p.x - p.z) * 4.2 + sin(p.y * 4.0 + uTime * 0.9) * 1.3);
-    float causticNet = smoothstep(0.15, 0.92, (f1 * f2 * 0.5 + 0.5)) * 0.65 +
-      smoothstep(0.35, 0.95, 0.5 + 0.5 * f3) * 0.35;
-    causticNet = mix(causticNet, vCaustic, 0.35) * wideMod;
+    /* Delicate high-frequency glossy sheen along the outer rim */
+    float sheen = pow(1.0 - ndv, 4.2) * (0.35 + uHigh * 0.95);
 
-    /* 4D diagonal counter-rotating fluid swirl */
-    float swirl4D = (0.5 + 0.5 * sin((p.x + p.y) * 5.2 - uTime * 1.6 + f2)) *
-      (0.5 + 0.5 * cos((p.y - p.z) * 5.0 + uTime * 1.4)) * u4D;
+    /* 8D hotspot along fluid perimeter */
+    float bDot = max(dot(p, normalize(uBeaconDir)), 0.0);
+    float glow8D = pow(bDot, 3.0) * rim * u8D;
 
-    /* 8D smooth directional fluid glow facing uBeaconDir */
-    float beaconDot = max(dot(p, normalize(uBeaconDir)), 0.0);
-    float hotspot8D = (pow(beaconDot, 4.0) * 0.45 + pow(beaconDot, 2.0) * fresnel * 0.9) * u8D;
+    float calm = mix(1.0, 0.65, uBridge);
+    float layerFade = 1.0 - uLayer * 0.26;
+    vec3 col = mix(uAccent, uSecondary, vCrest * 0.55 + uLayer * 0.25 + u4D * 0.2);
 
-    vec3 fluidCol = mix(uAccent, uSecondary, causticNet * 0.55 + fresnel * 0.35);
-    vec3 col = obsidian;
-    col += vec3(0.76, 0.88, 1.0) * spec * (0.28 + uHigh * 0.36);
-    col += fluidCol * fresnel * uGain * (0.56 + uSubBass * 0.22 + uPunch * 0.14) * calm;
-    col += fluidCol * causticNet * uGain * (0.22 + uBass * 0.22 + uMid * 0.2 + uChorus * 0.14) * uLevel * calm;
-    col += uSecondary * swirl4D * uGain * 0.36 * uLevel;
-    col += mix(uAccent, vec3(1.0), 0.3) * hotspot8D * uGain * 0.65;
+    float energy = (0.32 + uBass * 0.42 + uMid * 0.35 + vCrest * 0.32) * calm;
+    vec3 lit = col * (rim * energy * 1.15 + caustic * (0.14 + uMid * 0.22) * (0.35 + rim * 0.65));
+    lit += mix(col, vec3(1.0), 0.35) * (sheen * 0.45 + glow8D * 0.75);
+    lit *= uGain * max(uLevel, 0.45) * layerFade;
+    lit = lit / (1.0 + lit * 0.38);
 
-    vec3 glowOnly = max(col - obsidian, vec3(0.0));
-    glowOnly = glowOnly / (1.0 + glowOnly * 0.42);
-    gl_FragColor = vec4(obsidian + glowOnly, 1.0);
-  }`;
-const AURA_VERT = /* glsl */ `
-  uniform float uTime; uniform float uBass; uniform float uMid; uniform float uHigh;
-  uniform float uBridge; uniform float uLayer; uniform float uShellScale;
-  varying vec3 vN; varying vec3 vV; varying float vWave;
-  void main() {
-    vec3 n = normalize(position);
-    float calm = mix(1.0, 0.45, uBridge);
-    float spd = 0.9 + uLayer * 0.35;
-    float wA = sin(n.x * 3.2 + n.y * 2.6 - uTime * spd) * cos(n.z * 3.0 + uTime * (spd * 0.8));
-    float wB = cos(n.y * 4.1 - n.z * 3.3 + uTime * (spd * 1.15));
-    float wave = (wA * 0.65 + wB * 0.35);
-    float bandDrive = uLayer < 0.5 ? uBass : (uLayer < 1.5 ? uMid : uHigh);
-    float amp = (0.025 + bandDrive * 0.052) * calm;
-    vec3 dp = n * (length(position) * uShellScale * (1.0 + wave * amp));
-    vec4 mv = modelViewMatrix * vec4(dp, 1.0);
-    vN = normalize(normalMatrix * n);
-    vV = -mv.xyz;
-    vWave = clamp(0.5 + wave * 0.5, 0.0, 1.0);
-    gl_Position = projectionMatrix * mv;
-  }`;
-const AURA_FRAG = /* glsl */ `
-  uniform vec3 uAccent; uniform vec3 uSecondary; uniform float uGain; uniform float uLevel;
-  uniform float uLayer; uniform float uBass; uniform float uMid; uniform float uHigh;
-  varying vec3 vN; varying vec3 vV; varying float vWave;
-  void main() {
-    float ndv = clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0);
-    /* Crisp glowing liquid-silk silhouette perimeter */
-    float rim = pow(1.0 - ndv, 3.2) * smoothstep(0.0, 0.32, 1.0 - ndv);
-    float bandDrive = uLayer < 0.5 ? uBass : (uLayer < 1.5 ? uMid : uHigh);
-    float layerFade = 1.0 - uLayer * 0.22;
-    vec3 col = mix(uAccent, uSecondary, uLayer * 0.35 + vWave * 0.35);
-    float intensity = rim * (0.28 + bandDrive * 0.55 + vWave * 0.22) * layerFade * uGain * max(uLevel, 0.45);
-    gl_FragColor = vec4(col * intensity, rim * 0.85 * layerFade);
-  }`;
-const SPHERE_PTS_VERT = SPHERE_DISPLACE + /* glsl */ `
-  uniform float uScale; uniform vec3 uBeaconDir;
-  varying float vSpark;
-  void main() {
-    float c = 0.0;
-    vec3 n = normalize(position);
-    vec3 dp = displaceCore(position, c);
-    vec4 mv = modelViewMatrix * vec4(dp, 1.0);
-    vec3 vn = normalize(normalMatrix * n);
-    float edge = pow(1.0 - abs(dot(vn, normalize(-mv.xyz))), 2.6);
-    float bGlow = pow(max(dot(n, normalize(uBeaconDir)), 0.0), 3.4) * u8D;
-    float mist = (c * 0.22 + uHigh * 0.45) * edge + bGlow * 0.3;
-    vSpark = clamp(mist, 0.0, 0.85);
-    gl_PointSize = (0.016 + 0.016 * uHigh * edge) * uScale / -mv.z;
-    gl_Position = projectionMatrix * mv;
-  }`;
-const SPHERE_PTS_FRAG = /* glsl */ `
-  uniform vec3 uAccent; uniform vec3 uSecondary; uniform float uGain; uniform float uLevel; uniform float uHigh;
-  varying float vSpark;
-  void main() {
-    if (vSpark < 0.1) discard;
-    float d = length(gl_PointCoord - 0.5);
-    float a = smoothstep(0.32, 0.02, d) * vSpark * 0.7;
-    vec3 col = mix(uAccent, uSecondary, 0.35 + uHigh * 0.4) * uGain * max(uLevel, 0.45);
-    gl_FragColor = vec4(col, a);
+    float alpha = clamp((rim * 0.85 + caustic * 0.22 + sheen * 0.35) * layerFade, 0.0, 0.95);
+    gl_FragColor = vec4(lit, alpha);
   }`;
 
 const CROWD_VERT = /* glsl */ `
@@ -390,7 +361,7 @@ const SHOCK_FRAG = /* glsl */ `
   void main() {
     float r = length(vUv - 0.5) * 40.0;
     float d = r - uRadius;
-    float ring = exp(-d * d * 6.0) + (d < 0.0 ? exp(d * 1.6) * 0.18 : 0.0);
+    float ring = exp(-d * d * 0.9) + (d < 0.0 ? exp(d * 0.9) * 0.12 : 0.0);
     gl_FragColor = vec4(uAccent * uGain, ring * uAlpha);
   }`;
 const POOL_VERT = /* glsl */ `
@@ -603,43 +574,23 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
   sphere.position.y = CORE_Y;
   scene.add(sphere);
 
-  /* 3 undulating liquid-aura perimeter shells reusing sphereGeo */
-  const AURA_SCALES = [1.028, 1.058, 1.092] as const;
+  /* 2 layered translucent liquid-membrane shells wrapping directly over the calm base sphere */
+  const AURA_RADII = [2.34, 2.38] as const;
   const auraShells: THREE.Mesh<THREE.IcosahedronGeometry, THREE.ShaderMaterial>[] = [];
-  for (let i = 0; i < AURA_SCALES.length; i++) {
+  for (let i = 0; i < AURA_RADII.length; i++) {
     const auraMat = additive({
       uniforms: {
         ...sphereU,
         uLayer: { value: i },
-        uShellScale: { value: AURA_SCALES[i] },
       },
       vertexShader: AURA_VERT,
       fragmentShader: AURA_FRAG,
     });
-    const shell = new THREE.Mesh(sphereGeo, auraMat);
+    const shell = new THREE.Mesh(new THREE.IcosahedronGeometry(AURA_RADII[i], 48), auraMat);
     shell.position.y = CORE_Y;
     scene.add(shell);
     auraShells.push(shell);
   }
-
-  const nPts = 1400;
-  const sp = new Float32Array(nPts * 3);
-  for (let i = 0; i < nPts; i++) {
-    const y = 1 - (2 * (i + 0.5)) / nPts;
-    const r = Math.sqrt(1 - y * y);
-    const a = i * 2.399963;
-    sp[i * 3] = Math.cos(a) * r * 2.34;
-    sp[i * 3 + 1] = y * 2.34;
-    sp[i * 3 + 2] = Math.sin(a) * r * 2.34;
-  }
-  const spGeo = new THREE.BufferGeometry();
-  spGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
-  const spherePts = new THREE.Points(
-    spGeo,
-    additive({ uniforms: sphereU, vertexShader: SPHERE_PTS_VERT, fragmentShader: SPHERE_PTS_FRAG }),
-  );
-  spherePts.position.y = CORE_Y;
-  scene.add(spherePts);
 
   const glowTex = canvasTexture(128, (g, s) => {
     const gr = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
@@ -1240,13 +1191,11 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
       .set(beaconPos.x, beaconPos.y - bob, beaconPos.z)
       .normalize();
     sphere.scale.setScalar(pulse);
-    spherePts.scale.setScalar(pulse);
-    sphere.position.y = spherePts.position.y = halo.position.y = bob;
+    sphere.position.y = halo.position.y = bob;
     for (let i = 0; i < auraShells.length; i++) {
       auraShells[i].scale.setScalar(pulse);
       auraShells[i].position.y = bob;
     }
-    spherePts.rotation.y += dt * (0.12 + high * 0.3);
     halo.material.color.copy(accent).multiplyScalar(coreLevel * 0.65);
     columnMat.uniforms.uColor.value.copy(accent).multiplyScalar(gain * 0.8);
     columnMat.uniforms.uIntensity.value = 0.12 + coreLevel * 0.2 + punch * 0.1;
@@ -1389,10 +1338,13 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
     pools.instanceMatrix.needsUpdate = true;
     pools.instanceColor!.needsUpdate = true;
 
-    /* ----- shockwave ----- */
+    /* ----- shockwave (slow atmospheric floor ripple, rare trigger) ----- */
     shockAge += dt;
-    shockU.uRadius.value = 4.2 + shockAge * 13;
-    shockU.uAlpha.value = shockAge < 0.9 ? Math.min(1, shockAge / 0.12) * (1 - shockAge / 0.9) ** 2 * 0.3 * shockIntensity : 0;
+    shockU.uRadius.value = 4.2 + shockAge * 5.2;
+    shockU.uAlpha.value =
+      shockAge < 2.2
+        ? Math.min(1, shockAge / 0.25) * (1 - shockAge / 2.2) ** 2 * 0.22 * Math.max(0.5, shockIntensity)
+        : 0;
 
     /* ----- crowd + dust ----- */
     crowdU.uActive.value = cue.crowdActive;
