@@ -2,6 +2,7 @@ import { Activity, Maximize2, Minimize2 } from "lucide-react";
 import type { SpatialMode } from "../../../types/wavecraft";
 import {
   VISUALIZER_SCENES,
+  type HighwayCameraMode,
   type VisualizerLyricsLang,
   type VisualizerQuality,
   type VisualizerSceneId,
@@ -12,6 +13,7 @@ import {
 interface VisualizerPanelProps {
   enabled: boolean;
   sceneId: VisualizerSceneId;
+  cameraMode: HighwayCameraMode;
   sectionOverride: VisualizerSectionOverride;
   spatialOverride: VisualizerSpatialOverride;
   resolvedSpatialMode: SpatialMode;
@@ -26,6 +28,9 @@ interface VisualizerPanelProps {
   accentColor: string;
   onToggleEnabled: (next: boolean) => void;
   onChangeScene: (sceneId: VisualizerSceneId) => void;
+  onChangeCameraMode: (mode: HighwayCameraMode) => void;
+  onTriggerTunnel?: () => void;
+  onTriggerOvertake?: () => void;
   onChangeSectionOverride: (next: VisualizerSectionOverride) => void;
   onChangeSpatialOverride: (next: VisualizerSpatialOverride) => void;
   onToggleShowLyrics: (next: boolean) => void;
@@ -58,6 +63,7 @@ const SPATIAL_OPTIONS: ReadonlyArray<{ id: VisualizerSpatialOverride; label: str
 export function VisualizerPanel({
   enabled,
   sceneId,
+  cameraMode,
   sectionOverride,
   spatialOverride,
   resolvedSpatialMode,
@@ -72,6 +78,9 @@ export function VisualizerPanel({
   accentColor,
   onToggleEnabled,
   onChangeScene,
+  onChangeCameraMode,
+  onTriggerTunnel,
+  onTriggerOvertake,
   onChangeSectionOverride,
   onChangeSpatialOverride,
   onToggleShowLyrics,
@@ -150,6 +159,64 @@ export function VisualizerPanel({
             ))}
           </select>
         </div>
+
+        {/* Midnight Highway Controls */}
+        {sceneId === "midnight-highway" && (
+          <div className="space-y-2.5 border-t border-white/[0.06] pt-3">
+            <div className="flex items-center justify-between text-[11px] text-zinc-300">
+              <span>Camera Mode</span>
+              <div className="inline-flex rounded-lg border border-white/[0.06] bg-[#050607] p-0.5">
+                {(
+                  [
+                    { id: "cockpit", label: "Cockpit POV" },
+                    { id: "chase", label: "Chase Cam" },
+                  ] as const
+                ).map((opt) => {
+                  const active = cameraMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onChangeCameraMode(opt.id)}
+                      style={
+                        active
+                          ? {
+                              backgroundColor: `color-mix(in srgb, ${accentColor} 18%, #0d1016)`,
+                              color: "#ffffff",
+                            }
+                          : undefined
+                      }
+                      className={`rounded-md px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                        active ? "" : "text-zinc-400 hover:text-zinc-200"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={!enabled}
+                onClick={onTriggerTunnel}
+                className="rounded-xl border border-white/[0.08] bg-[#0a0b0f] py-1.5 text-[11px] font-medium text-zinc-200 transition-colors hover:border-white/[0.18] hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Tunnel Pass
+              </button>
+              <button
+                type="button"
+                disabled={!enabled}
+                onClick={onTriggerOvertake}
+                className="rounded-xl border border-white/[0.08] bg-[#0a0b0f] py-1.5 text-[11px] font-medium text-zinc-200 transition-colors hover:border-white/[0.18] hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Overtake
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Stage Mood / Section & Spatial Field */}
         <div className="space-y-2.5 border-t border-white/[0.06] pt-3">

@@ -53,6 +53,8 @@ import { VisualizerPanel } from "./components/studio/visualizer/VisualizerPanel"
 import { VisualizerStage } from "./components/studio/visualizer/VisualizerStage";
 import {
   VISUALIZER_SCENES,
+  type HighwayCameraMode,
+  type HighwayRecipeMood,
   type VisualizerLyricsLang,
   type VisualizerQuality,
   type VisualizerSceneId,
@@ -252,6 +254,23 @@ export function App() {
   const [visualizerAudioReactive, setVisualizerAudioReactive] = useState(true);
   const [visualizerReactivity, setVisualizerReactivity] = useState(1.0);
   const [visualizerQuality, setVisualizerQuality] = useState<VisualizerQuality>("balanced");
+  const [visualizerCameraMode, setVisualizerCameraMode] = useState<HighwayCameraMode>(() => {
+    try {
+      const saved = window.localStorage.getItem("wavecraft.visualizer.camera");
+      if (saved === "cockpit" || saved === "chase") return saved;
+    } catch {
+      // Ignore storage failures
+    }
+    return "cockpit";
+  });
+  const handleChangeVisualizerCameraMode = useCallback((mode: HighwayCameraMode) => {
+    setVisualizerCameraMode(mode);
+    try {
+      window.localStorage.setItem("wavecraft.visualizer.camera", mode);
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
   const [visualizerSectionOverride, setVisualizerSectionOverride] =
     useState<VisualizerSectionOverride>("auto");
   const [visualizerSpatialOverride, setVisualizerSpatialOverride] =
@@ -1045,7 +1064,10 @@ export function App() {
     getAnalyser: () => playerRef.current?.getAnalyser() ?? null,
     isPlaying: playbackState.playing,
     audioReactive: visualizerAudioReactive,
-    reactivity: visualizerScene === "spectrum-orbit" ? 1.0 : visualizerReactivity,
+    reactivity:
+      visualizerScene === "spectrum-orbit" || visualizerScene === "midnight-highway"
+        ? 1.0
+        : visualizerReactivity,
     spatialMode: visualizerSpatialMode,
     active: activeView === "visualizer" && visualizerEnabled,
   });
@@ -1083,6 +1105,34 @@ export function App() {
     playbackState.effectiveMode === "remix" && activeRemix?.render?.remix_plan?.reverb?.enabled
       ? (activeRemix.render.remix_plan.reverb.wet_level ?? 0.25)
       : 0;
+  const visualizerBassBoost =
+    playbackState.effectiveMode === "remix" && activeRemix?.render?.remix_plan?.tone_lofi
+      ? Math.max(
+          0,
+          Math.min(1, (activeRemix.render.remix_plan.tone_lofi.bass_boost_db ?? 0) / 12),
+        )
+      : 0;
+  const visualizerRecipeMood: HighwayRecipeMood = useMemo(() => {
+    if (playbackState.effectiveMode !== "remix" || !activeRemix) return "original";
+    const hint = `${activeRemix.intent?.style ?? ""} ${activeRemix.prompt_text ?? ""}`.toLowerCase();
+    if (hint.includes("phonk") || hint.includes("drift") || hint.includes("gym") || hint.includes("bass")) {
+      return "phonk_bass";
+    }
+    if (hint.includes("nightcore") || hint.includes("speed") || activeTempoRatio > 1.08) {
+      return "nightcore_fast";
+    }
+    if (
+      hint.includes("lofi") ||
+      hint.includes("lo-fi") ||
+      hint.includes("slowed") ||
+      hint.includes("sad") ||
+      hint.includes("drive") ||
+      activeTempoRatio < 0.92
+    ) {
+      return "lofi_slowed";
+    }
+    return "original";
+  }, [playbackState.effectiveMode, activeRemix, activeTempoRatio]);
 
   const navActiveStyle = activeGlassPillStyle(activeAccentColor);
 
@@ -1289,6 +1339,9 @@ export function App() {
                     segments={selectedTrack.song_dna?.segments}
                     trackBpm={selectedTrack.song_dna?.bpm}
                     reverbMix={visualizerReverbMix}
+                    bassBoost={visualizerBassBoost}
+                    recipeMood={visualizerRecipeMood}
+                    cameraMode={visualizerCameraMode}
                     accentColor={activeAccentColor}
                     coverUrl={
                       selectedTrack.song_dna?.metadata?.has_cover
@@ -1447,6 +1500,7 @@ export function App() {
               <VisualizerPanel
                 enabled={visualizerEnabled}
                 sceneId={visualizerScene}
+                cameraMode={visualizerCameraMode}
                 sectionOverride={visualizerSectionOverride}
                 spatialOverride={visualizerSpatialOverride}
                 resolvedSpatialMode={visualizerSpatialMode}
@@ -1465,6 +1519,17 @@ export function App() {
                 accentColor={activeAccentColor}
                 onToggleEnabled={handleToggleVisualizerEnabled}
                 onChangeScene={handleChangeVisualizerScene}
+                onChangeCameraMode={handleChangeVisualizerCameraMode}
+                onTriggerTunnel={() =>
+                  document
+                    .querySelector("[data-highway-host]")
+                    ?.dispatchEvent(new Event("highway:tunnel"))
+                }
+                onTriggerOvertake={() =>
+                  document
+                    .querySelector("[data-highway-host]")
+                    ?.dispatchEvent(new Event("highway:overtake"))
+                }
                 onChangeSectionOverride={setVisualizerSectionOverride}
                 onChangeSpatialOverride={setVisualizerSpatialOverride}
                 onToggleShowLyrics={setVisualizerShowLyrics}

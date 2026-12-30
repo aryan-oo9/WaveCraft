@@ -5,6 +5,10 @@ import { resolveActiveCueIndex } from "../lyrics/BoldBlockLyrics";
 import { findLastStartedIndex, tokenize } from "../lyrics/lyricsShared";
 import { effectiveCueEnd, resolveCueTime } from "../lyrics/lyricsShared";
 import type {
+  HighwaySection,
+  HighwayTrackContext,
+} from "./MidnightHighwayVisualizer";
+import type {
   LyricCue as StadiumLyricCue,
   SongSection,
   SpatialMode as StadiumSpatialMode,
@@ -17,6 +21,13 @@ import {
 } from "./visualizerShared";
 
 const StadiumVisualizer = lazy(() => import("./StadiumVisualizer"));
+const MidnightHighwayVisualizer = lazy(() => import("./MidnightHighwayVisualizer"));
+
+function mapHighwaySection(section: SongSection): HighwaySection {
+  if (section === "build") return "verse";
+  if (section === "drop") return "chorus";
+  return section;
+}
 
 function mapSpatialMode(mode: SpatialMode): StadiumSpatialMode {
   if (mode === "stereo_wide") return "wide";
@@ -279,6 +290,9 @@ export function VisualizerStage({
     segments,
     trackBpm,
     reverbMix = 0,
+    bassBoost = 0,
+    recipeMood = "original",
+    cameraMode,
     audioReactive,
     reactivity,
     quality,
@@ -384,6 +398,19 @@ export function VisualizerStage({
     ],
   );
 
+  const highwayContext = useMemo<HighwayTrackContext>(
+    () => ({
+      bpm: trackBpm && trackBpm > 0 ? trackBpm : 112,
+      playbackRate: tempoRatio > 0 ? tempoRatio : 1,
+      reverbMix,
+      bassBoost,
+      recipeMood,
+      progress: durationSec > 0 ? Math.max(0, Math.min(1, rawTime / durationSec)) : 0.35,
+      reactivity: audioReactive ? reactivity : 0,
+    }),
+    [trackBpm, tempoRatio, reverbMix, bassBoost, recipeMood, durationSec, rawTime, audioReactive, reactivity],
+  );
+
   return (
     <div
       ref={stageRef}
@@ -456,6 +483,20 @@ export function VisualizerStage({
                 showLyrics={showLyrics}
                 lyricCue={lyricAnalysis.cue}
                 trackContext={trackContext}
+                className="w-full h-full"
+              />
+            ) : sceneId === "midnight-highway" ? (
+              <MidnightHighwayVisualizer
+                energyRef={energyRef}
+                isPlaying={isPlaying}
+                accentColor={accentColor}
+                spatialMode={mapSpatialMode(spatialMode)}
+                section={mapHighwaySection(activeSection)}
+                quality={quality}
+                cameraMode={cameraMode}
+                showLyrics={showLyrics}
+                lyricCue={lyricAnalysis.cue}
+                trackContext={highwayContext}
                 className="w-full h-full"
               />
             ) : (

@@ -5,6 +5,8 @@ import type { AudioEnergyFrame, SongSection } from "./StadiumVisualizer";
 
 export type VisualizerSectionOverride = "auto" | SongSection;
 export type VisualizerSpatialOverride = "auto" | SpatialMode;
+export type HighwayCameraMode = "cockpit" | "chase";
+export type HighwayRecipeMood = "original" | "lofi_slowed" | "nightcore_fast" | "phonk_bass";
 
 export type VisualizerSceneId =
   | "spectrum-orbit"
@@ -67,6 +69,9 @@ export interface VisualizerSceneProps {
   segments?: SongSegment[];
   trackBpm?: number | null;
   reverbMix?: number;
+  bassBoost?: number;
+  recipeMood?: HighwayRecipeMood;
+  cameraMode: HighwayCameraMode;
   accentColor: string;
   coverUrl: string | null;
   trackTitle: string;
