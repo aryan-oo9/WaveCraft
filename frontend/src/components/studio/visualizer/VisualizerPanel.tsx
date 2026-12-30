@@ -10,6 +10,7 @@ import {
 } from "./visualizerShared";
 
 interface VisualizerPanelProps {
+  enabled: boolean;
   sceneId: VisualizerSceneId;
   sectionOverride: VisualizerSectionOverride;
   spatialOverride: VisualizerSpatialOverride;
@@ -23,6 +24,7 @@ interface VisualizerPanelProps {
   quality: VisualizerQuality;
   isFullscreen: boolean;
   accentColor: string;
+  onToggleEnabled: (next: boolean) => void;
   onChangeScene: (sceneId: VisualizerSceneId) => void;
   onChangeSectionOverride: (next: VisualizerSectionOverride) => void;
   onChangeSpatialOverride: (next: VisualizerSpatialOverride) => void;
@@ -54,6 +56,7 @@ const SPATIAL_OPTIONS: ReadonlyArray<{ id: VisualizerSpatialOverride; label: str
 ];
 
 export function VisualizerPanel({
+  enabled,
   sceneId,
   sectionOverride,
   spatialOverride,
@@ -67,6 +70,7 @@ export function VisualizerPanel({
   quality,
   isFullscreen,
   accentColor,
+  onToggleEnabled,
   onChangeScene,
   onChangeSectionOverride,
   onChangeSpatialOverride,
@@ -80,22 +84,49 @@ export function VisualizerPanel({
   return (
     <div className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-2xl border border-white/[0.06] bg-[#08090c]">
       <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 pt-[68px] space-y-4">
-        {/* Header */}
+        {/* Header + Power Toggle */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Activity className="h-4 w-4" style={{ color: accentColor }} />
+            <Activity className="h-4 w-4" style={{ color: enabled ? accentColor : "#71717a" }} />
             <h2 className="text-[13px] font-semibold tracking-tight text-white">Visualizer</h2>
           </div>
-          <span
-            className="rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase"
-            style={{
-              borderColor: `color-mix(in srgb, ${accentColor} 35%, transparent)`,
-              backgroundColor: `color-mix(in srgb, ${accentColor} 12%, #0a0b0f)`,
-              color: accentColor,
-            }}
-          >
-            {quality}
-          </span>
+          <div className="flex items-center gap-2">
+            <span
+              className="rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase"
+              style={
+                enabled
+                  ? {
+                      borderColor: `color-mix(in srgb, ${accentColor} 35%, transparent)`,
+                      backgroundColor: `color-mix(in srgb, ${accentColor} 12%, #0a0b0f)`,
+                      color: accentColor,
+                    }
+                  : {
+                      borderColor: "rgba(255,255,255,0.08)",
+                      backgroundColor: "#0a0b0f",
+                      color: "#71717a",
+                    }
+              }
+            >
+              {enabled ? quality : "OFF"}
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={enabled}
+              aria-label={enabled ? "Turn visualizer off" : "Turn visualizer on"}
+              onClick={() => onToggleEnabled(!enabled)}
+              style={{
+                backgroundColor: enabled ? accentColor : "rgba(255,255,255,0.12)",
+              }}
+              className="relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors"
+            >
+              <span
+                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-[#050607] shadow transition-transform ${
+                  enabled ? "translate-x-[18px]" : "translate-x-[3px]"
+                }`}
+              />
+            </button>
+          </div>
         </div>
 
         {/* Scene Selector */}

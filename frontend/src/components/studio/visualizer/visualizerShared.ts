@@ -52,6 +52,8 @@ export interface AudioEnergySnapshot {
 }
 
 export interface VisualizerSceneProps {
+  enabled: boolean;
+  onToggleEnabled: () => void;
   getAudioEnergy: () => AudioEnergySnapshot;
   energyRef: MutableRefObject<AudioEnergyFrame>;
   isPlaying: boolean;

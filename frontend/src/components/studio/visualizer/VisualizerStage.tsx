@@ -269,6 +269,8 @@ export function VisualizerStage({
   }, [sceneProps.isFullscreen, bumpHud]);
 
   const {
+    enabled,
+    onToggleEnabled,
     energyRef,
     isPlaying,
     accentColor,
@@ -408,27 +410,59 @@ export function VisualizerStage({
         )}
       </button>
 
-      {/* Active Scene Slot inside Suspense */}
+      {/* Active Scene Slot inside Suspense — completely unmounted when paused to save GPU */}
       <div className="relative h-full w-full flex-1 min-h-[360px]">
-        <Suspense fallback={<div className="h-full w-full bg-[#06070A]" />}>
-          {sceneId === "spectrum-orbit" ? (
-            <StadiumVisualizer
-              energyRef={energyRef}
-              isPlaying={isPlaying}
-              accentColor={accentColor}
-              spatialMode={mapSpatialMode(spatialMode)}
-              section={activeSection}
-              quality={quality}
-              coverUrl={coverUrl}
-              showLyrics={showLyrics}
-              lyricCue={lyricAnalysis.cue}
-              trackContext={trackContext}
-              className="w-full h-full"
-            />
-          ) : (
-            <PlaceholderScene sceneId={sceneId} {...sceneProps} />
-          )}
-        </Suspense>
+        {!enabled ? (
+          <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-[#050607] px-6 text-center">
+            {coverUrl && (
+              <img
+                src={coverUrl}
+                alt=""
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-[0.06] blur-3xl saturate-150"
+              />
+            )}
+            <div className="relative z-10 flex flex-col items-center gap-3">
+              <p className="text-sm font-semibold text-zinc-200">
+                Visualizer paused to save GPU
+              </p>
+              <p className="max-w-xs text-xs text-zinc-500">
+                WebGL context released. Audio & synced lyrics continue uninterrupted.
+              </p>
+              <button
+                type="button"
+                onClick={onToggleEnabled}
+                style={{
+                  borderColor: `color-mix(in srgb, ${accentColor} 42%, transparent)`,
+                  backgroundColor: `color-mix(in srgb, ${accentColor} 14%, #0a0b0f)`,
+                }}
+                className="mt-1 inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-medium text-white transition-opacity hover:opacity-90"
+              >
+                Turn On
+              </button>
+            </div>
+          </div>
+        ) : (
+          <Suspense fallback={<div className="h-full w-full bg-[#06070A]" />}>
+            {sceneId === "spectrum-orbit" ? (
+              <StadiumVisualizer
+                energyRef={energyRef}
+                isPlaying={isPlaying}
+                accentColor={accentColor}
+                spatialMode={mapSpatialMode(spatialMode)}
+                section={activeSection}
+                quality={quality}
+                coverUrl={coverUrl}
+                showLyrics={showLyrics}
+                lyricCue={lyricAnalysis.cue}
+                trackContext={trackContext}
+                className="w-full h-full"
+              />
+            ) : (
+              <PlaceholderScene sceneId={sceneId} {...sceneProps} />
+            )}
+          </Suspense>
+        )}
       </div>
 
       {/* Fullscreen Auto-Hiding Transport Pill */}

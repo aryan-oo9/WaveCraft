@@ -92,11 +92,11 @@ const M = {
   crowdBright: [0.8, 0.9, 1.15, 1.0, 1.1, 0.6],
   spectrum: [0.55, 0.85, 0.42, 0.95, 1.15, 0.15],
   core: [0.55, 0.8, 0.5, 0.9, 1.1, 0.45],
-  camDist: [1.08, 1.0, 0.98, 0.98, 0.96, 1.04],
-  camSpeed: [0.06, 0.11, 0.05, 0.09, 0.13, 0.025],
-  camAmp: [0.14, 0.22, 0.13, 0.09, 0.12, 0.09],
+  camDist: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+  camSpeed: [0.05, 0.08, 0.04, 0.07, 0.09, 0.02],
+  camAmp: [0.085, 0.13, 0.08, 0.055, 0.07, 0.055],
   dustRise: [0.12, 0.18, 0.1, 0.6, 0.35, 0.07],
-  beamSpeed: [0.25, 0.55, 0.3, 0.7, 0.95, 0.12],
+  beamSpeed: [0.14, 0.30, 0.16, 0.38, 0.52, 0.07],
 };
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -270,10 +270,10 @@ export function createLightingDirector(): LightingDirector {
       const rawHigh = isPlaying ? clamp01(energy.high) : 0;
       const rawOverall = isPlaying ? clamp01(energy.overall) : 0;
 
-      subSmooth = follow(subSmooth, rawSub, dt, 0.035 * tauAtkScale, 0.24 * tauRelScale);
-      bassSmooth = follow(bassSmooth, rawBass, dt, 0.045 * tauAtkScale, 0.3 * tauRelScale);
-      midSmooth = follow(midSmooth, rawMid, dt, 0.05 * tauAtkScale, 0.32 * tauRelScale);
-      highSmooth = follow(highSmooth, rawHigh, dt, 0.03 * tauAtkScale, 0.2 * tauRelScale);
+      subSmooth = follow(subSmooth, rawSub, dt, 0.085 * tauAtkScale, 0.55 * tauRelScale);
+      bassSmooth = follow(bassSmooth, rawBass, dt, 0.095 * tauAtkScale, 0.62 * tauRelScale);
+      midSmooth = follow(midSmooth, rawMid, dt, 0.105 * tauAtkScale, 0.68 * tauRelScale);
+      highSmooth = follow(highSmooth, rawHigh, dt, 0.08 * tauAtkScale, 0.48 * tauRelScale);
 
       if (isPlaying) {
         rmsAvg = damp(rmsAvg, Math.max(rawOverall, 0.04), dt, 4.0);
@@ -370,8 +370,8 @@ export function createLightingDirector(): LightingDirector {
         flareEnv *= Math.exp(-dt / 0.65);
       }
 
-      const flashTarget = Math.exp(-(clockTime - lastFlashTime) / 0.24);
-      flash += clamp(flashTarget - flash, -dt / 0.2, dt / 0.085);
+      const flashTarget = Math.exp(-(clockTime - lastFlashTime) / 0.45);
+      flash += clamp(flashTarget - flash, -dt / 0.35, dt / 0.14);
 
       /* ----- Synced Lyrics Modifiers ----- */
       const instrGap = isPlaying ? smoothstep(2.5, 5.0, timeSinceLyric) : 0;
@@ -390,8 +390,9 @@ export function createLightingDirector(): LightingDirector {
       const effBass = bassSmooth * liveScale;
       const effMid = midSmooth * liveScale;
       const effHigh = highSmooth * liveScale;
-      const agcBoost = 1 + (relativeEnergy - 1) * 0.28 * liveScale;
-      const rawPunch = flash * (0.35 + 0.65 * mood[MOOD_CHORUS]) * (1 - mood[MOOD_BRIDGE] * 0.8);
+      const agcBoost = 1 + (relativeEnergy - 1) * 0.24 * liveScale;
+      const rawPunch =
+        flash * 0.4 * (0.35 + 0.65 * mood[MOOD_CHORUS]) * (1 - mood[MOOD_BRIDGE] * 0.8);
       const punch = clamp01(rawPunch * reverbPunchScale * (0.4 + 0.6 * liveScale));
 
       /* ----- Final Combined Rig Targets ----- */
@@ -400,18 +401,18 @@ export function createLightingDirector(): LightingDirector {
       const wideFlag = spatialMode === 'wide' ? 1 : 0;
 
       const stageLevel = clamp(
-        baseStage * arcMult * agcBoost * (downbeatAccent > 1 ? 1.08 : 1.0) + flareEnv * 0.2,
+        baseStage * arcMult * agcBoost * (downbeatAccent > 1 ? 1.04 : 1.0) + flareEnv * 0.08,
         0.15,
-        1.45,
+        1.35,
       );
       const beamIntensity = clamp(
         baseBeam *
           arcMult *
-          (0.84 + effMid * 0.24 + punch * 0.28 + mood[MOOD_BUILD] * 0.22) *
+          (0.84 + effMid * 0.2 + punch * 0.16 + mood[MOOD_BUILD] * 0.18) *
           (1 - intimateVocal * 0.14) +
-          flareEnv * 0.22,
+          flareEnv * 0.09,
         0.08,
-        1.3,
+        1.15,
       );
       const beamSpeed =
         blend(M.beamSpeed) *
@@ -453,11 +454,11 @@ export function createLightingDirector(): LightingDirector {
       out.crowdBright = blend(M.crowdBright) * (1 + intimateVocal * 0.15) * (0.95 + arcMult * 0.08);
       out.crowdWarmBoost = clamp01(mood[MOOD_BRIDGE] * 0.35 + intimateVocal * 0.15);
       out.dustRiseSpeed = (blend(M.dustRise) + dustSlowBoost) * playbackRate;
-      out.camDistScale = blend(M.camDist) * (downbeatAccent > 1 ? 0.992 : 1.0);
+      out.camDistScale = 1.0;
       out.camSpeed = blend(M.camSpeed) * (bpm / 112) * camSlowScale * playbackRate;
       out.camAmp = blend(M.camAmp);
       out.bloomBoost =
-        (arcMult > 1.05 ? 0.06 : 0) + (reverbMix > 0.4 ? 0.08 : 0) + flareEnv * 0.12;
+        (arcMult > 1.05 ? 0.04 : 0) + (reverbMix > 0.4 ? 0.06 : 0) + flareEnv * 0.05;
 
       return out;
     },

@@ -211,6 +211,22 @@ export function App() {
   const [lyricsAutoScroll, setLyricsAutoScroll] = useState(true);
   const [lyricsShowTimestamps, setLyricsShowTimestamps] = useState(true);
 
+  const [visualizerEnabled, setVisualizerEnabled] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem("wavecraft.visualizer.enabled");
+      return saved === null ? true : saved === "true";
+    } catch {
+      return true;
+    }
+  });
+  const handleToggleVisualizerEnabled = useCallback((next: boolean) => {
+    setVisualizerEnabled(next);
+    try {
+      window.localStorage.setItem("wavecraft.visualizer.enabled", String(next));
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
   const [visualizerScene, setVisualizerScene] = useState<VisualizerSceneId>(() => {
     try {
       const saved = window.localStorage.getItem("wavecraft.visualizer.scene");
@@ -1031,7 +1047,7 @@ export function App() {
     audioReactive: visualizerAudioReactive,
     reactivity: visualizerScene === "spectrum-orbit" ? 1.0 : visualizerReactivity,
     spatialMode: visualizerSpatialMode,
-    active: activeView === "visualizer",
+    active: activeView === "visualizer" && visualizerEnabled,
   });
 
   const visualizerCues = useMemo<StageLyricCue[]>(() => {
@@ -1249,6 +1265,8 @@ export function App() {
               {activeView === "visualizer" && (
                 <div className="flex h-full min-h-0 flex-col">
                   <VisualizerStage
+                    enabled={visualizerEnabled}
+                    onToggleEnabled={() => handleToggleVisualizerEnabled(!visualizerEnabled)}
                     sceneId={visualizerScene}
                     fullscreenRequestSeq={visualizerFullscreenSeq}
                     onFullscreenChange={setVisualizerFullscreen}
@@ -1427,6 +1445,7 @@ export function App() {
           {selectedTrack ? (
             activeView === "visualizer" ? (
               <VisualizerPanel
+                enabled={visualizerEnabled}
                 sceneId={visualizerScene}
                 sectionOverride={visualizerSectionOverride}
                 spatialOverride={visualizerSpatialOverride}
@@ -1444,6 +1463,7 @@ export function App() {
                 quality={visualizerQuality}
                 isFullscreen={visualizerFullscreen}
                 accentColor={activeAccentColor}
+                onToggleEnabled={handleToggleVisualizerEnabled}
                 onChangeScene={handleChangeVisualizerScene}
                 onChangeSectionOverride={setVisualizerSectionOverride}
                 onChangeSpatialOverride={setVisualizerSpatialOverride}
