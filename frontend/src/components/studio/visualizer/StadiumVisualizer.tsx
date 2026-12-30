@@ -141,17 +141,17 @@ const SPHERE_FRAG = /* glsl */ `
     vec3 N = normalize(vNormal);
     vec3 V = normalize(vV);
     float ndv = clamp(dot(N, V), 0.0, 1.0);
-    vec3 obsidian = vec3(0.0157, 0.0196, 0.0314);
-    float fresnel = pow(1.0 - ndv, 3.2);
+    vec3 obsidian = vec3(0.0118, 0.0157, 0.0275); /* #030407 stealth matte-obsidian */
+    float fresnel = pow(1.0 - ndv, 3.4);
     vec3 L1 = normalize(vec3(0.42, 0.85, 0.58));
-    float spec = pow(max(dot(N, normalize(L1 + V)), 0.0), 64.0) * 0.38;
+    float spec = pow(max(dot(N, normalize(L1 + V)), 0.0), 64.0) * 0.055;
     float breathe = 0.5 + 0.5 * sin(uTime * 0.75 + p.y * 1.4);
     float beaconDot = max(dot(p, normalize(uBeaconDir)), 0.0);
     float rim8D = pow(beaconDot, 3.0) * fresnel * u8D;
     vec3 col = obsidian;
     col += vec3(0.75, 0.86, 1.0) * spec;
-    col += mix(uAccent, uSecondary, 0.4) * fresnel * uGain * (0.28 + breathe * 0.08) * mix(1.0, 0.7, uBridge);
-    col += mix(uAccent, vec3(1.0), 0.3) * rim8D * uGain * 0.45;
+    col += mix(uAccent, uSecondary, 0.4) * fresnel * uGain * (0.10 + breathe * 0.03) * mix(1.0, 0.7, uBridge);
+    col += mix(uAccent, vec3(1.0), 0.3) * rim8D * uGain * 0.16;
     gl_FragColor = vec4(col, 1.0);
   }`;
 
@@ -238,25 +238,27 @@ const AURA_FRAG = /* glsl */ `
     vec3 V = normalize(vV);
     float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
 
-    /* Clean Fresnel + crest-height glow: brightest on tall pushed-out liquid crests, melts softly when quiet */
-    float rim = pow(1.0 - ndv, 2.5);
-    float crest = smoothstep(0.06, 0.68, vDisp);
+    /* Strong Fresnel liquid perimeter + luminous 3D wave crest highlights */
+    float rim = pow(1.0 - ndv, 2.2);
+    float crest = smoothstep(0.05, 0.62, vDisp);
+    float crestEdge = pow(crest, 1.6);
 
-    /* Subtle fluid surface sheen */
-    float sheen = pow(1.0 - ndv, 3.8) * (0.25 + uHigh * 0.75);
+    /* Glossy fluid surface sheen */
+    float sheen = pow(1.0 - ndv, 3.2) * (0.38 + uHigh * 0.95);
     float bDot = max(dot(p, normalize(uBeaconDir)), 0.0);
-    float glow8D = pow(bDot, 3.0) * rim * u8D;
+    float glow8D = pow(bDot, 2.8) * rim * u8D;
 
     float calm = mix(1.0, 0.65, uBridge);
-    vec3 col = mix(uAccent, uSecondary, crest * 0.72 + u4D * 0.18);
+    vec3 col = mix(uAccent, uSecondary, crest * 0.78 + u4D * 0.18);
+    vec3 crestBright = mix(col, vec3(1.0), 0.22);
 
-    float energy = (0.18 + crest * 1.15 + uBass * 0.25 + uMid * 0.2) * calm;
-    vec3 lit = col * (rim * energy * 1.1 + crest * 0.42);
-    lit += mix(col, vec3(1.0), 0.32) * (sheen * 0.35 + glow8D * 0.75);
-    lit *= uGain * max(uLevel, 0.45);
-    lit = lit / (1.0 + lit * 0.42);
+    float energy = (0.36 + crest * 1.65 + uBass * 0.38 + uMid * 0.3) * calm;
+    vec3 lit = col * (rim * energy * 1.75) + crestBright * (crestEdge * 0.95);
+    lit += mix(col, vec3(1.0), 0.35) * (sheen * 0.65 + glow8D * 1.15);
+    lit *= uGain * max(uLevel, 0.55) * 1.35;
+    lit = lit / (1.0 + lit * 0.26);
 
-    float alpha = clamp(rim * (0.22 + crest * 0.75) + crest * 0.28 + sheen * 0.22, 0.0, 0.92);
+    float alpha = clamp(rim * (0.42 + crest * 0.85) + crestEdge * 0.52 + sheen * 0.32, 0.0, 0.98);
     gl_FragColor = vec4(lit, alpha);
   }`;
 
