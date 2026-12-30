@@ -68,7 +68,7 @@ const BARS = 64;
 const HALF = BARS / 2;
 const HEADS = 8;
 const TAU = Math.PI * 2;
-const CORE_Y = 3.9;
+const CORE_Y = 4.45;
 
 /** Mood columns: intro/outro, verse, bridge, build, chorus/drop, paused */
 const CALM = 0, VERSE = 1, BRIDGE = 2, BUILD = 3, CHORUS = 4, PAUSED = 5, MOODS = 6;
@@ -140,11 +140,24 @@ const BAR_FRAG = /* glsl */ `
 
 const SPHERE_DISPLACE = /* glsl */ `
   uniform float uTime; uniform float uAmp;
+  uniform float uSubBass; uniform float uBass; uniform float uMid; uniform float uHigh; uniform float uPunch;
+  uniform float uStereoPan; uniform float uWide; uniform float u4D; uniform float uBridge;
   vec3 displace(vec3 p) {
     vec3 n = normalize(p);
-    float w = sin(n.x * 3.1 + uTime * 1.3) * sin(n.y * 3.7 - uTime * 1.1) * sin(n.z * 2.9 + uTime * 0.8);
-    float r = sin(n.y * 9.0 + n.x * 3.0 - uTime * 2.0) * 0.25;
-    return p * (1.0 + (w + r) * uAmp);
+    float calm = mix(1.0, 0.35, uBridge);
+    /* Layered full-sphere 3D organic liquid waves (bass + mid) */
+    float w1 = sin(n.x * 3.4 + uTime * 1.35) * cos(n.y * 3.8 - uTime * 1.1) * sin(n.z * 3.1 + uTime * 0.9);
+    float w2 = sin((n.x * 2.3 - n.y * 2.7 + n.z * 2.1) * 2.4 + uTime * 1.8) * 0.55;
+    float w3 = cos((n.y * 3.5 + n.z * 2.9 - n.x * 2.2) * 2.0 - uTime * 1.45) * 0.4;
+    /* Pole-to-equator shock ripple (subBass + punch) */
+    float poleRipple = sin(abs(n.y) * 10.5 - uTime * (4.2 + uPunch * 3.0)) * (uSubBass * 0.45 + uPunch * 0.65) * calm;
+    /* 4D counter-rotating diagonal wave */
+    float diag4D = sin((n.x + n.y) * 5.0 - uTime * 2.4) * cos((n.y - n.z) * 4.5 + uTime * 2.1) * 0.35 * u4D;
+    float disp = (w1 + w2 + w3) * (0.65 + uBass * 0.5 + uMid * 0.35) * calm + poleRipple + diag4D;
+    vec3 outP = p * (1.0 + disp * uAmp + (uSubBass * 0.035 + uPunch * 0.03) * calm);
+    /* Wide mode: subtle left/right hemisphere width modulation */
+    outP.x *= 1.0 + uWide * (0.09 + 0.05 * uStereoPan * sign(n.x + 0.0001));
+    return outP;
   }`;
 const SPHERE_VERT = SPHERE_DISPLACE + /* glsl */ `
   varying vec3 vN; varying vec3 vV; varying vec3 vP;
@@ -157,32 +170,68 @@ const SPHERE_VERT = SPHERE_DISPLACE + /* glsl */ `
   }`;
 const SPHERE_FRAG = /* glsl */ `
   uniform vec3 uAccent; uniform vec3 uSecondary; uniform float uGain; uniform float uTime; uniform float uLevel;
+  uniform float uSubBass; uniform float uBass; uniform float uMid; uniform float uHigh; uniform float uPunch;
+  uniform float uWide; uniform float u4D; uniform float u8D; uniform float uBridge;
+  uniform vec3 uBeaconDir;
   varying vec3 vN; varying vec3 vV; varying vec3 vP;
   void main() {
-    float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.4);
-    float band = sin((vP.y + 0.22 * sin(vP.x * 3.0 + uTime * 0.9) + 0.14 * sin(vP.z * 4.0 - uTime)) * 8.0);
-    float line = pow(abs(band), 24.0);
-    vec3 c = uAccent * 0.05 + mix(uAccent, uSecondary, f) * f * uGain * 0.75 + uAccent * line * uGain * 0.45;
-    c += vec3(line * f * 0.5);
-    gl_FragColor = vec4(c * uLevel, 1.0);
+    vec3 p = normalize(vP);
+    float ndv = abs(dot(normalize(vN), normalize(vV)));
+    float fresnel = pow(1.0 - ndv, 2.2);
+
+    /* Multi-directional liquid surface ridges across the whole sphere */
+    float f1 = sin(p.x * 6.5 + sin(p.y * 3.8 + uTime * 1.1) * 1.4 + cos(p.z * 3.2 - uTime * 0.8));
+    float f2 = sin(p.y * 7.2 + sin(p.z * 4.1 - uTime * 1.25) * 1.3 + cos(p.x * 3.4 + uTime * 0.9));
+    float f3 = sin((p.z - p.x) * 5.8 + sin(p.y * 4.5 + uTime * 0.95) * 1.1);
+    float ridge = pow(abs(f1 * f2), 3.0) * 0.7 + pow(abs(f3), 8.0) * 0.45;
+    ridge *= 0.45 + uBass * 0.55 + uMid * 0.45;
+
+    /* 4D counter-rotating diagonal plasma veins */
+    float dA = pow(abs(sin((p.x + p.y) * 7.0 - uTime * 2.2 + sin(p.z * 3.0))), 10.0);
+    float dB = pow(abs(sin((p.y - p.z) * 7.0 + uTime * 2.0 + cos(p.x * 3.0))), 10.0);
+    float plasma4D = (dA + dB) * 0.55 * u4D;
+
+    /* 8D directional rim highlight facing the orbiting beacon */
+    float beaconRim = pow(max(dot(p, normalize(uBeaconDir)), 0.0), 3.0) * fresnel * u8D;
+
+    /* Delicate high-frequency shimmer along ridges & edges */
+    float shimmer = (0.5 + 0.5 * sin(p.x * 22.0 + p.y * 19.0 - uTime * 5.5)) * uHigh * (0.28 + fresnel * 0.5);
+
+    float calmScale = mix(1.0, 0.72, uBridge);
+    vec3 baseCol = mix(uAccent, uSecondary, fresnel * 0.75 + uWide * 0.15);
+    vec3 c = uAccent * (0.04 + uSubBass * 0.04);
+    c += baseCol * fresnel * uGain * (0.62 + uBass * 0.28 + uPunch * 0.18) * calmScale;
+    c += mix(uAccent, uSecondary, 0.35) * ridge * uGain * (0.48 + uMid * 0.25) * calmScale;
+    c += uSecondary * plasma4D * uGain * 0.65;
+    c += mix(uAccent, vec3(1.0), 0.35) * beaconRim * uGain * 0.85;
+    c += vec3(0.85, 0.92, 1.0) * shimmer * (0.45 + fresnel * 0.55);
+
+    /* ACES-safe soft ceiling */
+    vec3 lit = c * uLevel;
+    lit = lit / (1.0 + lit * 0.35);
+    gl_FragColor = vec4(lit, 1.0);
   }`;
 const SPHERE_PTS_VERT = SPHERE_DISPLACE + /* glsl */ `
-  uniform float uScale;
+  uniform float uScale; uniform float u8D; uniform vec3 uBeaconDir;
   varying float vA;
   void main() {
-    vec4 mv = modelViewMatrix * vec4(displace(position), 1.0);
+    vec3 dp = displace(position);
+    vec4 mv = modelViewMatrix * vec4(dp, 1.0);
     vec3 n = normalize(normalMatrix * normalize(position));
-    vA = 0.3 + 0.7 * pow(1.0 - abs(dot(n, normalize(-mv.xyz))), 1.5);
-    gl_PointSize = 0.055 * uScale / -mv.z;
+    float edge = pow(1.0 - abs(dot(n, normalize(-mv.xyz))), 1.5);
+    float bGlow = pow(max(dot(normalize(position), normalize(uBeaconDir)), 0.0), 2.5) * u8D;
+    vA = (0.24 + 0.76 * edge) * (1.0 + uHigh * 0.45 * edge + bGlow * 0.45);
+    gl_PointSize = (0.055 + uHigh * 0.024 * edge) * uScale / -mv.z;
     gl_Position = projectionMatrix * mv;
   }`;
 const SPHERE_PTS_FRAG = /* glsl */ `
-  uniform vec3 uAccent; uniform float uGain; uniform float uLevel;
+  uniform vec3 uAccent; uniform vec3 uSecondary; uniform float uGain; uniform float uLevel; uniform float uHigh;
   varying float vA;
   void main() {
     float d = length(gl_PointCoord - 0.5);
-    float a = smoothstep(0.5, 0.1, d) * vA;
-    gl_FragColor = vec4(uAccent * uGain * uLevel, a);
+    float a = smoothstep(0.5, 0.1, d) * min(vA, 1.35);
+    vec3 col = mix(uAccent, uSecondary, uHigh * 0.4) * uGain * uLevel;
+    gl_FragColor = vec4(col, a);
   }`;
 
 const CROWD_VERT = /* glsl */ `
@@ -474,9 +523,24 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
   scene.add(rim);
 
   /* ---------------- hero core ---------------- */
-  const sphereU = { ...U, uAmp: { value: 0.05 }, uLevel: { value: 1 } };
+  const sphereU = {
+    ...U,
+    uAmp: { value: 0.05 },
+    uLevel: { value: 1 },
+    uSubBass: { value: 0 },
+    uBass: { value: 0 },
+    uMid: { value: 0 },
+    uHigh: { value: 0 },
+    uPunch: { value: 0 },
+    uStereoPan: { value: 0 },
+    uWide: { value: 0 },
+    u4D: { value: 0 },
+    u8D: { value: 0 },
+    uBridge: { value: 0 },
+    uBeaconDir: { value: new THREE.Vector3(0, 0, 1) },
+  };
   const sphere = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(1.75, 20),
+    new THREE.IcosahedronGeometry(2.4, 20),
     additive({ uniforms: sphereU, vertexShader: SPHERE_VERT, fragmentShader: SPHERE_FRAG }),
   );
   sphere.position.y = CORE_Y;
@@ -488,9 +552,9 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
     const y = 1 - (2 * (i + 0.5)) / nPts;
     const r = Math.sqrt(1 - y * y);
     const a = i * 2.399963;
-    sp[i * 3] = Math.cos(a) * r * 1.78;
-    sp[i * 3 + 1] = y * 1.78;
-    sp[i * 3 + 2] = Math.sin(a) * r * 1.78;
+    sp[i * 3] = Math.cos(a) * r * 2.44;
+    sp[i * 3 + 1] = y * 2.44;
+    sp[i * 3 + 2] = Math.sin(a) * r * 2.44;
   }
   const spGeo = new THREE.BufferGeometry();
   spGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
@@ -513,7 +577,7 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
     new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
   );
   halo.position.y = CORE_Y;
-  halo.scale.setScalar(7.5);
+  halo.scale.setScalar(9.5);
   scene.add(halo);
 
   /* A beam cone: apex at origin, opening along +Z so Object3D.lookAt() aims it. */
@@ -554,19 +618,7 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
     scene.add(m);
   }
 
-  /* ---------------- orbit rings + 8D beacon ---------------- */
-  const ringGeo = new THREE.TorusGeometry(1, 0.008, 6, 160);
-  const ringGroups: THREE.Group[] = [];
-  const rings: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>[] = [];
-  for (let i = 0; i < 3; i++) {
-    const group = new THREE.Group();
-    const ring = new THREE.Mesh(ringGeo, basicAdd(0.7));
-    group.position.y = CORE_Y;
-    group.add(ring);
-    scene.add(group);
-    ringGroups.push(group);
-    rings.push(ring);
-  }
+  /* ---------------- 8D beacon ---------------- */
   const TRAIL = 44;
   const trailGeo = new THREE.BufferGeometry();
   const lag = new Float32Array(TRAIL);
@@ -852,7 +904,7 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
   let slowSub = 0, prevBeat = 0, lastFlash = -10, flash = 0, shockAge = 10;
   let wOff = 1, wWide = 0, w4d = 0, w8d = 0;
   let time = 0, camPhase = 0, beamPhase = 0, swayPhase = 0, wavePhase = 0, ripplePhase = 0, dustRise = 0;
-  let orbit = 0, precess = 0, discSpin = 0, buildProgress = 0, prevPan = 0, panRange = 0;
+  let orbit = 0, discSpin = 0, buildProgress = 0, prevPan = 0, panRange = 0;
   let baseFov = 46, width = 0, height = 0, needsResize = true;
   let quality: QualityTier | null = null;
   let accentKey = '', secondaryKey: string | undefined, firstColor = true;
@@ -1015,7 +1067,6 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
     wavePhase = (wavePhase + dt * 1.9) % TAU;
     ripplePhase = (ripplePhase + dt * (3.5 + buildProgress * 5)) % TAU;
     dustRise = (dustRise + dt * blend(M.dustRise)) % 1100;
-    precess = (precess + dt * 0.45) % TAU;
     if (playing) discSpin = (discSpin + dt * 0.35) % TAU;
 
     /* 8D orbit: free-running, gently pulled toward stereoPan when it is moving */
@@ -1103,9 +1154,22 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
     const breathe = 0.5 + 0.5 * Math.sin(time * 1.15);
     const coreLevel = blend(M.core) * (0.85 + bass * 0.25 + punch * 0.18 + breathe * 0.06);
     sphereU.uLevel.value = coreLevel;
-    sphereU.uAmp.value = 0.02 + bass * 0.09 + mid * 0.04;
+    sphereU.uAmp.value = 0.025 + bass * 0.085 + mid * 0.04;
+    sphereU.uSubBass.value = subBass;
+    sphereU.uBass.value = bass;
+    sphereU.uMid.value = mid;
+    sphereU.uHigh.value = high;
+    sphereU.uPunch.value = punch;
+    sphereU.uStereoPan.value = pan;
+    sphereU.uWide.value = wWide;
+    sphereU.u4D.value = w4d;
+    sphereU.u8D.value = w8d;
+    sphereU.uBridge.value = mood[BRIDGE];
     const pulse = 1 + subBass * 0.07 + punch * 0.04 + breathe * 0.012;
     const bob = CORE_Y + Math.sin(time * 0.7) * 0.1;
+    sphereU.uBeaconDir.value
+      .set(beaconPos.x, beaconPos.y - bob, beaconPos.z)
+      .normalize();
     sphere.scale.setScalar(pulse);
     spherePts.scale.setScalar(pulse);
     sphere.position.y = spherePts.position.y = halo.position.y = bob;
@@ -1169,21 +1233,6 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
     leftLight.intensity = rightLight.intensity = 15 + stage * 45 + punch * 15;
     screenU.uBass.value = bass;
     screenU.uLevel.value = 0.25 + stage * 0.6;
-
-    /* ----- orbit rings ----- */
-    for (let i = 0; i < 3; i++) {
-      const tight = 2.3 + i * 0.22;
-      const rx = tight * wOff + (3.6 + i * 1.25) * wWide + (2.7 + i * 0.4) * w4d + (3.0 + i * 0.5) * w8d;
-      const rz = tight * wOff + (2.3 + i * 0.2) * wWide + (2.7 + i * 0.4) * w4d + (2.7 + i * 0.4) * w8d;
-      const tilt = wOff * (i - 1) * 0.1 + wWide * (i - 1) * 0.05 +
-        w4d * (i === 0 ? 0.75 : i === 1 ? -0.75 : 0.1) + w8d * (i - 1) * 0.18;
-      ringGroups[i].rotation.y = w4d * precess * (i === 1 ? -1 : 1);
-      ringGroups[i].position.y = bob + (i - 1) * 0.12 * wWide;
-      rings[i].rotation.set(Math.PI / 2 + tilt, 0, 0);
-      rings[i].scale.set(rx * (1 + bass * 0.05), rz * (1 + bass * 0.05), 1);
-      rings[i].material.color.copy(accent).multiplyScalar(gain * (0.5 + stage * 0.5));
-      rings[i].material.opacity = i === 2 ? 0.45 - 0.3 * w4d : 0.6;
-    }
 
     /* ----- moving heads ----- */
     const beamCount = blend(M.beamCount);
