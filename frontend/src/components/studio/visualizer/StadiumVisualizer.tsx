@@ -693,23 +693,27 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
   scene.add(heads, lenses);
 
   /* ---------------- floor uplights ---------------- */
-  const upParts: THREE.BufferGeometry[] = [];
+  const UP_OFFSETS = [0.75, 1.3, 2.2] as const;
+  const upCones: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
+  const upPos: THREE.Vector3[] = [];
+  const upSide: number[] = [];
+  const upPair: number[] = [];
   const padParts: THREE.BufferGeometry[] = [];
-  for (const off of [0.75, 1.3, 2.2]) {
+  UP_OFFSETS.forEach((off, pair) => {
     for (const s of [-1, 1]) {
       const pos = polar(7.4, off * s, 0.08);
-      const o = new THREE.Object3D();
-      o.position.copy(pos);
-      o.lookAt(polar(3.2, off * s, 10));
-      o.scale.set(0.65, 0.65, 10);
-      o.updateMatrix();
-      upParts.push(coneGeo.clone().applyMatrix4(o.matrix));
+      const cone = new THREE.Mesh(coneGeo, makeBeamMat());
+      cone.position.copy(pos);
+      cone.scale.set(0.65, 0.65, 10);
+      cone.frustumCulled = false;
+      scene.add(cone);
+      upCones.push(cone);
+      upPos.push(pos);
+      upSide.push(s);
+      upPair.push(pair);
       padParts.push(new THREE.CylinderGeometry(0.32, 0.4, 0.1, 20).translate(pos.x, 0.05, pos.z));
     }
-  }
-  const upGeo = merge(upParts);
-  const upMat = makeBeamMat();
-  scene.add(new THREE.Mesh(upGeo, upMat));
+  });
   const padMat = new THREE.MeshBasicMaterial();
   scene.add(new THREE.Mesh(merge(padParts), padMat));
 
@@ -1115,8 +1119,49 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
     (floorRings.material as THREE.MeshBasicMaterial).color.copy(accent).multiplyScalar(0.25 + stage * 0.55 + punch * 0.5);
     ledMat.color.copy(accent).multiplyScalar(0.15 + stage * 0.45 + punch * 0.35);
     padMat.color.copy(accent).multiplyScalar(gain * (0.25 + stage * 0.45));
-    upMat.uniforms.uColor.value.copy(accent).multiplyScalar(gain * 0.7);
-    upMat.uniforms.uIntensity.value = blend(M.beam) * 0.4 * (0.8 + bass * 0.4) + mood[BRIDGE] * 0.22;
+    for (let i = 0; i < upCones.length; i++) {
+      const s = upSide[i], pair = upPair[i], pos = upPos[i];
+      const vp = beamPhase + pair * 1.15;
+      const conv = 1 - buildProgress;
+      let tx =
+        (mood[CALM] + mood[PAUSED]) * (pos.x * 0.42 + Math.sin(beamPhase * 0.4 + pair) * 0.9) +
+        mood[VERSE] * (-s * (1.8 + pair * 0.6) + Math.sin(vp) * 2.2) +
+        mood[BRIDGE] * (pos.x * 1.18 + Math.sin(beamPhase * 0.5 + pair) * 1.1) +
+        mood[BUILD] * (s * conv * 2.6) +
+        mood[CHORUS] * (s * (2.8 + pair * 1.6) + Math.sin(beamPhase * 1.7 + pair * 0.9) * (3.2 + punch * 1.8));
+      const ty =
+        (mood[CALM] + mood[PAUSED]) * 11.5 +
+        mood[VERSE] * (9.5 + Math.cos(vp * 0.8) * 1.5) +
+        mood[BRIDGE] * 13.0 +
+        mood[BUILD] * (CORE_Y + conv * 5.0) +
+        mood[CHORUS] * (8.5 + Math.sin(beamPhase * 1.7 + pair) * 2.8);
+      let tz =
+        (mood[CALM] + mood[PAUSED]) * (pos.z * 0.42 + Math.cos(beamPhase * 0.35 + pair) * 0.8) +
+        mood[VERSE] * (pos.z * 0.25 + Math.sin(vp * 1.3) * 2.0) +
+        mood[BRIDGE] * (pos.z * 0.9 + Math.cos(beamPhase * 0.5 + pair) * 1.1) +
+        mood[BUILD] * (pos.z * conv * 0.45) +
+        mood[CHORUS] * (pos.z * 0.35 + Math.cos(beamPhase * 1.7 + pair) * 2.8);
+      tx *= 1 + wWide * 0.45;
+      const alt = (pair & 1 ? Math.PI : 0) + (s > 0 ? Math.PI / 2 : 0);
+      tx += w4d * Math.sin(beamPhase * 1.3 + alt) * 2.4;
+      tz += w4d * Math.cos(beamPhase * 1.3 + alt) * 2.0;
+      target.set(tx, ty, tz);
+      const near = Math.max(0, 1 - pos.distanceTo(beaconPos) / 18);
+      target.lerp(beaconPos, w8d * (0.15 + near * 0.55));
+
+      const cone = upCones[i];
+      cone.lookAt(target);
+      const upLen = 9.5 + stage * 1.8 + punch * 1.2;
+      const upRad = 0.6 + 0.1 * wWide + 0.08 * mood[BRIDGE];
+      cone.scale.set(upRad, upRad, upLen);
+      const upEnergy =
+        pair === 0 ? subBass * 0.55 + bass * 0.45 : pair === 1 ? mid : high * 0.8 + punch * 0.45;
+      cone.material.uniforms.uColor.value
+        .copy(pair === 1 ? U.uSecondary.value : accent)
+        .multiplyScalar(gain * 0.72);
+      cone.material.uniforms.uIntensity.value =
+        blend(M.beam) * 0.42 * (0.65 + upEnergy * 0.75 + punch * 0.2) + mood[BRIDGE] * 0.2;
+    }
     coreLight.color.copy(accent);
     coreLight.intensity = 20 + coreLevel * 35 + punch * 15;
     leftLight.color.copy(accent);
