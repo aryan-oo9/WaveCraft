@@ -155,34 +155,51 @@ const SPHERE_FRAG = /* glsl */ `
     gl_FragColor = vec4(col, 1.0);
   }`;
 
-/* Reactive Liquid Membrane Shells wrapping over the calm base sphere */
+/* Reactive 3D Spectrum-Driven Liquid Cover wrapping over the calm base sphere */
 const AURA_VERT = /* glsl */ `
   uniform float uTime; uniform float uSubBass; uniform float uBass; uniform float uMid; uniform float uHigh;
   uniform float uBridge; uniform float uWide; uniform float u4D; uniform float u8D; uniform float uStereoPan;
-  uniform float uLayer; uniform vec3 uBeaconDir;
-  varying vec3 vNormal; varying vec3 vV; varying vec3 vLocalPos; varying float vCrest;
+  uniform float uStage; uniform vec3 uBeaconDir;
+  uniform float uBins[32];
+  varying vec3 vNormal; varying vec3 vV; varying vec3 vLocalPos; varying float vDisp;
 
-  vec3 displaceLiquid(vec3 p, out float outCrest) {
+  float sampleSpec(float idx) {
+    float c = clamp(idx, 0.0, 31.0);
+    int i0 = int(floor(c));
+    int i1 = min(i0 + 1, 31);
+    float f = c - float(i0);
+    return mix(uBins[i0], uBins[i1], f);
+  }
+
+  vec3 displaceLiquid(vec3 p, out float outDisp) {
     float r0 = length(p);
     vec3 n = p / max(r0, 0.0001);
     float calm = mix(1.0, 0.45, uBridge);
-    float flowSpd = 0.75 + uMid * 1.15 + uLayer * 0.28;
 
-    /* 3-5 smooth spherical-harmonic lobes creating unmistakable liquid perimeter undulations */
-    float l1 = sin(n.x * 2.6 + uTime * flowSpd) * cos(n.y * 2.9 - uTime * flowSpd * 0.82);
-    float l2 = sin(n.z * 3.1 - uTime * flowSpd * 0.9) * cos(n.x * 2.2 + n.y * 2.4 + uTime * flowSpd * 0.65);
-    float l3 = cos((n.y * 3.4 - n.z * 2.7) + uTime * flowSpd * 1.1) * 0.55;
-    float lobe = clamp((l1 * 0.5 + l2 * 0.35 + l3 * 0.25) * 0.5 + 0.5, 0.0, 1.0);
+    /* Omnidirectional 3D spherical mapping across X, Y, Z (seam-free mirrored azimuth + elevation) */
+    float az = atan(n.x, n.z);
+    float uAz = 1.0 - abs(fract((az + uTime * 0.35) / 6.2831853 + n.y * 0.28) * 2.0 - 1.0);
+    float uEl = clamp(abs(n.y) * 0.72 + 0.28 * (0.5 + 0.5 * sin(az * 2.0 - uTime * 0.48)), 0.0, 1.0);
+    float uDiag = 1.0 - abs(fract((atan(n.y, n.x) - uTime * 0.28) / 6.2831853 + n.z * 0.3) * 2.0 - 1.0);
 
-    float drive = clamp(uSubBass * 0.5 + uBass * 0.6 + uMid * 0.25, 0.0, 1.2);
-    /* Radial swell: 0.04 (idle) up to 0.28 (strong bass/mid) */
-    float swell = (0.04 + drive * 0.20) * calm * (1.0 + uLayer * 0.22);
-    swell += u8D * pow(max(dot(n, normalize(uBeaconDir)), 0.0), 3.0) * 0.06;
-    swell += u4D * sin((n.x + n.y) * 4.0 - uTime * 1.8) * 0.035;
+    float sA = sampleSpec(uAz * 31.0);
+    float sB = sampleSpec(uEl * 31.0);
+    float sC = sampleSpec(uDiag * 31.0);
 
-    vec3 outP = n * (r0 * (1.0 + lobe * swell));
-    outP.x *= 1.0 + uWide * (0.06 + 0.04 * uStereoPan * sign(n.x + 0.0001));
-    outCrest = lobe;
+    /* Smooth fluid harmonic carrier so crests swell cleanly without jagged spikes */
+    float carrier = 0.65 + 0.35 * (
+      sin(n.x * 2.8 + uTime * 1.1) * cos(n.y * 3.1 - uTime * 0.9) * sin(n.z * 2.7 + uTime * 0.85)
+    );
+    float specEnergy = (sA * 0.48 + sB * 0.30 + sC * 0.22) * carrier;
+
+    /* Bold excursion: +0.04 idle up to +0.35..+0.95 units outward on active spectrum peaks */
+    float disp = (0.04 + specEnergy * (0.48 + 0.48 * clamp(uStage, 0.35, 1.15))) * calm;
+    disp += u8D * pow(max(dot(n, normalize(uBeaconDir)), 0.0), 3.0) * 0.14;
+    disp += u4D * (0.5 + 0.5 * sin((n.x + n.y) * 4.2 - uTime * 1.8)) * 0.09;
+
+    vec3 outP = n * (r0 + disp);
+    outP.x *= 1.0 + uWide * (0.05 + 0.045 * uStereoPan * sign(n.x + 0.0001));
+    outDisp = disp;
     return outP;
   }
 
@@ -194,12 +211,12 @@ const AURA_VERT = /* glsl */ `
     vec3 up = abs(n.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
     vec3 t1 = normalize(cross(up, n));
     vec3 t2 = normalize(cross(n, t1));
-    float eps = 0.018;
+    float eps = 0.02;
 
-    float c0 = 0.0; float c1 = 0.0; float c2 = 0.0;
-    vec3 d0 = displaceLiquid(n * r0, c0);
-    vec3 d1 = displaceLiquid(normalize(n + t1 * eps) * r0, c1);
-    vec3 d2 = displaceLiquid(normalize(n + t2 * eps) * r0, c2);
+    float dVal0 = 0.0; float dVal1 = 0.0; float dVal2 = 0.0;
+    vec3 d0 = displaceLiquid(n * r0, dVal0);
+    vec3 d1 = displaceLiquid(normalize(n + t1 * eps) * r0, dVal1);
+    vec3 d2 = displaceLiquid(normalize(n + t2 * eps) * r0, dVal2);
 
     vec3 localN = normalize(cross(d1 - d0, d2 - d0));
     if (dot(localN, n) < 0.0) localN = -localN;
@@ -207,46 +224,39 @@ const AURA_VERT = /* glsl */ `
     vec4 mv = modelViewMatrix * vec4(d0, 1.0);
     vNormal = normalize(normalMatrix * localN);
     vV = -mv.xyz;
-    vCrest = c0;
+    vDisp = dVal0;
     gl_Position = projectionMatrix * mv;
   }`;
 const AURA_FRAG = /* glsl */ `
   uniform vec3 uAccent; uniform vec3 uSecondary; uniform float uGain; uniform float uTime; uniform float uLevel;
   uniform float uBass; uniform float uMid; uniform float uHigh; uniform float uBridge;
-  uniform float u4D; uniform float u8D; uniform float uLayer; uniform vec3 uBeaconDir;
-  varying vec3 vNormal; varying vec3 vV; varying vec3 vLocalPos; varying float vCrest;
+  uniform float u4D; uniform float u8D; uniform vec3 uBeaconDir;
+  varying vec3 vNormal; varying vec3 vV; varying vec3 vLocalPos; varying float vDisp;
   void main() {
     vec3 p = normalize(vLocalPos);
     vec3 N = normalize(vNormal);
     vec3 V = normalize(vV);
     float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
 
-    /* Bright Fresnel liquid rim strongest along undulating perimeter waves */
-    float rim = pow(1.0 - ndv, 2.7) * smoothstep(0.0, 0.28, 1.0 - ndv);
+    /* Clean Fresnel + crest-height glow: brightest on tall pushed-out liquid crests, melts softly when quiet */
+    float rim = pow(1.0 - ndv, 2.5);
+    float crest = smoothstep(0.06, 0.68, vDisp);
 
-    /* Soft flowing caustic light streaks gliding across the curved fluid surface */
-    float f1 = sin(p.x * 3.8 + sin(p.y * 2.9 + uTime * (0.8 + uMid * 0.9)) * 1.4 + cos(p.z * 3.1 - uTime * 0.7));
-    float f2 = cos(p.y * 4.2 - cos(p.z * 3.3 - uTime * (0.9 + uMid * 0.8)) * 1.3);
-    float caustic = smoothstep(0.25, 0.95, 0.5 + 0.5 * f1 * f2);
-
-    /* Delicate high-frequency glossy sheen along the outer rim */
-    float sheen = pow(1.0 - ndv, 4.2) * (0.35 + uHigh * 0.95);
-
-    /* 8D hotspot along fluid perimeter */
+    /* Subtle fluid surface sheen */
+    float sheen = pow(1.0 - ndv, 3.8) * (0.25 + uHigh * 0.75);
     float bDot = max(dot(p, normalize(uBeaconDir)), 0.0);
     float glow8D = pow(bDot, 3.0) * rim * u8D;
 
     float calm = mix(1.0, 0.65, uBridge);
-    float layerFade = 1.0 - uLayer * 0.26;
-    vec3 col = mix(uAccent, uSecondary, vCrest * 0.55 + uLayer * 0.25 + u4D * 0.2);
+    vec3 col = mix(uAccent, uSecondary, crest * 0.72 + u4D * 0.18);
 
-    float energy = (0.32 + uBass * 0.42 + uMid * 0.35 + vCrest * 0.32) * calm;
-    vec3 lit = col * (rim * energy * 1.15 + caustic * (0.14 + uMid * 0.22) * (0.35 + rim * 0.65));
-    lit += mix(col, vec3(1.0), 0.35) * (sheen * 0.45 + glow8D * 0.75);
-    lit *= uGain * max(uLevel, 0.45) * layerFade;
-    lit = lit / (1.0 + lit * 0.38);
+    float energy = (0.18 + crest * 1.15 + uBass * 0.25 + uMid * 0.2) * calm;
+    vec3 lit = col * (rim * energy * 1.1 + crest * 0.42);
+    lit += mix(col, vec3(1.0), 0.32) * (sheen * 0.35 + glow8D * 0.75);
+    lit *= uGain * max(uLevel, 0.45);
+    lit = lit / (1.0 + lit * 0.42);
 
-    float alpha = clamp((rim * 0.85 + caustic * 0.22 + sheen * 0.35) * layerFade, 0.0, 0.95);
+    float alpha = clamp(rim * (0.22 + crest * 0.75) + crest * 0.28 + sheen * 0.22, 0.0, 0.92);
     gl_FragColor = vec4(lit, alpha);
   }`;
 
@@ -558,6 +568,7 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
     uChorus: { value: 0 },
     uStage: { value: 0 },
     uBeaconDir: { value: new THREE.Vector3(0, 0, 1) },
+    uBins: { value: new Float32Array(HALF) },
   };
   const sphereGeo = new THREE.IcosahedronGeometry(2.3, 40);
   const sphere = new THREE.Mesh(
@@ -574,23 +585,17 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
   sphere.position.y = CORE_Y;
   scene.add(sphere);
 
-  /* 2 layered translucent liquid-membrane shells wrapping directly over the calm base sphere */
-  const AURA_RADII = [2.34, 2.38] as const;
-  const auraShells: THREE.Mesh<THREE.IcosahedronGeometry, THREE.ShaderMaterial>[] = [];
-  for (let i = 0; i < AURA_RADII.length; i++) {
-    const auraMat = additive({
-      uniforms: {
-        ...sphereU,
-        uLayer: { value: i },
-      },
+  /* Outer 3D spectrum-driven liquid cover over the calm base sphere */
+  const auraShell = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(2.34, 64),
+    additive({
+      uniforms: sphereU,
       vertexShader: AURA_VERT,
       fragmentShader: AURA_FRAG,
-    });
-    const shell = new THREE.Mesh(new THREE.IcosahedronGeometry(AURA_RADII[i], 48), auraMat);
-    shell.position.y = CORE_Y;
-    scene.add(shell);
-    auraShells.push(shell);
-  }
+    }),
+  );
+  auraShell.position.y = CORE_Y;
+  scene.add(auraShell);
 
   const glowTex = canvasTexture(128, (g, s) => {
     const gr = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
@@ -1134,6 +1139,7 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
       const hi8 = w8d * Math.exp(-d * d * 5);
       const idle = mood[MOOD_PAUSED] * (0.04 + 0.03 * Math.sin(time * 1.1 + k * 0.4));
       level[i] = follow(level[i], clamp01(binTarget[k] * width8) + idle, dt, 0.045, 0.24);
+      if (i < HALF) sphereU.uBins.value[i] = level[i];
       const h = 0.08 + level[i] * specScale * 1.9 + hi8 * 0.45;
       const r = 5.2;
       const x = Math.sin(phi) * r * (1 + wWide * 0.14);
@@ -1191,11 +1197,8 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
       .set(beaconPos.x, beaconPos.y - bob, beaconPos.z)
       .normalize();
     sphere.scale.setScalar(pulse);
-    sphere.position.y = halo.position.y = bob;
-    for (let i = 0; i < auraShells.length; i++) {
-      auraShells[i].scale.setScalar(pulse);
-      auraShells[i].position.y = bob;
-    }
+    sphere.position.y = halo.position.y = auraShell.position.y = bob;
+    auraShell.scale.setScalar(pulse);
     halo.material.color.copy(accent).multiplyScalar(coreLevel * 0.65);
     columnMat.uniforms.uColor.value.copy(accent).multiplyScalar(gain * 0.8);
     columnMat.uniforms.uIntensity.value = 0.12 + coreLevel * 0.2 + punch * 0.1;
@@ -1453,42 +1456,133 @@ function createStadium(container: HTMLDivElement, propsRef: MutableRefObject<Sta
 /* ------------------------------------------------------------------ */
 
 const LYRIC_CSS = `
-@keyframes wc-lyric-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .wc-lyric { animation: none !important; } }
+@keyframes wc-lyric-enter {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 0.96; transform: translateY(0); }
+}
+@keyframes wc-lyric-leave {
+  from { opacity: 0.96; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(-14px); }
+}
+.wc-lyric-enter {
+  animation: wc-lyric-enter 550ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.wc-lyric-leave {
+  animation: wc-lyric-leave 550ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wc-lyric-enter, .wc-lyric-leave { animation: none !important; }
+  .wc-lyric-leave { opacity: 0 !important; }
+}
 `;
 
 function Lyrics({ cue }: { cue: LyricCue }) {
+  const curLine = cue.currentLine ?? '';
+  const prevRef = useRef(curLine);
+  const [leaving, setLeaving] = useState<{ text: string; seq: number } | null>(null);
+  const seqRef = useRef(0);
+
+  useEffect(() => {
+    if (curLine === prevRef.current) return;
+    const old = prevRef.current;
+    prevRef.current = curLine;
+    if (!old) return;
+    const seq = ++seqRef.current;
+    setLeaving({ text: old, seq });
+    const t = window.setTimeout(() => {
+      setLeaving((prev) => (prev?.seq === seq ? null : prev));
+    }, 560);
+    return () => window.clearTimeout(t);
+  }, [curLine]);
+
   return (
     <div
       aria-live="polite"
       style={{
-        position: 'absolute', left: 0, right: 0, bottom: 0, minHeight: '14%',
-        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-        padding: '16px 6% 3%', pointerEvents: 'none', textAlign: 'center',
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        bottom: 0,
+        height: 112,
+        overflow: 'hidden',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '12px 6% 14px',
+        pointerEvents: 'none',
+        textAlign: 'center',
         background: 'linear-gradient(to top, rgba(4,5,8,0.72), rgba(4,5,8,0))',
       }}
     >
       <style>{LYRIC_CSS}</style>
       <div
-        key={cue.currentLine}
-        className="wc-lyric"
         style={{
-          color: 'rgba(255,255,255,0.95)', fontWeight: 600, fontSize: 'clamp(15px, 2.4vw, 28px)', lineHeight: 1.3,
-          textShadow: '0 1px 3px rgba(0,0,0,0.9), 0 0 18px rgba(0,0,0,0.7)', animation: 'wc-lyric-in 320ms ease-out both',
+          position: 'relative',
+          width: '100%',
+          height: '2.6em',
+          overflow: 'hidden',
+          display: 'grid',
+          placeItems: 'center',
+          fontSize: 'clamp(15px, 2.4vw, 28px)',
+          lineHeight: 1.3,
+          fontWeight: 600,
         }}
       >
-        {cue.currentLine}
+        {leaving && (
+          <div
+            key={`out-${leaving.seq}`}
+            aria-hidden="true"
+            className="wc-lyric-leave"
+            style={{
+              gridArea: '1 / 1',
+              color: 'rgba(255,255,255,0.96)',
+              textShadow: '0 1px 3px rgba(0,0,0,0.9), 0 0 18px rgba(0,0,0,0.7)',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              maxWidth: '100%',
+            }}
+          >
+            {leaving.text}
+          </div>
+        )}
+        {curLine && (
+          <div
+            key={`in-${curLine}-${seqRef.current}`}
+            className="wc-lyric-enter"
+            style={{
+              gridArea: '1 / 1',
+              color: 'rgba(255,255,255,0.96)',
+              textShadow: '0 1px 3px rgba(0,0,0,0.9), 0 0 18px rgba(0,0,0,0.7)',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              maxWidth: '100%',
+            }}
+          >
+            {curLine}
+          </div>
+        )}
       </div>
       {/* fixed-height slot so a missing next line never shifts the layout */}
       <div
-        key={`next-${cue.nextLine ?? ''}`}
-        className="wc-lyric"
         style={{
-          color: 'rgba(255,255,255,0.48)', fontSize: 'clamp(12px, 1.5vw, 17px)', minHeight: '1.5em', marginTop: 4,
-          textShadow: '0 1px 3px rgba(0,0,0,0.9)', animation: 'wc-lyric-in 420ms ease-out both',
+          color: 'rgba(255,255,255,0.45)',
+          fontSize: 'clamp(12px, 1.5vw, 17px)',
+          height: '1.5em',
+          lineHeight: '1.5em',
+          marginTop: 2,
+          textShadow: '0 1px 3px rgba(0,0,0,0.9)',
+          transition: 'opacity 320ms ease',
+          opacity: cue.nextLine ? 1 : 0,
+          whiteSpace: 'nowrap',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          maxWidth: '100%',
         }}
       >
-        {cue.nextLine}
+        {cue.nextLine ?? ''}
       </div>
     </div>
   );
