@@ -6,11 +6,13 @@ import {
   Globe,
   Languages,
   Loader2,
+  Maximize2,
+  Minimize2,
   Play,
   RotateCw,
   Sparkles,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { lyricsExportUrl } from "../../api/client";
 import type {
   LyricCue,
@@ -19,6 +21,7 @@ import type {
   WhisperLanguage,
   WhisperModel,
 } from "../../types/wavecraft";
+import { FrostedGlassLayer } from "./FrostedGlassSurface";
 import {
   BoldBlockLyrics,
   tokenize,
@@ -198,10 +201,34 @@ export function LyricsCanvas({
     cues.find((c) => effectiveOriginalTime >= c.start && effectiveOriginalTime <= c.end)?.id ??
     null;
 
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const activeRowRef = useRef<HTMLButtonElement | null>(null);
   const programmaticScrollRef = useRef(false);
   const [scrollPaused, setScrollPaused] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsFullscreen(document.fullscreenElement === stageRef.current);
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
+
+  const toggleFullscreen = useCallback(async () => {
+    const el = stageRef.current;
+    if (!el) return;
+    try {
+      if (document.fullscreenElement === el) {
+        await document.exitFullscreen();
+      } else {
+        await el.requestFullscreen();
+      }
+    } catch {
+      // Ignore fullscreen rejection if user/browser disallows
+    }
+  }, []);
 
   // Reset manual scroll pause when autoScroll is re-enabled or source changes
   useEffect(() => {
@@ -237,7 +264,27 @@ export function LyricsCanvas({
   };
 
   return (
-    <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-white/[0.06] bg-[#08090c]">
+    <div
+      ref={stageRef}
+      className={`relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[#08090c] ${
+        isFullscreen ? "rounded-none border-0" : "rounded-2xl border border-white/[0.06]"
+      }`}
+    >
+      {/* Floating top-right Fullscreen toggle */}
+      <button
+        type="button"
+        onClick={() => void toggleFullscreen()}
+        aria-label={isFullscreen ? "Exit Fullscreen" : "Enter Fullscreen"}
+        title={isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
+        className="absolute right-4 top-4 z-30 grid h-9 w-9 cursor-pointer place-items-center rounded-xl border border-white/[0.1] bg-[#0a0b0f]/80 text-zinc-300 backdrop-blur-md transition-all hover:border-white/[0.22] hover:text-white"
+      >
+        {isFullscreen ? (
+          <Minimize2 className="h-4 w-4" />
+        ) : (
+          <Maximize2 className="h-4 w-4" />
+        )}
+      </button>
+
       {/* Subtle album-art + activeAccent ambient radial wash behind matte obsidian */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         {coverUrl && (
@@ -260,7 +307,12 @@ export function LyricsCanvas({
       displayLayout === "typewriter" ||
       displayLayout === "karaoke-wipe" ||
       displayLayout === "dual-script" ? (
-        <div className="relative z-10 flex-1 min-h-0 h-full min-h-[360px] pb-20">
+        <div
+          style={{ "--wc-lyric-scale": isFullscreen ? 1.28 : 1 } as CSSProperties}
+          className={`relative z-10 flex-1 min-h-0 h-full min-h-[360px] ${
+            isFullscreen ? "pb-6" : "pb-20"
+          }`}
+        >
           {displayLayout === "bold-block" ? (
             <BoldBlockLyrics
               cues={boldBlockCues}
@@ -351,7 +403,11 @@ export function LyricsCanvas({
                 </p>
               </div>
             ) : displayLayout === "focus" ? (
-              <div className="mx-auto flex max-w-2xl flex-col items-center space-y-5 py-10 text-center">
+              <div
+                className={`mx-auto flex flex-col items-center space-y-5 py-10 text-center ${
+                  isFullscreen ? "max-w-5xl space-y-7" : "max-w-2xl"
+                }`}
+              >
                 {cues.map((cue) => {
                   const isActive = cue.id === activeCueId;
                   const text = resolveCueText(cue, displayLang);
@@ -372,8 +428,12 @@ export function LyricsCanvas({
                       }
                       className={`group flex max-w-full flex-col items-center rounded-xl px-4 py-2 transition-all duration-200 ${
                         isActive
-                          ? "scale-[1.03] text-2xl font-semibold leading-snug tracking-[-0.015em] sm:text-3xl"
-                          : "text-base font-medium leading-relaxed text-zinc-500/75 hover:text-zinc-300 sm:text-lg"
+                          ? isFullscreen
+                            ? "scale-[1.03] text-4xl font-semibold leading-snug tracking-[-0.015em] sm:text-6xl"
+                            : "scale-[1.03] text-2xl font-semibold leading-snug tracking-[-0.015em] sm:text-3xl"
+                          : isFullscreen
+                            ? "text-xl font-medium leading-relaxed text-zinc-500/75 hover:text-zinc-300 sm:text-2xl"
+                            : "text-base font-medium leading-relaxed text-zinc-500/75 hover:text-zinc-300 sm:text-lg"
                       }`}
                     >
                       <span className="inline-flex items-center gap-2">
@@ -395,7 +455,11 @@ export function LyricsCanvas({
                 })}
               </div>
             ) : (
-              <div className="mx-auto max-w-2xl space-y-1.5">
+              <div
+                className={`mx-auto space-y-1.5 ${
+                  isFullscreen ? "max-w-4xl space-y-2.5" : "max-w-2xl"
+                }`}
+              >
                 {cues.map((cue) => {
                   const isActive = cue.id === activeCueId;
                   const text = resolveCueText(cue, displayLang);
@@ -422,7 +486,9 @@ export function LyricsCanvas({
                     >
                       {showTimestamps && (
                         <span
-                          className="mt-0.5 w-11 shrink-0 font-mono text-[11px] tabular-nums"
+                          className={`mt-0.5 shrink-0 font-mono tabular-nums ${
+                            isFullscreen ? "w-14 text-[14px]" : "w-11 text-[11px]"
+                          }`}
                           style={{ color: isActive ? accentColor : "rgb(113 113 122)" }}
                         >
                           {formatTs(playbackTarget)}
@@ -436,7 +502,13 @@ export function LyricsCanvas({
                           />
                         )}
                       </span>
-                      <span className="flex-1 text-[15px] leading-relaxed">{text}</span>
+                      <span
+                        className={`flex-1 leading-relaxed ${
+                          isFullscreen ? "text-[22px] sm:text-[26px]" : "text-[15px]"
+                        }`}
+                      >
+                        {text}
+                      </span>
                     </button>
                   );
                 })}
@@ -565,6 +637,13 @@ export function LyricsControlRail({
     setLrcInput("");
   };
 
+  const frostedBtn =
+    "relative inline-flex w-full cursor-pointer items-center justify-center gap-1.5 overflow-hidden rounded-lg px-3 py-2 text-[13px] font-medium text-zinc-100 transition duration-150 hover:brightness-115 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40";
+  const selectStyle = {
+    color: accentColor,
+    borderColor: accentColor,
+  };
+
   return (
     <div className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-2xl border border-white/[0.06] bg-[#08090c]">
       <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
@@ -572,21 +651,17 @@ export function LyricsControlRail({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Languages className="h-4 w-4" style={{ color: accentColor }} />
-            <h2 className="text-[13px] font-semibold tracking-tight text-white">Lyrics / CC</h2>
+            <h2 className="text-[14px] font-semibold tracking-tight text-white">Lyrics / CC</h2>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <span
-              className="rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase"
-              style={{
-                borderColor: `color-mix(in srgb, ${accentColor} 35%, transparent)`,
-                backgroundColor: `color-mix(in srgb, ${accentColor} 12%, #0a0b0f)`,
-                color: accentColor,
-              }}
+              className="font-mono text-[12.5px] font-semibold italic uppercase tracking-wide"
+              style={{ color: accentColor }}
             >
               {sourceBadgeLabel(activeLyrics)}
             </span>
             {activeLyrics?.detected_language && activeLyrics.detected_language !== "auto" && (
-              <span className="rounded-md border border-white/[0.08] bg-[#0a0b0f] px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-300">
+              <span className="rounded-md border border-white/[0.08] bg-[#0a0b0f] px-1.5 py-0.5 font-mono text-[11px] uppercase text-zinc-300">
                 {activeLyrics.detected_language}
               </span>
             )}
@@ -595,7 +670,7 @@ export function LyricsControlRail({
 
         {/* Low confidence warning */}
         {activeLyrics?.low_confidence && (
-          <div className="flex items-start gap-2 rounded-xl border border-amber-500/25 bg-amber-950/20 px-2.5 py-2 text-[11px] text-amber-200">
+          <div className="flex items-start gap-2 rounded-xl border border-amber-500/25 bg-amber-950/20 px-2.5 py-2 text-[12px] text-amber-200">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
             <span>Low auto-detect confidence. Pick language below & re-transcribe.</span>
           </div>
@@ -605,8 +680,8 @@ export function LyricsControlRail({
         <div className="grid grid-cols-2 rounded-xl border border-white/[0.06] bg-[#050607] p-1">
           {(
             [
-              { key: "official", label: "Official", ready: Boolean(officialLyrics?.cues?.length) },
-              { key: "wc", label: "WC Lyrics", ready: Boolean(wcLyrics?.cues?.length) },
+              { key: "official", label: "Official" },
+              { key: "wc", label: "WC Lyrics" },
             ] as const
           ).map((item) => {
             const active = activeSource === item.key;
@@ -615,26 +690,13 @@ export function LyricsControlRail({
                 key={item.key}
                 type="button"
                 onClick={() => onSelectSource(item.key)}
-                style={
+                style={active ? { backgroundColor: accentColor } : undefined}
+                className={`flex items-center justify-center rounded-lg px-2 py-1.5 text-[13px] transition-colors ${
                   active
-                    ? {
-                        backgroundColor: `color-mix(in srgb, ${accentColor} 16%, #0d1016)`,
-                        borderColor: `color-mix(in srgb, ${accentColor} 38%, transparent)`,
-                      }
-                    : undefined
-                }
-                className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-medium transition-colors ${
-                  active
-                    ? "text-white"
-                    : "border-transparent text-zinc-400 hover:text-zinc-200"
+                    ? "font-semibold text-[#050608]"
+                    : "font-medium text-zinc-400 hover:text-zinc-100"
                 }`}
               >
-                <span
-                  className="size-1.5 rounded-full"
-                  style={{
-                    backgroundColor: item.ready ? accentColor : "rgba(255,255,255,0.16)",
-                  }}
-                />
                 {item.label}
               </button>
             );
@@ -657,16 +719,11 @@ export function LyricsControlRail({
                   key={tab.key}
                   type="button"
                   onClick={() => onChangeDisplayLang(tab.key)}
-                  style={
+                  style={active ? { backgroundColor: accentColor } : undefined}
+                  className={`rounded-lg px-2 py-1 text-[13px] transition-colors ${
                     active
-                      ? {
-                          backgroundColor: `color-mix(in srgb, ${accentColor} 16%, #0d1016)`,
-                          borderColor: `color-mix(in srgb, ${accentColor} 38%, transparent)`,
-                        }
-                      : undefined
-                  }
-                  className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors ${
-                    active ? "text-white" : "border-transparent text-zinc-400 hover:text-zinc-200"
+                      ? "font-semibold text-[#050608]"
+                      : "font-medium text-zinc-400 hover:text-zinc-100"
                   }`}
                 >
                   {tab.label}
@@ -684,24 +741,23 @@ export function LyricsControlRail({
                 target: translateTarget,
               })
             }
-            style={{
-              borderColor: `color-mix(in srgb, ${accentColor} 38%, transparent)`,
-              backgroundColor: `color-mix(in srgb, ${accentColor} 12%, #0a0b0f)`,
-            }}
-            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+            className={frostedBtn}
           >
-            {romanizing ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" style={{ color: accentColor }} />
-            ) : isTargetCached ? (
-              <RotateCw className="h-3.5 w-3.5" style={{ color: accentColor }} />
-            ) : (
-              <Sparkles className="h-3.5 w-3.5" style={{ color: accentColor }} />
-            )}
-            {romanizing
-              ? "Translating…"
-              : isTargetCached
-                ? "Re-translate"
-                : "Translate"}
+            <FrostedGlassLayer accentColor={accentColor} radiusClass="rounded-lg" />
+            <span className="relative z-10 inline-flex items-center gap-1.5">
+              {romanizing ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" style={{ color: accentColor }} />
+              ) : isTargetCached ? (
+                <RotateCw className="h-3.5 w-3.5" style={{ color: accentColor }} />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5" style={{ color: accentColor }} />
+              )}
+              {romanizing
+                ? "Translating…"
+                : isTargetCached
+                  ? "Re-translate"
+                  : "Translate"}
+            </span>
           </button>
         </div>
 
@@ -711,20 +767,26 @@ export function LyricsControlRail({
             type="button"
             disabled={!trackReady || fetching}
             onClick={onFetchOfficial}
-            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#0a0b0f] px-3 py-2 text-[11px] font-medium text-zinc-200 transition-colors hover:border-white/[0.18] hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+            className={frostedBtn}
           >
-            {fetching ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Globe className="h-3.5 w-3.5 text-zinc-400" />
-            )}
-            {fetching ? "Fetching LRCLIB…" : "Fetch Official Lyrics"}
+            <FrostedGlassLayer accentColor={accentColor} radiusClass="rounded-lg" />
+            <span className="relative z-10 inline-flex items-center gap-1.5">
+              {fetching ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Globe className="h-3.5 w-3.5 text-zinc-300" />
+              )}
+              {fetching ? "Fetching LRCLIB…" : "Fetch Official Lyrics"}
+            </span>
           </button>
         </div>
 
         {/* 5. WC Lyrics Settings */}
-        <div className="space-y-2 border-t border-white/[0.06] pt-3">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+        <div className="space-y-2.5 border-t border-white/[0.06] pt-3">
+          <div
+            className="text-[13.5px] font-semibold uppercase tracking-wider"
+            style={{ color: accentColor }}
+          >
             WC Lyrics (Whisper)
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -732,7 +794,8 @@ export function LyricsControlRail({
               aria-label="Lyrics language"
               value={whisperLang}
               onChange={(e) => setWhisperLang(e.target.value as WhisperLanguage)}
-              className="rounded-lg border border-white/[0.08] bg-[#0a0b0f] px-2 py-1.5 text-[11px] text-zinc-200 outline-none focus:border-white/[0.2]"
+              style={selectStyle}
+              className="rounded-lg border bg-[#0a0b0f] px-2 py-1.5 text-[13px] font-medium outline-none"
             >
               <option value="auto">Auto-detect</option>
               <optgroup label="South Asian">
@@ -755,7 +818,8 @@ export function LyricsControlRail({
               aria-label="Whisper model"
               value={whisperModel}
               onChange={(e) => setWhisperModel(e.target.value as WhisperModel)}
-              className="rounded-lg border border-white/[0.08] bg-[#0a0b0f] px-2 py-1.5 text-[11px] text-zinc-200 outline-none focus:border-white/[0.2]"
+              style={selectStyle}
+              className="rounded-lg border bg-[#0a0b0f] px-2 py-1.5 text-[13px] font-medium outline-none"
             >
               <option value="large-v3-turbo">Fast (Turbo)</option>
               <option value="large-v3">Accurate (v3)</option>
@@ -768,14 +832,13 @@ export function LyricsControlRail({
                 type="button"
                 disabled={!trackReady || separating}
                 onClick={onSeparate}
-                style={{
-                  borderColor: `color-mix(in srgb, ${accentColor} 40%, transparent)`,
-                  backgroundColor: `color-mix(in srgb, ${accentColor} 12%, #0a0b0f)`,
-                }}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-[11px] font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                className={frostedBtn}
               >
-                {separating && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                {separating ? "Separating…" : "Separate Stems"}
+                <FrostedGlassLayer accentColor={accentColor} radiusClass="rounded-lg" />
+                <span className="relative z-10 inline-flex items-center gap-1.5">
+                  {separating && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  {separating ? "Separating…" : "Separate Stems"}
+                </span>
               </button>
             )}
             <button
@@ -783,19 +846,27 @@ export function LyricsControlRail({
               disabled={!trackReady || !stemsCached || transcribing}
               onClick={() => onTranscribe(whisperLang, whisperModel)}
               title={!stemsCached ? "Separate stems first" : "Transcribe vocals with Whisper"}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#0a0b0f] px-3 py-2 text-[11px] font-medium text-zinc-100 transition-colors hover:border-white/[0.18] disabled:cursor-not-allowed disabled:opacity-40"
+              className={frostedBtn}
             >
-              {transcribing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              {transcribing ? "Transcribing…" : "Transcribe"}
+              <FrostedGlassLayer accentColor={accentColor} radiusClass="rounded-lg" />
+              <span className="relative z-10 inline-flex items-center gap-1.5">
+                {transcribing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {transcribing ? "Transcribing…" : "Transcribe"}
+              </span>
             </button>
           </div>
         </div>
 
         {/* 6. Timing Adjustments */}
-        <div className="space-y-1.5 border-t border-white/[0.06] pt-3">
-          <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-            <span>Timing</span>
-            <span className="font-mono tabular-nums text-zinc-300">
+        <div className="space-y-2 border-t border-white/[0.06] pt-3">
+          <div className="flex items-center justify-between">
+            <span
+              className="text-[13.5px] font-semibold uppercase tracking-wider"
+              style={{ color: accentColor }}
+            >
+              Timing
+            </span>
+            <span className="font-mono text-[13px] font-medium tabular-nums text-zinc-200">
               {syncOffset >= 0 ? `+${syncOffset.toFixed(1)}s` : `${syncOffset.toFixed(1)}s`}
             </span>
           </div>
@@ -812,7 +883,7 @@ export function LyricsControlRail({
                 type="button"
                 disabled={!hasCues}
                 onClick={() => onUpdateOffset(btn.next)}
-                className="rounded-lg border border-white/[0.06] bg-[#0a0b0f] py-1 font-mono text-[10px] tabular-nums text-zinc-300 hover:border-white/[0.16] hover:text-white disabled:opacity-40"
+                className="rounded-lg border border-white/[0.08] bg-[#0a0b0f] py-1.5 font-mono text-[12px] tabular-nums text-zinc-200 hover:border-white/[0.2] hover:text-white disabled:opacity-40"
               >
                 {btn.label}
               </button>
@@ -821,7 +892,7 @@ export function LyricsControlRail({
         </div>
 
         {/* 7. Import / Export (2-up pill tabs) */}
-        <div className="space-y-2 border-t border-white/[0.06] pt-3">
+        <div className="space-y-2.5 border-t border-white/[0.06] pt-3">
           <div className="grid grid-cols-2 rounded-xl border border-white/[0.06] bg-[#050607] p-1">
             {(["import", "export"] as const).map((tab) => {
               const active = ioTab === tab;
@@ -830,8 +901,11 @@ export function LyricsControlRail({
                   key={tab}
                   type="button"
                   onClick={() => setIoTab(tab)}
-                  className={`rounded-lg py-1 text-[11px] font-medium capitalize transition-colors ${
-                    active ? "bg-[#0d1016] text-white" : "text-zinc-400 hover:text-zinc-200"
+                  style={active ? { backgroundColor: accentColor } : undefined}
+                  className={`rounded-lg py-1.5 text-[13px] capitalize transition-colors ${
+                    active
+                      ? "font-semibold text-[#050608]"
+                      : "font-medium text-zinc-400 hover:text-zinc-100"
                   }`}
                 >
                   {tab}
@@ -857,17 +931,20 @@ export function LyricsControlRail({
                 type="button"
                 disabled={importing}
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#0a0b0f] px-3 py-1.5 text-[11px] font-medium text-zinc-200 hover:border-white/[0.18] hover:text-white disabled:opacity-40"
+                className={frostedBtn}
               >
-                <FileUp className="h-3.5 w-3.5 text-zinc-400" />
-                Upload .lrc / .srt file
+                <FrostedGlassLayer accentColor={accentColor} radiusClass="rounded-lg" />
+                <span className="relative z-10 inline-flex items-center gap-1.5">
+                  <FileUp className="h-3.5 w-3.5 text-zinc-300" />
+                  Upload .lrc / .srt file
+                </span>
               </button>
               <textarea
                 rows={3}
                 value={lrcInput}
                 onChange={(e) => setLrcInput(e.target.value)}
                 placeholder="Or paste .lrc / .srt timestamps…"
-                className="w-full rounded-xl border border-white/[0.06] bg-[#050607] p-2 font-mono text-[10px] text-zinc-200 placeholder-zinc-600 outline-none focus:border-white/[0.18]"
+                className="w-full rounded-xl border border-white/[0.08] bg-[#050607] p-2.5 font-mono text-[12px] text-zinc-200 placeholder-zinc-600 outline-none focus:border-white/[0.2]"
               />
               {lrcInput.trim() && (
                 <button
@@ -877,11 +954,8 @@ export function LyricsControlRail({
                     await onImportLrc(lrcInput);
                     setLrcInput("");
                   }}
-                  style={{
-                    borderColor: `color-mix(in srgb, ${accentColor} 40%, transparent)`,
-                    backgroundColor: `color-mix(in srgb, ${accentColor} 14%, #0a0b0f)`,
-                  }}
-                  className="w-full rounded-xl border py-1.5 text-[11px] font-medium text-white disabled:opacity-40"
+                  style={{ backgroundColor: accentColor }}
+                  className="w-full rounded-lg py-2 text-[13px] font-semibold text-[#050608] transition hover:brightness-110 disabled:opacity-40"
                 >
                   {importing ? "Importing…" : "Import Pasted Lyrics"}
                 </button>
@@ -895,16 +969,21 @@ export function LyricsControlRail({
                     key={fmt}
                     href={lyricsExportUrl(trackId, fmt, ratio, exportMode, activeSource)}
                     download
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#0a0b0f] py-2 text-[11px] font-medium uppercase text-zinc-200 hover:border-white/[0.18] hover:text-white"
+                    className={frostedBtn}
                   >
-                    <Download className="h-3.5 w-3.5 text-zinc-400" />.{fmt}
+                    <FrostedGlassLayer accentColor={accentColor} radiusClass="rounded-lg" />
+                    <span className="relative z-10 inline-flex items-center gap-1.5">
+                      <Download className="h-3.5 w-3.5 text-zinc-300" />
+                      Download .{fmt}
+                    </span>
                   </a>
                 ) : (
                   <span
                     key={fmt}
-                    className="inline-flex cursor-not-allowed items-center justify-center gap-1.5 rounded-xl border border-white/[0.04] bg-[#0a0b0f]/50 py-2 text-[11px] font-medium uppercase text-zinc-600"
+                    className="inline-flex cursor-not-allowed items-center justify-center gap-1.5 rounded-lg border border-white/[0.05] bg-[#0a0b0f]/50 py-2 text-[13px] font-medium text-zinc-600"
                   >
-                    <Download className="h-3.5 w-3.5" />.{fmt}
+                    <Download className="h-3.5 w-3.5" />
+                    Download .{fmt}
                   </span>
                 ),
               )}
@@ -913,37 +992,61 @@ export function LyricsControlRail({
         </div>
 
         {/* 8. Options (bottom) */}
-        <div className="space-y-2 border-t border-white/[0.06] pt-3">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+        <div className="space-y-2.5 border-t border-white/[0.06] pt-3">
+          <div
+            className="text-[13.5px] font-semibold uppercase tracking-wider"
+            style={{ color: accentColor }}
+          >
             Options
           </div>
-          <label className="flex cursor-pointer items-center justify-between text-[11px] text-zinc-300">
+          <label className="flex cursor-pointer items-center justify-between text-[13px] text-zinc-200">
             <span>Auto-scroll</span>
-            <input
-              type="checkbox"
-              checked={autoScroll}
-              onChange={(e) => onToggleAutoScroll(e.target.checked)}
-              style={{ accentColor }}
-              className="h-3.5 w-3.5 rounded"
-            />
+            <button
+              type="button"
+              role="switch"
+              aria-checked={autoScroll}
+              aria-label="Toggle Auto-scroll"
+              onClick={() => onToggleAutoScroll(!autoScroll)}
+              style={{
+                backgroundColor: autoScroll ? accentColor : "rgba(255,255,255,0.14)",
+              }}
+              className="relative inline-flex h-5 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors"
+            >
+              <span
+                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-[#050607] shadow transition-transform ${
+                  autoScroll ? "translate-x-[31px]" : "translate-x-[3px]"
+                }`}
+              />
+            </button>
           </label>
-          <label className="flex cursor-pointer items-center justify-between text-[11px] text-zinc-300">
+          <label className="flex cursor-pointer items-center justify-between text-[13px] text-zinc-200">
             <span>Timestamps</span>
-            <input
-              type="checkbox"
-              checked={showTimestamps}
-              onChange={(e) => onToggleTimestamps(e.target.checked)}
-              style={{ accentColor }}
-              className="h-3.5 w-3.5 rounded"
-            />
+            <button
+              type="button"
+              role="switch"
+              aria-checked={showTimestamps}
+              aria-label="Toggle Timestamps"
+              onClick={() => onToggleTimestamps(!showTimestamps)}
+              style={{
+                backgroundColor: showTimestamps ? accentColor : "rgba(255,255,255,0.14)",
+              }}
+              className="relative inline-flex h-5 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors"
+            >
+              <span
+                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-[#050607] shadow transition-transform ${
+                  showTimestamps ? "translate-x-[31px]" : "translate-x-[3px]"
+                }`}
+              />
+            </button>
           </label>
-          <div className="flex items-center justify-between text-[11px] text-zinc-300">
+          <div className="flex items-center justify-between text-[13px] text-zinc-200">
             <label htmlFor="lyrics-style-select">Style</label>
             <select
               id="lyrics-style-select"
               value={displayLayout}
               onChange={(e) => onChangeDisplayLayout(e.target.value as LyricsStyleId)}
-              className="rounded-lg border border-white/[0.08] bg-[#0a0b0f] px-2.5 py-1 text-[11px] font-medium text-zinc-100 outline-none focus:border-white/[0.2]"
+              style={selectStyle}
+              className="rounded-lg border bg-[#0a0b0f] px-2.5 py-1 text-[13px] font-medium outline-none"
             >
               {LYRICS_STYLE_OPTIONS.map((opt) => (
                 <option key={opt.id} value={opt.id}>

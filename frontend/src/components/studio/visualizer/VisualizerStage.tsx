@@ -1,7 +1,6 @@
 import { Maximize2, Minimize2, Pause, Play } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SongSegment, SpatialMode } from "../../../types/wavecraft";
-import { resolveActiveCueIndex } from "../lyrics/BoldBlockLyrics";
 import { findLastStartedIndex, tokenize } from "../lyrics/lyricsShared";
 import { effectiveCueEnd, resolveCueTime } from "../lyrics/lyricsShared";
 import type {
@@ -23,7 +22,6 @@ import type {
   TrackLightingContext,
 } from "./StadiumVisualizer";
 import {
-  VISUALIZER_SCENES,
   type VisualizerSceneId,
   type VisualizerSceneProps,
 } from "./visualizerShared";
@@ -115,120 +113,6 @@ function formatTime(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = Math.floor(sec % 60);
   return `${m}:${s.toString().padStart(2, "0")}`;
-}
-
-function PlaceholderScene({
-  sceneId,
-  getAudioEnergy,
-  isPlaying,
-  currentTimeSec,
-  getCurrentTime,
-  durationSec,
-  tempoRatio,
-  syncOffsetSec,
-  cuesAlreadyScaled,
-  cues,
-  accentColor,
-  coverUrl,
-  showLyrics,
-  audioReactive,
-  quality,
-}: VisualizerSceneProps & { sceneId: VisualizerSceneId }) {
-  const sceneMeta = VISUALIZER_SCENES.find((s) => s.id === sceneId) ?? VISUALIZER_SCENES[0];
-  const ringRef = useRef<HTMLDivElement | null>(null);
-  const barRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    let rafId = 0;
-    const tick = () => {
-      const energy = getAudioEnergy();
-      const pulse = audioReactive && isPlaying ? energy.bass : 0;
-      if (ringRef.current) {
-        const scale = 1 + pulse * 0.24;
-        ringRef.current.style.transform = `scale(${scale.toFixed(3)})`;
-        ringRef.current.style.opacity = `${(0.22 + pulse * 0.55).toFixed(3)}`;
-      }
-      if (barRef.current) {
-        barRef.current.style.transform = `scaleX(${Math.max(0.08, 0.12 + energy.overall * 0.88).toFixed(3)})`;
-      }
-      rafId = requestAnimationFrame(tick);
-    };
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [getAudioEnergy, audioReactive, isPlaying]);
-
-  const rawTime = getCurrentTime() || currentTimeSec;
-  const cueTime = resolveCueTime(rawTime, tempoRatio, syncOffsetSec, cuesAlreadyScaled);
-  const cueDur = durationSec > 0 ? resolveCueTime(durationSec, tempoRatio, syncOffsetSec, cuesAlreadyScaled) : Infinity;
-  const activeIdx = showLyrics ? resolveActiveCueIndex(cues, cueTime, cueDur) : -1;
-  const activeLine = activeIdx >= 0 ? cues[activeIdx]?.text : null;
-
-  return (
-    <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden px-8 text-center">
-      {coverUrl && (
-        <img
-          src={coverUrl}
-          alt=""
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-[0.06] blur-3xl saturate-150"
-        />
-      )}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background: `radial-gradient(ellipse 56% 48% at 50% 48%, color-mix(in srgb, ${accentColor} 12%, transparent), transparent 72%)`,
-        }}
-      />
-
-      <div className="relative z-10 flex flex-col items-center">
-        <div className="relative mb-6 flex h-24 w-24 items-center justify-center">
-          <div
-            ref={ringRef}
-            className="absolute inset-0 rounded-full border transition-transform duration-75"
-            style={{
-              borderColor: accentColor,
-              boxShadow: `0 0 36px color-mix(in srgb, ${accentColor} 35%, transparent)`,
-            }}
-          />
-          <div
-            className="h-3 w-3 rounded-full"
-            style={{
-              backgroundColor: accentColor,
-              boxShadow: `0 0 18px ${accentColor}`,
-            }}
-          />
-        </div>
-
-        <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-zinc-500">
-          {quality === "high" ? "High Quality" : "Balanced"} · Ready
-        </p>
-        <h2 className="mt-2 text-xl font-semibold tracking-tight text-white sm:text-2xl">
-          {sceneMeta.label}
-        </h2>
-        <p className="mt-1 text-xs text-zinc-400">{sceneMeta.subtitle}</p>
-
-        <div className="mt-5 h-[2px] w-44 overflow-hidden rounded-full bg-white/[0.08]">
-          <div
-            ref={barRef}
-            className="h-full w-full origin-center rounded-full"
-            style={{ backgroundColor: accentColor }}
-          />
-        </div>
-
-        {showLyrics && activeLine && (
-          <p
-            className="mt-8 max-w-xl text-base font-medium leading-relaxed text-zinc-200 sm:text-lg"
-            style={{
-              textShadow: `0 0 24px color-mix(in srgb, ${accentColor} 35%, transparent)`,
-            }}
-          >
-            {activeLine}
-          </p>
-        )}
-      </div>
-    </div>
-  );
 }
 
 export function VisualizerStage({
@@ -323,21 +207,19 @@ export function VisualizerStage({
     highwayV2ShowReflections,
     highwayV2ShowBloom,
     highwayV2ShowFog,
-    highwayV2ReducedMotion,
     cafeNextLinePreview,
     cafeRainIntensity,
     cafeAtmosphere,
     cafeShowSill,
     cafeShowTraffic,
     cafeShowReflections,
-    cafeReducedMotion,
     meadowCatAnimations,
     meadowCharacterReactions,
     meadowWalkmanAnimation,
     meadowShowButterfly,
     meadowFloatingPetals,
     meadowWindAnimation,
-    meadowReducedMotion,
+    reducedMotion,
     audioReactive,
     reactivity,
     quality,
@@ -359,18 +241,17 @@ export function VisualizerStage({
       ? resolveCueTime(durationSec, tempoRatio, syncOffsetSec, cuesAlreadyScaled)
       : Infinity;
 
+  const autoSection: SongSection = resolveSongSection(
+    segments,
+    rawTime,
+    durationSec,
+    tempoRatio,
+    energyRef.current.bass,
+    energyRef.current.mid,
+    energyRef.current.overall,
+  );
   const activeSection: SongSection =
-    sectionOverride !== "auto"
-      ? sectionOverride
-      : resolveSongSection(
-          segments,
-          rawTime,
-          durationSec,
-          tempoRatio,
-          energyRef.current.bass,
-          energyRef.current.mid,
-          energyRef.current.overall,
-        );
+    sectionOverride !== "auto" ? sectionOverride : autoSection;
 
   const lyricAnalysis = useMemo<{
     cue: StadiumLyricCue | null;
@@ -462,13 +343,13 @@ export function VisualizerStage({
     ],
   );
 
-  const isInstSegment = useMemo(() => {
-    if (sectionOverride !== "auto" || !segments?.length) return false;
+  const autoIsInstSegment = useMemo(() => {
+    if (!segments?.length) return false;
     const origSec = rawTime * (tempoRatio > 0 ? tempoRatio : 1);
     const seg = segments.find((s) => origSec >= s.start && origSec <= s.end);
     const label = (seg?.label ?? "").trim().toLowerCase();
     return label.includes("inst");
-  }, [sectionOverride, segments, rawTime, tempoRatio]);
+  }, [segments, rawTime, tempoRatio]);
 
   const highwayContext = useMemo<HighwayTrackContext>(
     () => ({
@@ -568,8 +449,8 @@ export function VisualizerStage({
                   energyRef={energyRef}
                   isPlaying={isPlaying}
                   accentColor={accentColor}
-                  spatialMode={mapSpatialMode(spatialMode)}
-                  section={isInstSegment ? "inst" : mapHighwaySection(activeSection)}
+                  spatialMode="off"
+                  section={autoIsInstSegment ? "inst" : mapHighwaySection(autoSection)}
                   quality={quality}
                   cameraMode={highwayV2CameraMode}
                   moodMode={highwayV2MoodMode}
@@ -577,7 +458,7 @@ export function VisualizerStage({
                   showReflections={highwayV2ShowReflections}
                   showBloom={highwayV2ShowBloom}
                   showFog={highwayV2ShowFog}
-                  reducedMotion={highwayV2ReducedMotion}
+                  reducedMotion={reducedMotion}
                   showLyrics={showLyrics}
                   lyricCue={
                     lyricAnalysis.cue
@@ -597,8 +478,8 @@ export function VisualizerStage({
                 energyRef={energyRef}
                 isPlaying={isPlaying}
                 accentColor={accentColor}
-                spatialMode={mapSpatialMode(spatialMode)}
-                section={isInstSegment ? "inst" : mapCafeSection(activeSection)}
+                spatialMode="off"
+                section={autoIsInstSegment ? "inst" : mapCafeSection(autoSection)}
                 quality={quality}
                 showLyrics={showLyrics}
                 nextLinePreview={cafeNextLinePreview}
@@ -607,7 +488,7 @@ export function VisualizerStage({
                 showCafeSill={cafeShowSill}
                 showTraffic={cafeShowTraffic}
                 showInteriorReflections={cafeShowReflections}
-                reducedMotion={cafeReducedMotion}
+                reducedMotion={reducedMotion}
                 lyricCue={
                   lyricAnalysis.cue
                     ? {
@@ -620,13 +501,13 @@ export function VisualizerStage({
                 trackContext={highwayContext satisfies CafeTrackContext}
                 className="w-full h-full"
               />
-            ) : sceneId === "sunday-meadow" ? (
+            ) : (
               <SundayMeadowVisualizer
                 energyRef={energyRef}
                 isPlaying={isPlaying}
                 accentColor={accentColor}
-                spatialMode={mapSpatialMode(spatialMode)}
-                section={isInstSegment ? "inst" : mapMeadowSection(activeSection)}
+                spatialMode="off"
+                section={autoIsInstSegment ? "inst" : mapMeadowSection(autoSection)}
                 quality={quality}
                 showLyrics={showLyrics}
                 catAnimations={meadowCatAnimations}
@@ -635,7 +516,7 @@ export function VisualizerStage({
                 showButterfly={meadowShowButterfly}
                 floatingPetals={meadowFloatingPetals}
                 windAnimation={meadowWindAnimation}
-                reducedMotion={meadowReducedMotion}
+                reducedMotion={reducedMotion}
                 lyricCue={
                   lyricAnalysis.cue
                     ? {
@@ -648,8 +529,6 @@ export function VisualizerStage({
                 trackContext={highwayContext satisfies MeadowTrackContext}
                 className="w-full h-full"
               />
-            ) : (
-              <PlaceholderScene sceneId={sceneId} {...sceneProps} />
             )}
           </Suspense>
         )}

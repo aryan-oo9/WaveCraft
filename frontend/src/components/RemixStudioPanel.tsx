@@ -8,6 +8,7 @@ import {
   Headphones,
   Heart,
   Info,
+  Layers,
   Mic,
   Moon,
   Music,
@@ -1085,8 +1086,8 @@ export function RemixStudioPanel({
           <FrostedGlassLayer accentColor={moodAccent} radiusClass="rounded-full" />
           {(
             [
-              { id: "presets", label: "Presets", icon: null },
-              { id: "prompt", label: "AI", icon: <Sparkles className="h-3.5 w-3.5" /> },
+              { id: "presets", label: "Presets", icon: <Layers className="h-3.5 w-3.5" /> },
+              { id: "prompt", label: "Chat", icon: <Sparkles className="h-3.5 w-3.5" /> },
               { id: "knobs", label: "Knobs", icon: <Sliders className="h-3.5 w-3.5" /> },
               { id: "info", label: "Info", icon: <Info className="h-3.5 w-3.5" /> },
             ] as const
@@ -1112,6 +1113,7 @@ export function RemixStudioPanel({
         </div>
       </div>
 
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden rounded-[8px] border border-white/[0.08] bg-[#0a0b0f] p-3.5">
       {tab === "presets" ? (
         <div className="min-h-0 flex-1 overflow-hidden">
           <PresetsStudio
@@ -1281,6 +1283,7 @@ export function RemixStudioPanel({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

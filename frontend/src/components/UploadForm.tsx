@@ -1,4 +1,4 @@
-import { Upload } from "lucide-react";
+import { Upload, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, uploadTrack } from "../api/client";
 import type { TrackUploadResponse } from "../types/wavecraft";
@@ -8,9 +8,16 @@ const ACCEPTED_EXT = ".mp3,.wav,.flac,.m4a,.opus,.ogg";
 interface UploadFormProps {
   onUploaded: (res: TrackUploadResponse) => void;
   clearNoticeSignal: number;
+  accentColor?: string;
+  onClose?: () => void;
 }
 
-export function UploadForm({ onUploaded, clearNoticeSignal }: UploadFormProps) {
+export function UploadForm({
+  onUploaded,
+  clearNoticeSignal,
+  accentColor = "#10b981",
+  onClose,
+}: UploadFormProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
@@ -56,13 +63,19 @@ export function UploadForm({ onUploaded, clearNoticeSignal }: UploadFormProps) {
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4 space-y-3"
-    >
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-zinc-200">Upload Track</h2>
-        <span className="text-xs text-zinc-500">MP3, WAV, FLAC, M4A, OPUS, OGG (max 12 min)</span>
+    <form onSubmit={handleSubmit} className="space-y-3 p-4">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-[13.5px] font-semibold tracking-tight text-white">Upload Track</h2>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close upload popover"
+            className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-lg text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
 
       <div
@@ -78,11 +91,15 @@ export function UploadForm({ onUploaded, clearNoticeSignal }: UploadFormProps) {
           if (dropped) setFile(dropped);
         }}
         onClick={() => inputRef.current?.click()}
-        className={`cursor-pointer rounded border border-dashed px-4 py-5 text-center text-sm transition-colors ${
+        style={
           dragging
-            ? "border-zinc-400 bg-zinc-800/60 text-zinc-100"
-            : "border-zinc-700 bg-zinc-950/50 text-zinc-400 hover:border-zinc-500"
-        }`}
+            ? {
+                borderColor: `color-mix(in srgb, ${accentColor} 65%, transparent)`,
+                backgroundColor: `color-mix(in srgb, ${accentColor} 10%, #08090c)`,
+              }
+            : undefined
+        }
+        className="group cursor-pointer rounded-xl border border-dashed border-white/[0.12] bg-[#08090c] px-3 py-4 text-center transition-colors hover:border-white/[0.24] hover:bg-[#0b0d12]"
       >
         <input
           ref={inputRef}
@@ -91,41 +108,50 @@ export function UploadForm({ onUploaded, clearNoticeSignal }: UploadFormProps) {
           className="hidden"
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
         />
-        <Upload className="mx-auto mb-1.5 h-5 w-5 text-zinc-400" />
+        <Upload
+          className="mx-auto mb-1.5 h-4 w-4 transition-transform duration-150 group-hover:-translate-y-0.5"
+          style={{ color: accentColor }}
+        />
         {file ? (
-          <span className="text-zinc-200 font-medium">{file.name}</span>
+          <p className="truncate text-[12.5px] font-medium text-white">{file.name}</p>
         ) : (
-          <span>Drop an audio file here or click to browse</span>
+          <p className="text-[12.5px] font-medium text-zinc-300">
+            Drop an audio file here or click to browse
+          </p>
         )}
+        <p className="mt-1 text-[11px] text-zinc-500">
+          MP3, WAV, FLAC, M4A, OPUS, OGG (max 12 min)
+        </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-2 gap-2">
         <input
           type="text"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Title override (optional)"
-          className="rounded border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-600 focus:outline-none"
+          className="min-w-0 rounded-lg border border-white/[0.08] bg-[#08090c] px-2.5 py-1.5 text-[12px] text-zinc-100 placeholder:text-zinc-500 focus:border-white/[0.22] focus:outline-none"
         />
         <input
           type="text"
           value={artist}
           onChange={(e) => setArtist(e.target.value)}
           placeholder="Artist (optional)"
-          className="rounded border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-600 focus:outline-none"
+          className="min-w-0 rounded-lg border border-white/[0.08] bg-[#08090c] px-2.5 py-1.5 text-[12px] text-zinc-100 placeholder:text-zinc-500 focus:border-white/[0.22] focus:outline-none"
         />
       </div>
 
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-2.5 pt-0.5">
         <button
           type="submit"
           disabled={!file || submitting}
-          className="rounded bg-zinc-100 px-4 py-1.5 text-sm font-medium text-zinc-950 hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-40"
+          style={{ backgroundColor: accentColor }}
+          className="inline-flex h-8 cursor-pointer items-center justify-center rounded-lg px-3.5 text-[12px] font-semibold text-[#050608] transition duration-150 hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-35"
         >
           {submitting ? "Uploading..." : "Upload & Analyze"}
         </button>
-        {notice && <p className="text-xs text-emerald-400">{notice}</p>}
-        {error && <p className="text-xs text-red-400">{error}</p>}
+        {notice && <p className="truncate text-[11px] text-emerald-400">{notice}</p>}
+        {error && <p className="truncate text-[11px] text-rose-400">{error}</p>}
       </div>
     </form>
   );

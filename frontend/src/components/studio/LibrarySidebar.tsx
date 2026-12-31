@@ -38,7 +38,7 @@ export interface LibrarySidebarProps {
   onSelectTrack: (trackId: string) => void;
   onPlayPause: () => void;
   onChangeTab: (tab: StudioTab) => void;
-  onUploadClick: () => void;
+  onUploadClick: (anchorEl?: HTMLElement | null) => void;
   onDeleteTrack?: (trackId: string) => Promise<void> | void;
   /** Optional className for height, or `--wc-sidebar-clearance` for bottom clearance. */
   className?: string;
@@ -358,12 +358,12 @@ export default function LibrarySidebar({
           fill="none"
         >
           <linearGradient ref={gradientRef} id={edgeId} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0">
-            {[0.07, 0.06, 0.08, 0.06, 0.04].map((opacity, i) => (
+            {[0.25, 0.28, 0.32, 0.28, 0.24].map((opacity, i) => (
               <stop
                 key={i}
                 offset={i === 4 ? 1 : 0}
                 stopOpacity={opacity}
-                style={{ stopColor: "#ffffff" }}
+                style={{ stopColor: ACCENT }}
               />
             ))}
           </linearGradient>
@@ -379,7 +379,10 @@ export default function LibrarySidebar({
           >
             <WaveCraftLogo accentColor={accent} className="h-[28px]" />
             <h2 className="text-[13px] font-semibold">Your Library</h2>
-            <span className="rounded-full bg-white/10 px-2 py-0.5 font-mono text-[11px] text-white/65 tabular-nums">
+            <span
+              className="font-mono text-[14px] font-bold tabular-nums"
+              style={{ color: ACCENT }}
+            >
               {tracks.length}
             </span>
           </div>
@@ -462,7 +465,8 @@ export default function LibrarySidebar({
             <span aria-hidden className="my-0.5 h-px w-8 bg-white/10" />
             <button
               type="button"
-              onClick={onUploadClick}
+              data-upload-trigger="true"
+              onClick={(e) => onUploadClick(e.currentTarget)}
               aria-label="Upload track"
               {...tipHandlers("upload", "Upload track")}
               className={`wc-lib-ui grid size-9 cursor-pointer place-items-center rounded-full text-[#05070a] hover:scale-105 active:scale-95 ${FOCUS}`}
@@ -481,10 +485,10 @@ export default function LibrarySidebar({
 
         {/* Pinned: always visible, never scrolls */}
         <section aria-label="Now playing" className="relative shrink-0">
-          <div ref={rowRef} className="relative">
+          <div ref={rowRef} className="group/now relative">
             <div
               key={active?.id ?? "none"}
-              className="wc-lib-in flex h-14 items-center gap-3 overflow-hidden pr-7 pl-3.5"
+              className="wc-lib-in flex h-14 items-center gap-3 overflow-hidden pr-9 pl-3.5"
             >
               <div
                 className={`wc-lib-morph relative shrink-0 overflow-hidden rounded-xl ${collapsed ? "size-10" : "size-12"}`}
@@ -501,6 +505,29 @@ export default function LibrarySidebar({
                   {active ? (active.artist ?? "Unknown artist") : "Pick a track below"}
                 </p>
               </div>
+              {active && onDeleteTrack && !collapsed && (
+                <button
+                  type="button"
+                  data-track-menu-trigger="true"
+                  aria-label={`Track options for ${active.title}`}
+                  aria-expanded={menuState?.track.id === active.id}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openTrackMenu(active, e.currentTarget);
+                  }}
+                  className={`grid size-7 shrink-0 cursor-pointer place-items-center rounded-lg text-white/55 transition-opacity hover:bg-white/[0.08] hover:text-white ${FOCUS} ${
+                    menuState?.track.id === active.id
+                      ? "opacity-100 bg-white/[0.08] text-white"
+                      : "opacity-0 group-hover/now:opacity-100 focus-visible:opacity-100"
+                  }`}
+                >
+                  <svg viewBox="0 0 16 16" className="size-3.5 fill-current" aria-hidden="true">
+                    <circle cx="8" cy="3.2" r="1.25" />
+                    <circle cx="8" cy="8" r="1.25" />
+                    <circle cx="8" cy="12.8" r="1.25" />
+                  </svg>
+                </button>
+              )}
             </div>
 
             <PopoutButton
@@ -616,10 +643,12 @@ export default function LibrarySidebar({
           <div className="px-2.5 pt-1 pb-3" style={{ width: EXPANDED_WIDTH }}>
             <button
               type="button"
-              onClick={onUploadClick}
-              className={`wc-lib-ui flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-white/[0.12] bg-white/[0.07] text-[12px] font-semibold whitespace-nowrap hover:bg-white/[0.12] active:scale-[0.98] ${FOCUS}`}
+              data-upload-trigger="true"
+              onClick={(e) => onUploadClick(e.currentTarget)}
+              style={{ backgroundColor: ACCENT }}
+              className={`wc-lib-ui flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-full text-[12.5px] font-semibold text-[#050608] whitespace-nowrap shadow-sm hover:brightness-110 active:scale-[0.98] ${FOCUS}`}
             >
-              <Icon className="size-4" d="M12 5v14M5 12h14" width={2.2} />
+              <Icon className="size-4" d="M12 5v14M5 12h14" width={2.3} />
               Upload Track
             </button>
           </div>

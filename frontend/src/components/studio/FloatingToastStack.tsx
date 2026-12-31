@@ -18,8 +18,13 @@ export interface StudioToast {
   text: string;
 }
 
+export interface ActiveJobRef {
+  id: string;
+  label?: string;
+}
+
 interface FloatingToastStackProps {
-  jobId: string | null;
+  activeJobs: ActiveJobRef[];
   mood: VinylMood;
   accentColor?: string;
   toasts: StudioToast[];
@@ -34,6 +39,7 @@ interface JobToastState {
   progress: number;
   title: string;
   subtitle?: string;
+  isRunning?: boolean;
 }
 
 const TOAST_STYLES = `
@@ -259,135 +265,196 @@ function describeJob(
 }
 
 export function FloatingToastStack({
-  jobId,
+  activeJobs,
   mood,
   accentColor,
   toasts,
   onJobFinished,
   onDismissToast,
 }: FloatingToastStackProps) {
-  const [jobToast, setJobToast] = useState<JobToastState>({
-    open: false,
-    jobId: "",
-    stage: "idle",
-    progress: 0,
-    title: "Starting",
-  });
+  const [jobStates, setJobStates] = useState<Record<string, JobToastState>>({});
+  const [terminalToast, setTerminalToast] = useState<JobToastState | null>(null);
+  const esMapRef = useRef<Map<string, EventSource>>(new Map());
   const onJobFinishedRef = useRef(onJobFinished);
   onJobFinishedRef.current = onJobFinished;
 
   const accent = accentColor ?? MOOD_HEX[mood];
 
   useEffect(() => {
-    if (!jobId) {
-      return;
+    const activeIds = new Set(activeJobs.map((j) => j.id));
+    const map = esMapRef.current;
+
+    // Close streams for jobs removed from activeJobs
+    for (const [id, es] of map.entries()) {
+      if (!activeIds.has(id)) {
+        es.close();
+        map.delete(id);
+      }
     }
 
-    setJobToast({
-      open: true,
-      jobId,
-      stage: "idle",
-      progress: 0,
-      title: "Connecting",
-      subtitle: "Starting background worker…",
-    });
-
-    const es = new EventSource(`/api/jobs/${encodeURIComponent(jobId)}/events`);
-
-    es.addEventListener("job", (ev) => {
-      try {
-        const parsed = JSON.parse((ev as MessageEvent<string>).data) as JobEvent;
-        const step = formatStepLabel(parsed.stage_timings?.current_step);
-        const pct = Math.min(100, Math.max(0, parsed.progress_pct ?? 0));
-
-        if (parsed.status === "completed") {
-          es.close();
-          onJobFinishedRef.current(parsed);
-          const copy = describeJob(parsed, "completed", step);
-          setJobToast({
-            open: true,
-            jobId,
-            stage: "completed",
-            progress: 100,
-            title: copy.title,
-            subtitle: copy.subtitle,
-          });
-          return;
+    setJobStates((prev) => {
+      let changed = false;
+      const next: Record<string, JobToastState> = {};
+      for (const id of Object.keys(prev)) {
+        if (activeIds.has(id)) {
+          next[id] = prev[id];
+        } else {
+          changed = true;
         }
-
-        if (parsed.status === "failed" || parsed.status === "cancelled") {
-          es.close();
-          onJobFinishedRef.current(parsed);
-          const copy = describeJob(parsed, "error", step);
-          setJobToast({
-            open: true,
-            jobId,
-            stage: "error",
-            progress: pct,
-            title: copy.title,
-            subtitle: copy.subtitle,
-          });
-          return;
-        }
-
-        const copy = describeJob(parsed, "active", step);
-        setJobToast({
-          open: true,
-          jobId,
-          stage: stageForProgress(pct),
-          progress: pct,
-          title: copy.title,
-          subtitle: copy.subtitle,
-        });
-      } catch {
-        es.close();
-        setJobToast((prev) => ({
-          ...prev,
-          open: true,
-          stage: "error",
-          title: "Job Stream Error",
-          subtitle: "Failed to parse job progress event.",
-        }));
       }
+      return changed ? next : prev;
     });
 
-    es.onerror = () => {
-      es.close();
-      setJobToast((prev) => {
-        if (prev.stage === "completed") return prev;
-        return {
-          ...prev,
-          open: true,
-          stage: "error",
-          title: "Connection Lost",
-          subtitle: "Lost connection to job stream.",
-        };
-      });
-    };
+    // Open an EventSource for each newly added job
+    for (const job of activeJobs) {
+      const id = job.id;
+      if (map.has(id)) continue;
 
+      setJobStates((prev) => ({
+        ...prev,
+        [id]: {
+          open: true,
+          jobId: id,
+          stage: "idle",
+          progress: 0,
+          title: job.label || "Connecting",
+          subtitle: "Queued…",
+          isRunning: false,
+        },
+      }));
+
+      const es = new EventSource(`/api/jobs/${encodeURIComponent(id)}/events`);
+      map.set(id, es);
+
+      es.addEventListener("job", (ev) => {
+        try {
+          const parsed = JSON.parse((ev as MessageEvent<string>).data) as JobEvent;
+          const step = formatStepLabel(parsed.stage_timings?.current_step);
+          const pct = Math.min(100, Math.max(0, parsed.progress_pct ?? 0));
+
+          if (parsed.status === "completed") {
+            es.close();
+            map.delete(id);
+            const copy = describeJob(parsed, "completed", step);
+            setTerminalToast({
+              open: true,
+              jobId: id,
+              stage: "completed",
+              progress: 100,
+              title: copy.title,
+              subtitle: copy.subtitle,
+            });
+            onJobFinishedRef.current(parsed);
+            return;
+          }
+
+          if (parsed.status === "failed" || parsed.status === "cancelled") {
+            es.close();
+            map.delete(id);
+            const copy = describeJob(parsed, "error", step);
+            setTerminalToast({
+              open: true,
+              jobId: id,
+              stage: "error",
+              progress: pct,
+              title: copy.title,
+              subtitle: copy.subtitle,
+            });
+            onJobFinishedRef.current(parsed);
+            return;
+          }
+
+          const isQueued = parsed.status === "pending" || parsed.stage === "queued";
+          const copy = describeJob(parsed, "active", isQueued ? (step ?? "Queued…") : step);
+          setJobStates((prev) => ({
+            ...prev,
+            [id]: {
+              open: true,
+              jobId: id,
+              stage: isQueued ? "idle" : stageForProgress(pct),
+              progress: pct,
+              title: copy.title,
+              subtitle: copy.subtitle,
+              isRunning: !isQueued,
+            },
+          }));
+        } catch {
+          es.close();
+          map.delete(id);
+          setTerminalToast({
+            open: true,
+            jobId: id,
+            stage: "error",
+            progress: 0,
+            title: "Job Stream Error",
+            subtitle: "Failed to parse job progress event.",
+          });
+        }
+      });
+
+      es.onerror = () => {
+        es.close();
+        map.delete(id);
+        setJobStates((prev) => {
+          const cur = prev[id];
+          if (!cur || cur.stage === "completed") return prev;
+          return {
+            ...prev,
+            [id]: {
+              ...cur,
+              open: true,
+              stage: "error",
+              title: "Connection Lost",
+              subtitle: "Lost connection to job stream.",
+              isRunning: false,
+            },
+          };
+        });
+      };
+    }
+  }, [activeJobs]);
+
+  useEffect(() => {
+    const map = esMapRef.current;
     return () => {
-      es.close();
+      for (const es of map.values()) {
+        es.close();
+      }
+      map.clear();
     };
-  }, [jobId]);
+  }, []);
+
+  const activeList = activeJobs
+    .map((j) => jobStates[j.id])
+    .filter((s): s is JobToastState => Boolean(s));
+  const displayedJob: JobToastState | null =
+    activeList.find((s) => s.isRunning) ?? activeList[0] ?? terminalToast;
+  const queuedCount = activeJobs.length > 1 ? activeJobs.length - 1 : 0;
+  const toastOpen = Boolean(displayedJob?.open);
 
   return (
     <>
       <TapeReelToast
-        open={jobToast.open}
-        stage={jobToast.stage}
-        progress={jobToast.progress}
-        title={jobToast.title}
-        subtitle={jobToast.subtitle}
+        open={toastOpen}
+        stage={displayedJob?.stage ?? "idle"}
+        progress={displayedJob?.progress ?? 0}
+        title={displayedJob?.title ?? "Starting"}
+        subtitle={displayedJob?.subtitle}
         accentColor={accent}
         autoDismissMs={1800}
-        onDismiss={() => setJobToast((prev) => ({ ...prev, open: false }))}
+        queuedCount={queuedCount}
+        onDismiss={() => {
+          if (activeJobs.length === 0) {
+            setTerminalToast((prev) => (prev ? { ...prev, open: false } : null));
+          }
+        }}
       />
 
       {toasts.length > 0 && (
         <div
           aria-live="polite"
           className={`pointer-events-none fixed left-1/2 z-50 flex w-[392px] max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col gap-2 transition-[top] duration-200 ${
-            jobToast.open ? "top-[148px]" : "top-[68px]"
+            toastOpen ? "top-[148px]" : "top-[68px]"
           }`}
         >
           <style href="wavecraft-floating-toast-stack" precedence="default">

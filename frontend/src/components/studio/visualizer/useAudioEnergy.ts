@@ -37,7 +37,7 @@ export function useAudioEnergy({
   getAnalyser,
   isPlaying,
   audioReactive,
-  reactivity,
+  reactivity: _reactivity,
   spatialMode = "off",
   active = true,
 }: UseAudioEnergyOptions): {
@@ -69,8 +69,8 @@ export function useAudioEnergy({
     bins: EMPTY_BINS,
   });
 
-  const optsRef = useRef({ getAnalyser, isPlaying, audioReactive, reactivity, spatialMode });
-  optsRef.current = { getAnalyser, isPlaying, audioReactive, reactivity, spatialMode };
+  const optsRef = useRef({ getAnalyser, isPlaying, audioReactive, spatialMode });
+  optsRef.current = { getAnalyser, isPlaying, audioReactive, spatialMode };
 
   const sample = useCallback((): AudioEnergySnapshot => {
     const now = performance.now();
@@ -83,7 +83,6 @@ export function useAudioEnergy({
       getAnalyser: readAnalyser,
       isPlaying: playing,
       audioReactive: reactive,
-      reactivity: gain,
       spatialMode: spMode,
     } = optsRef.current;
     const frame = energyRef.current;
@@ -149,11 +148,10 @@ export function useAudioEnergy({
     const midEnd = Math.max(bassEnd + 4, Math.floor(count * 0.22));
     const trebleEnd = Math.max(midEnd + 8, Math.floor(count * 0.65));
 
-    const scale = Math.max(0.5, Math.min(1.5, gain));
-    const rawSubBass = clamp01(avgRange(bins, 0, subBassEnd) * 1.3 * scale);
-    const rawBass = clamp01(avgRange(bins, 0, bassEnd) * 1.25 * scale);
-    const rawMid = clamp01(avgRange(bins, bassEnd, midEnd) * 1.3 * scale);
-    const rawHigh = clamp01(avgRange(bins, midEnd, trebleEnd) * 1.45 * scale);
+    const rawSubBass = clamp01(avgRange(bins, 0, subBassEnd) * 1.3);
+    const rawBass = clamp01(avgRange(bins, 0, bassEnd) * 1.25);
+    const rawMid = clamp01(avgRange(bins, bassEnd, midEnd) * 1.3);
+    const rawHigh = clamp01(avgRange(bins, midEnd, trebleEnd) * 1.45);
     const rawOverall = clamp01(rawBass * 0.45 + rawMid * 0.35 + rawHigh * 0.2);
 
     const smooth = (cur: number, target: number) =>

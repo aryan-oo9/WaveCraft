@@ -296,9 +296,17 @@ async def post_chat_turn(
             else:
                 async with acquire_chat_llm_lease(settings) as lease_acquired:
                     if not lease_acquired:
-                        yield _sse_event("status", {"stage": "gpu_busy"})
-                    else:
-                        yield _sse_event("status", {"stage": "loading_model"})
+                        busy_msg = (
+                            "GPU busy with background audio task — please retry in a moment."
+                        )
+                        yield _sse_event("status", {"stage": "gpu_busy", "detail": busy_msg})
+                        yield _sse_event(
+                            "error",
+                            {"code": "gpu_busy", "detail": busy_msg, "retryable": True},
+                        )
+                        yield _sse_event("done", {"ok": False, "retryable": True})
+                        return
+                    yield _sse_event("status", {"stage": "loading_model"})
 
                     yield _sse_event("status", {"stage": "planning"})
                     candidate_ids = [str(p.id) for p in presets]

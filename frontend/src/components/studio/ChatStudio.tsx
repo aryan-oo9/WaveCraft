@@ -586,27 +586,29 @@ function RecipeCard({ recipe, active, fresh, busy, onRevert, onPreview, onRender
       <div className="min-h-0 overflow-hidden">
         <section
           aria-label={`Recipe: ${title}`}
-          className={`cs-panel mt-2 rounded-xl p-3 ${fresh ? "cs-sheen" : ""}`}
+          className={`cs-panel relative mt-2 overflow-hidden rounded-xl p-3 ${fresh ? "cs-sheen" : ""}`}
           style={active ? { borderColor: "color-mix(in srgb, var(--cs-accent) 32%, transparent)" } : undefined}
         >
-          <header className="flex items-center gap-2">
+          {active && (
+            <span
+              className="absolute right-0 top-0 flex h-6 items-center gap-1 rounded-bl-xl px-2.5 text-[10.5px] font-semibold"
+              style={{ backgroundColor: "var(--cs-accent)", color: "#050608" }}
+            >
+              <Check size={11} strokeWidth={2.5} /> Active
+            </span>
+          )}
+          <header className={`flex items-center gap-2 ${active ? "pr-16" : ""}`}>
             <SlidersHorizontal size={14} style={{ color: "var(--cs-accent)" }} />
             <h3 className="min-w-0 flex-1 truncate text-[13px] font-semibold text-white/90">{title}</h3>
-            {active ? (
-              <span className="cs-primary flex h-5 items-center gap-1 rounded-full px-2 text-[10px] font-medium">
-                <Check size={10} /> Active
-              </span>
-            ) : (
-              onRevert && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => onRevert(recipe.version_id)}
-                  className="cs-ghost cs-focus flex h-6 items-center gap-1 rounded-md px-2 text-[11px]"
-                >
-                  <RotateCcw size={11} /> Restore
-                </button>
-              )
+            {!active && onRevert && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onRevert(recipe.version_id)}
+                className="cs-ghost cs-focus flex h-6 items-center gap-1 rounded-md px-2 text-[11px]"
+              >
+                <RotateCcw size={11} /> Restore
+              </button>
             )}
           </header>
 
@@ -652,11 +654,16 @@ function RecipeCard({ recipe, active, fresh, busy, onRevert, onPreview, onRender
             <button type="button" onClick={() => onPreview(recipe.version_id)} className={`cs-ghost ${button} bg-white/[0.06]`}>
               <Play size={12} /> Preview 30s
             </button>
-            <button type="button" onClick={() => onRender(recipe.version_id)} className={`cs-primary ${button}`}>
+            <button
+              type="button"
+              onClick={() => onRender(recipe.version_id)}
+              style={{ backgroundColor: "var(--cs-accent)", color: "#050608" }}
+              className={`${button} font-semibold transition duration-150 hover:brightness-110 active:scale-[0.98]`}
+            >
               <Download size={12} /> Render Full
             </button>
             <button type="button" onClick={() => onTweak(recipe.version_id, recipe.params)} className={`cs-ghost ${button} ml-auto border border-white/[0.08]`}>
-              <SlidersHorizontal size={12} /> Tweak in Knobs
+              <SlidersHorizontal size={12} style={{ color: "var(--cs-accent)" }} /> Tweak in Knobs
             </button>
           </footer>
         </section>
@@ -933,7 +940,7 @@ export function ChatStudio(props: ChatStudioProps) {
   return (
     <div
       ref={rootRef}
-      className="cs-root cs-surface flex h-full min-h-0 w-full flex-col overflow-hidden rounded-2xl text-white antialiased"
+      className="cs-root flex h-full min-h-0 w-full flex-col overflow-hidden bg-transparent text-white antialiased"
       style={{ "--cs-accent": activeAccent, "--cs-deep": palette.deep, paddingBottom: bottomInset } as CSSProperties}
       onKeyDown={(e) => {
         if (e.key === "Escape" && isStreaming) onCancelStream?.();
@@ -941,8 +948,8 @@ export function ChatStudio(props: ChatStudioProps) {
     >
       <style>{STYLES}</style>
 
-      <header className="flex h-10 shrink-0 items-center gap-2.5 border-b border-white/[0.07] px-3">
-        <span className="truncate text-xs font-semibold tracking-wide text-white/80">AI Remix Studio</span>
+      <header className="flex h-10 shrink-0 items-center gap-2.5 border-b border-white/[0.06] px-1">
+        <span className="truncate text-[13px] font-semibold tracking-wide text-white/90">Sound Buddy</span>
         <HealthPill health={health} model={localModelName} onWarm={onWarmModel} />
         <div className="ml-auto flex items-center gap-1">
           <button
@@ -978,8 +985,11 @@ export function ChatStudio(props: ChatStudioProps) {
                 return (
                   <div key={m.id} className="cs-rise flex justify-end" style={{ animationDelay: `${delay}ms` }}>
                     <p
-                      className="max-w-[78%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md border bg-[#0f1116] px-3.5 py-2 text-sm leading-6 text-white/90"
-                      style={{ borderColor: "color-mix(in srgb, var(--cs-accent) 26%, transparent)" }}
+                      className="max-w-[78%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md border px-3.5 py-2 text-sm leading-6 text-white/95"
+                      style={{
+                        backgroundColor: "color-mix(in srgb, var(--cs-accent) 14%, #12151d)",
+                        borderColor: "color-mix(in srgb, var(--cs-accent) 28%, #1e2330)",
+                      }}
                     >
                       {m.content}
                     </p>

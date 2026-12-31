@@ -33,6 +33,7 @@ from app.schemas.remix_api import (
     RemixCreateRequest,
     RemixCreateResponse,
     RemixRead,
+    RemixRenameRequest,
 )
 
 router = APIRouter(prefix="/api", tags=["remixes"])
@@ -302,6 +303,25 @@ def get_remix(remix_id: UUID, db: Annotated[Session, Depends(get_db)]) -> Remix:
     )
     if remix is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Remix not found")
+    return remix
+
+
+@router.patch("/remixes/{remix_id}", response_model=RemixRead)
+def rename_remix(
+    remix_id: UUID,
+    body: RemixRenameRequest,
+    db: Annotated[Session, Depends(get_db)],
+) -> Remix:
+    remix = db.scalar(
+        select(Remix).options(selectinload(Remix.render)).where(Remix.id == remix_id)
+    )
+    if remix is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Remix not found")
+    next_intent = dict(remix.intent or {})
+    next_intent["custom_name"] = body.name
+    remix.intent = next_intent
+    db.commit()
+    db.refresh(remix)
     return remix
 
 

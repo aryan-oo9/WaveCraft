@@ -27,6 +27,7 @@ from app.core.config import get_settings
 from app.core.storage import LocalDiskStorage
 from app.db.models import Job, JobStage, Render, Track, TrackStem
 from app.db.session import SessionLocal
+from app.db.song_dna import update_song_dna
 from app.schemas.remix import RemixPlan
 from app.services.gpu_lease import gpu_worker_lease
 from app.services.itunes_metadata import enrich_track_metadata
@@ -158,10 +159,14 @@ def analyze_track_job(job_id_str: str) -> None:
                 _mark_cancelled(db, redis_client, job, track)
                 return
 
-            existing_meta = (track.song_dna or {}).get("metadata")
-            if existing_meta is not None and "metadata" not in song_dna:
-                song_dna["metadata"] = existing_meta
-            track.song_dna = song_dna
+            def _merge_analysis_dna(fresh_dna: dict[str, Any]) -> None:
+                merged = {**fresh_dna, **song_dna}
+                if "metadata" in fresh_dna and "metadata" not in song_dna:
+                    merged["metadata"] = fresh_dna["metadata"]
+                fresh_dna.clear()
+                fresh_dna.update(merged)
+
+            update_song_dna(db, track.id, _merge_analysis_dna, commit=False)
             track.waveform_peaks = {"peaks": peaks, "count": len(peaks)}
             track.sample_rate = sr
             track.channels = channels
@@ -294,12 +299,12 @@ def separate_stems_job(job_id_str: str, model_name: str = DEFAULT_STEM_MODEL) ->
                     )
                 )
 
-            track.stems_cached = True
             if track.song_dna is not None:
-                dna = dict(track.song_dna)
-                dna["vocal_ratio"] = result.vocal_ratio
-                track.song_dna = dna
-                flag_modified(track, "song_dna")
+                def _merge_stems_dna(fresh_dna: dict[str, Any]) -> None:
+                    fresh_dna["vocal_ratio"] = result.vocal_ratio
+
+                update_song_dna(db, track.id, _merge_stems_dna, commit=False)
+            track.stems_cached = True
 
             timings = dict(job.stage_timings or {})
             timings.update(
@@ -419,14 +424,6 @@ def analyze_structure_job(job_id_str: str) -> None:
                 _mark_cancelled(db, redis_client, job, track)
                 return
 
-            dna = dict(track.song_dna or {})
-            dna["structure_version"] = STRUCTURE_VERSION
-            dna["segments"] = struct_data["segments"]
-            dna["downbeats"] = struct_data["downbeats"]
-            dna["beat_times"] = struct_data["beats"]
-            if not dna.get("bpm_overridden") and struct_data.get("bpm"):
-                dna["bpm"] = struct_data["bpm"]
-
             chorus_seg = next(
                 (
                     s
@@ -436,11 +433,18 @@ def analyze_structure_job(job_id_str: str) -> None:
                 ),
                 None,
             )
-            if chorus_seg is not None:
-                dna["preview_start_sec"] = round(float(chorus_seg["start"]), 2)
 
-            track.song_dna = dna
-            flag_modified(track, "song_dna")
+            def _merge_structure_dna(fresh_dna: dict[str, Any]) -> None:
+                fresh_dna["structure_version"] = STRUCTURE_VERSION
+                fresh_dna["segments"] = struct_data["segments"]
+                fresh_dna["downbeats"] = struct_data["downbeats"]
+                fresh_dna["beat_times"] = struct_data["beats"]
+                if not fresh_dna.get("bpm_overridden") and struct_data.get("bpm"):
+                    fresh_dna["bpm"] = struct_data["bpm"]
+                if chorus_seg is not None:
+                    fresh_dna["preview_start_sec"] = round(float(chorus_seg["start"]), 2)
+
+            update_song_dna(db, track.id, _merge_structure_dna, commit=False)
 
             timings = dict(job.stage_timings or {})
             timings["structure"] = elapsed
@@ -541,10 +545,10 @@ def transcribe_lyrics_job(
             out_json = storage.resolve_key(
                 storage.layer_key(track.id, "lyrics")
             ).with_suffix(".json")
-            dna = dict(track.song_dna or {})
+            initial_dna = track.song_dna or {}
             hint_sec = (
-                float(dna["preview_start_sec"])
-                if dna.get("preview_start_sec") is not None
+                float(initial_dna["preview_start_sec"])
+                if initial_dna.get("preview_start_sec") is not None
                 else None
             )
 
@@ -579,9 +583,12 @@ def transcribe_lyrics_job(
                 "wall_time_sec": raw.get("wall_time_sec"),
                 "cues": cues,
             }
-            save_lyrics_source(dna, "wc", wc_payload, make_active=True)
-            track.song_dna = dna
-            flag_modified(track, "song_dna")
+            update_song_dna(
+                db,
+                track.id,
+                lambda fresh_dna: save_lyrics_source(fresh_dna, "wc", wc_payload, make_active=True),
+                commit=False,
+            )
 
             timings = dict(job.stage_timings or {})
             if raw.get("wall_time_sec") is not None:
@@ -606,7 +613,7 @@ def transcribe_lyrics_job(
                 "Transcribed %d lyric cues for track %s (lang=%s, p=%.3f)",
                 len(cues),
                 track.id,
-                dna["lyrics"]["detected_language"],
+                wc_payload["detected_language"],
                 lang_prob,
             )
         except Exception as exc:

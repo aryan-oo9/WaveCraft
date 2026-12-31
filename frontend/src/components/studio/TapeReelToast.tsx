@@ -17,6 +17,7 @@ export interface TapeReelToastProps {
   subtitle?: string;
   accentColor?: string;
   autoDismissMs?: number;
+  queuedCount?: number;
   onDismiss?: () => void;
 }
 
@@ -280,6 +281,7 @@ export function TapeReelToast({
   subtitle: subtitleProp,
   accentColor = "#10b981",
   autoDismissMs = 1800,
+  queuedCount = 0,
   onDismiss,
 }: TapeReelToastProps) {
   const uid = `trt${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
@@ -554,6 +556,17 @@ export function TapeReelToast({
               {active && (
                 <span aria-hidden="true" className="shrink-0 text-[10.5px] tabular-nums text-zinc-200">
                   {displayPercent}%
+                </span>
+              )}
+              {queuedCount > 0 && !completed && !failed && (
+                <span
+                  className="shrink-0 rounded px-1.5 py-0.5 text-[9.5px] font-medium tabular-nums"
+                  style={{
+                    backgroundColor: `color-mix(in srgb, ${accentColor} 18%, transparent)`,
+                    color: accentColor,
+                  }}
+                >
+                  +{queuedCount} queued
                 </span>
               )}
             </div>

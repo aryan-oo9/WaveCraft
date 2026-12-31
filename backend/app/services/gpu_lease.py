@@ -77,14 +77,15 @@ def release_lease_sync(redis_url: str, owner: str) -> None:
 def gpu_worker_lease(
     settings: Settings | None = None,
     ttl_sec: int = 600,
-    wait_sec: float = 5.0,
+    wait_sec: float = 45.0,
 ) -> Iterator[bool]:
-    """Hold GPU lease during heavy CUDA worker jobs and unload Ollama first."""
+    """Hold GPU lease during heavy CUDA worker jobs and unload Ollama safely."""
     cfg = settings or get_settings()
     owner = f"gpu_worker:{uuid.uuid4()}"
     acquired = acquire_lease_sync(cfg.redis_url, owner, ttl_sec=ttl_sec, wait_sec=wait_sec)
     try:
-        OllamaProvider(cfg).unload_sync()
+        if acquired or not is_gpu_busy(cfg.redis_url):
+            OllamaProvider(cfg).unload_sync()
         yield acquired
     finally:
         if acquired:

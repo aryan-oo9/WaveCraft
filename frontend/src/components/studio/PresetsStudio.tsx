@@ -146,7 +146,7 @@ const STYLES = `
 }
 `;
 
-const PANEL = "rounded-xl border border-white/[0.07] bg-[#0a0b0f]";
+const PANEL = "bg-transparent";
 const FOCUS = "outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)]";
 const FLAT_BUTTON = `inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-white/[0.07] bg-[#0f1117] text-zinc-200 transition duration-150 hover:border-white/[0.16] hover:brightness-125 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 ${FOCUS}`;
 
@@ -535,7 +535,7 @@ function UtilityStrip({
   const half = scaledBpm(0.5);
   const double = scaledBpm(2);
 
-  const label = "shrink-0 text-[11px] font-medium text-[#9ca3af]";
+  const label = "shrink-0 text-[12.5px] font-semibold tracking-wide text-[var(--accent)]";
   const glassBtn =
     `relative inline-flex h-8 w-full items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg px-3 text-[11.5px] font-medium text-zinc-100 transition duration-150 hover:brightness-115 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 ${FOCUS}`;
   const smallBtn = `${FLAT_BUTTON} h-7 px-2.5 text-[11px]`;
@@ -729,7 +729,7 @@ function PreviewPlayer({
           {loading ? (
             <Spinner />
           ) : (
-            <svg viewBox="0 0 12 12" className="size-3" fill="currentColor" aria-hidden="true">
+            <svg viewBox="0 0 12 12" className="size-3 text-[var(--accent)]" fill="currentColor" aria-hidden="true">
               {playing ? <path d="M3 2h2.2v8H3zM6.8 2H9v8H6.8z" /> : <path d="M3.5 2 10 6l-6.5 4z" />}
             </svg>
           )}
@@ -826,15 +826,22 @@ export function PresetsStudio(props: PresetsStudioProps) {
     <div className="ps-root flex h-full min-h-0 w-full flex-col font-sans text-white antialiased" style={{ "--accent": accent } as CssVars}>
       <style href="wavecraft-presets-studio" precedence="default">{STYLES}</style>
 
-      <div className="flex min-h-0 flex-1 gap-3">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_268px] grid-rows-[minmax(0,1fr)_auto]">
+        {/* Top-left: Preset poster carousel */}
+        <div className="relative flex min-h-0 min-w-0 flex-col pb-3 pr-3">
           <PosterCarousel presets={presets} activeId={selected?.id} onSelectPreset={onSelectPreset} />
-          <UtilityStrip {...props} />
+          {/* Vertical arm of the floating inverted-T (⊥), rising from the junction with a 24px top gap */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-0 right-0 top-6 w-px"
+            style={{ backgroundColor: tint(accent, 28) }}
+          />
         </div>
 
-        <aside aria-label="Preset inspector" className={`${PANEL} flex min-h-0 w-[260px] shrink-0 flex-col overflow-hidden`}>
+        {/* Top-right: Preset inspector + inline preview player */}
+        <aside aria-label="Preset inspector" className="flex min-h-0 flex-col overflow-hidden pb-3 pl-3">
           <div key={selected?.id ?? "empty"} className="ps-in flex min-h-0 flex-1 flex-col">
-            <div className="relative h-[196px] shrink-0 overflow-hidden bg-[#0f1117]">
+            <div className="relative h-[184px] shrink-0 overflow-hidden rounded-lg bg-[#0f1117]">
               {selected?.imageUrl ? (
                 <img
                   src={selected.imageUrl}
@@ -865,19 +872,19 @@ export function PresetsStudio(props: PresetsStudioProps) {
               />
             </div>
 
-            <div className="relative z-10 -mt-7 mt-auto flex min-h-0 flex-col px-4 pb-3 pt-0">
-              <header className="mb-3 shrink-0">
+            <div className="relative z-10 -mt-7 mt-auto flex min-h-0 flex-col px-1.5 pb-2 pt-0">
+              <header className="mb-2.5 shrink-0">
                 <h3 className="truncate text-[16px] font-bold leading-tight text-white">
                   {selected?.name ?? "No preset"}
                 </h3>
-                <p className="mt-1.5 text-[12px] leading-snug text-zinc-400">
+                <p className="mt-1 text-[12px] leading-snug text-zinc-400">
                   {selected?.description ?? "Add a preset to see its settings here."}
                 </p>
               </header>
 
               <dl className="max-h-full divide-y divide-white/[0.06] overflow-y-auto border-y border-white/[0.06] py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {selected?.settings.map((setting, index) => (
-                  <div key={`${setting.label}-${index}`} className="flex items-baseline justify-between gap-3 py-1.5 text-[12px]">
+                  <div key={`${setting.label}-${index}`} className="flex items-baseline justify-between gap-3 py-1 text-[12px]">
                     <dt className="shrink-0 text-[#9ca3af]">{setting.label}</dt>
                     <dd className="min-w-0 text-right text-white">{setting.value}</dd>
                   </div>
@@ -886,30 +893,48 @@ export function PresetsStudio(props: PresetsStudioProps) {
             </div>
           </div>
 
-          <div className="shrink-0 px-4 pb-4">
+          <div className="shrink-0 px-1.5 pt-1">
             <PreviewPlayer {...props} />
-
-            <div className="flex flex-col gap-2">
-              <button type="button" className={`${action} !border-white/[0.14] !bg-transparent hover:!border-white/[0.28]`} disabled={!selected || previewLoading} aria-busy={previewLoading} onClick={onPreview}>
-                {previewLoading && <Spinner />}
-                Preview 30s
-              </button>
-              <button type="button" className={action} disabled={!selected} onClick={onTweakInKnobs}>
-                Tweak in Knobs
-              </button>
-              <button
-                type="button"
-                disabled={!selected || renderingFull}
-                aria-busy={renderingFull}
-                onClick={onRenderFull}
-                className={`ps-sheen inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md bg-[var(--accent)] text-[12.5px] font-semibold text-[#050608] transition duration-200 hover:brightness-110 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white`}
-              >
-                {renderingFull && <Spinner />}
-                {renderingFull ? "Rendering…" : "Render Full"}
-              </button>
-            </div>
           </div>
         </aside>
+
+        {/* Bottom-left: Utility strip (left horizontal arm of ⊥ meets junction on right) */}
+        <div className="relative flex min-w-0 flex-col justify-center pr-3 pt-3">
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-6 right-0 top-0 h-px"
+            style={{ backgroundColor: tint(accent, 28) }}
+          />
+          <UtilityStrip {...props} />
+        </div>
+
+        {/* Bottom-right: Action buttons (right horizontal arm of ⊥ meets junction on left) */}
+        <div className="relative flex flex-col justify-center gap-2 pl-3 pt-3">
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-0 right-6 top-0 h-px"
+            style={{ backgroundColor: tint(accent, 28) }}
+          />
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" className={`${action} !border-white/[0.14] !bg-transparent hover:!border-white/[0.28]`} disabled={!selected || previewLoading} aria-busy={previewLoading} onClick={onPreview}>
+              {previewLoading && <Spinner />}
+              Preview 30s
+            </button>
+            <button type="button" className={action} disabled={!selected} onClick={onTweakInKnobs}>
+              Tweak in Knobs
+            </button>
+          </div>
+          <button
+            type="button"
+            disabled={!selected || renderingFull}
+            aria-busy={renderingFull}
+            onClick={onRenderFull}
+            className={`ps-sheen inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md bg-[var(--accent)] text-[12.5px] font-semibold text-[#050608] transition duration-200 hover:brightness-110 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white`}
+          >
+            {renderingFull && <Spinner />}
+            {renderingFull ? "Rendering…" : "Render Full"}
+          </button>
+        </div>
       </div>
     </div>
   );

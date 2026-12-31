@@ -47,6 +47,7 @@ from app.core.config import Settings, get_settings
 from app.core.storage import LocalDiskStorage
 from app.db.models import Job, JobStage, Track, TrackStem
 from app.db.session import get_db
+from app.db.song_dna import update_song_dna
 from app.schemas.remix_api import TrackBpmUpdateRequest
 from app.schemas.tracks import SeparateStemsResponse, TrackRead, TrackUploadResponse
 from app.services.itunes_metadata import (
@@ -637,15 +638,19 @@ def fetch_official_lyrics(
         "sync_offset_sec": 0.0,
         "cues": result["cues"],
     }
-    sources = save_lyrics_source(dna, "official", lyrics_payload, make_active=True)
-    track.song_dna = dna
-    flag_modified(track, "song_dna")
-    db.commit()
+    sources_holder: dict[str, Any] = {}
+
+    def _merge_official_lyrics(fresh_dna: dict[str, Any]) -> None:
+        sources_holder["sources"] = save_lyrics_source(
+            fresh_dna, "official", lyrics_payload, make_active=True
+        )
+
+    update_song_dna(db, track_id, _merge_official_lyrics)
     return {
         "source": "lrclib",
         "active_source": "official",
         "lyrics": lyrics_payload,
-        "lyrics_sources": sources,
+        "lyrics_sources": sources_holder.get("sources", {}),
     }
 
 
@@ -815,20 +820,29 @@ def romanize_track_lyrics(
     )
 
     updated_by_id = {int(c["id"]): c for c in updated_subset}
-    lyrics["cues"] = [updated_by_id.get(int(c["id"]), c) for c in cues]
-    save_lyrics_source(
-        dna, target_source, lyrics, make_active=(target_source == active_source)
-    )
-    track.song_dna = dna
-    flag_modified(track, "song_dna")
-    db.commit()
+    result_holder: dict[str, Any] = {}
+
+    def _merge_romanized_lyrics(fresh_dna: dict[str, Any]) -> None:
+        fresh_sources, fresh_active = get_lyrics_sources(fresh_dna)
+        fresh_lyrics = dict(
+            fresh_sources.get(target_source)
+            or ({} if source else (fresh_dna.get("lyrics") or {}))
+        )
+        fresh_cues = list(fresh_lyrics.get("cues") or cues)
+        fresh_lyrics["cues"] = [updated_by_id.get(int(c["id"]), c) for c in fresh_cues]
+        save_lyrics_source(
+            fresh_dna, target_source, fresh_lyrics, make_active=(target_source == fresh_active)
+        )
+        result_holder["lyrics"] = fresh_lyrics
+
+    update_song_dna(db, track_id, _merge_romanized_lyrics)
     return {
         "cached": False,
         "status": rom_status,
         "source": target_source,
         "translated_count": translated_count,
         "untranslated_count": untranslated_count,
-        "lyrics": lyrics,
+        "lyrics": result_holder.get("lyrics", lyrics),
     }
 
 

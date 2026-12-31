@@ -25,13 +25,19 @@ Full DAWs like FL Studio or Ableton have a steep learning curve for casual liste
 
 ## What You Can Do
 
+- **Studio Workspace & Remix Collection:** Floating 4-tab layout (`Presets`, `Chat`, `Knobs`, `Info`), Song DNA & stem diagnostics, anchored `Upload Track` popover, safe delete on `Now Playing`, `Custom Remix` auto-numbering with `Rename` / `Delete`, flush `Loaded` / `Completed` edition strips, and a floating transport dock with `Original ↔ Remix` toggling and 3-state Loop (`Off` / `Once` / `Continue`).
 - **15 Song-Adaptive Presets:** *Slowed + Reverb*, *Lo-Fi Chill*, *Instrumental Only*, *Speed Up*, *Gentle Reverb*, *Nightcore*, *In Another Room*, *Underwater*, *Old Radio*, *Late Night Drive*, *Sad / Heartbreak*, *Gym / Bass Boost*, *Vocal Focus*, *Phonk / Drift*, and *Club / DJ Edit*—each resolving dynamically to the track's BPM, bass ratio, and drum density.
 - **Offline AI Remix Chat (`qwen3:4b`, English & Hinglish):** Ask for tweaks in plain English or Hinglish (*"thoda slowed aur dreamy reverb kar de"*, *"bass aur heavy"*). Changes apply as atomic, reversible recipe diffs with full thread history and undo/revert.
 - **43-Control Hardware-Style DSP Rack & Recipe JSON:** Fine-tune **37 numeric knobs + 6 categorical modes** (Abbey Road wet-send reverb, BPM-synced filtered delay, chorus/wobble, 4D/8D stereo-preserving panning, DJ filter sweeps, sidechain pump, section-aware chorus boost, `-14 LUFS` true-peak mastering), or export/import validated Recipe JSON files (`<= 64 KB` cap + bounds clamping).
 - **Demucs 4-Stem Separation & Structure Detection:** Extract cached 24-bit FLAC stems (`vocals`, `drums`, `bass`, `other`) with `HTDemucs` (`demucs 4.1.0`) and detect beats, downbeats, and `intro/verse/chorus/outro` sections via `all-in-one-infer`.
-- **Multilingual Synced Lyrics (`LRCLIB` + `faster-whisper` + Romanization):** Tier-1 `LRCLIB` lookup and `.lrc` import/export, Tier-2 `faster-whisper` (`large-v3-turbo` / `large-v3`) vocal transcription across 25+ languages with tempo-scaled cues, and optional batched Groq romanization/translation.
-- **Live A/B Player & Reel-to-Reel Job Progress:** Instant `Original ↔ Remix` toggling with tempo-aligned seeking, floating frosted transport dock, real-time SSE `TapeReelToast` progress, and lossless FLAC/WAV/MP3 (`320k`/`192k`) export.
-- **Content-Addressed Caching & Storage Hygiene:** Deduplicated `.flac` render hashing (`compute_render_hash`), preview-only LRU/TTL eviction (`25` clips / `7` days), and full database + disk cascade cleanup on track deletion.
+- **Multilingual Synced Lyrics (6 Kinetic Styles + Fullscreen):** `LRCLIB` official lyrics fetch, `faster-whisper` (`large-v3-turbo` / `large-v3`) vocal transcription across 25+ languages, batched Groq Hinglish/English translation, LRC/SRT import & export, and **6 visual styles** (`List`, `Focus`, `Bold Block`, `Typewriter`, `Karaoke Wipe`, `Dual Script`) with **Fullscreen mode** and scaled typography.
+- **4 Pure-Code WebGL Visualizer Scenes:**
+  - **Concert Stadium:** Reactive 3D liquid orb, 64-bar spectrum, spatial audio modes (`Off` / `Wide` / `4D` / `8D`), and stage moods.
+  - **Midnight Highway v2:** Procedural metallic GT coupe, ruby LED light bar, 3 chase cameras + Auto, 4 moods, pooled traffic, underpasses/tunnels, and speed synced to tempo, energy, and playback rate.
+  - **Rainy Cafe Window:** Pure GLSL procedural night street, 3-layer rain, and finger-traced glass lyrics with Devanagari support.
+  - **Sunday Meadow:** Procedural plush cat, headphones, Walkman reel animation synced to playback rate, swaying grass tufts, daisies, butterflies, and ladybug.
+  - Shared global controls (`Quality: Balanced/High`, `Lyrics Overlay`, `Fullscreen`, `Reduced Motion`, `Audio Reactivity`).
+- **Live A/B Player & Multi-Job Queue Progress:** Instant `Original ↔ Remix` toggling with tempo-aligned seeking, real-time SSE `TapeReelToast` progress with `+N queued` multi-job tracking, lossless FLAC/WAV/MP3 (`320k`/`192k`) export, and content-addressed `.flac` caching with preview-only LRU/TTL eviction.
 
 ---
 
@@ -56,13 +62,14 @@ flowchart LR
 - **Zero Reasoning Leakage (`ThinkFilter`):** Native Ollama `/api/chat` (`think: false`) paired with a streaming `<think>...</think>` chunk filter keeps Qwen3 chain-of-thought out of user-facing chat replies.
 - **Truthful Streamed Progress:** Rate-limited Demucs `tqdm` stderr capture (`>=2%` / `0.5s`) and `PROGRESS <pct> <step>` stdout parsing from `Popen` subprocesses replace coarse `20% → 100%` jumps with live SSE checkpoints.
 - **43/43 DSP Parity & Safe Imports:** Shared `PARAMS`/`MODES` registries keep all 37 knobs and 6 modes aligned across `RemixPlan`, `recipe_ops.py`, `ChatStudio`, and `KnobsConsole`, while `import-recipe` strips unknown keys and clamps values to safe bounds.
+- **Reliability & Concurrency:** Serialized `cpu` and `gpu` RQ workers, atomic `SELECT ... FOR UPDATE` `song_dna` sub-key merges (`update_song_dna`), guarded Redis GPU lease coordination between Demucs/Whisper/Structure and Ollama Chat, and multi-job frontend SSE tracking (`+N queued` tape-reel toast).
 - **Cache Deduplication Without Disk Bloat:** Content-addressed `.flac` caching enables instant `Preview 30s` hits while preview-only LRU/TTL eviction and `DELETE /api/tracks/{id}` directory cleanup prevent unbounded storage growth.
 
 ### Tech Stack
 
 | Layer | Technologies & Versions |
 | --- | --- |
-| **Frontend** | React `19.0`, TypeScript `5.7`, Vite `6.0`, Tailwind CSS `4.0`, `lucide-react`, `wavesurfer.js` `7.8` |
+| **Frontend** | React `19.0`, TypeScript `5.7`, Vite `6.0`, Tailwind CSS `4.0`, `three` `0.188.0`, `lucide-react`, `wavesurfer.js` `7.8` |
 | **Backend API & Workers** | FastAPI `0.168.4`, SQLAlchemy `2.1.10`, Alembic, Pydantic `2.14.4`, Redis `8.2.1`, RQ `3.1.0` |
 | **Database** | PostgreSQL `16` + `pgvector` `0.5.1` (`384-d` multilingual embeddings) |
 | **Audio & DSP** | `pedalboard` `0.9.26`, `librosa` `0.11.0`, `pyloudnorm` `0.2.0`, `soundfile` `0.14.0`, `soxr`, `mutagen` `1.48.1`, `ffmpeg` |
@@ -118,7 +125,7 @@ Open `http://localhost:5173`.
 
 ## Verification
 
-`94 passed` in `pytest -q`, `0 warnings, 0 errors` in `npx oxlint src`, clean `tsc -b && vite build`.
+`98 passed` in `pytest -q`, `0 warnings, 0 errors` in `npx oxlint src`, clean `npx tsc --noEmit` & `tsc -b && vite build`.
 
 ---
 

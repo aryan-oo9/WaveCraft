@@ -198,6 +198,7 @@ export interface IntentPayload {
   wobble?: string | null;
   warmth_drive?: string | null;
   stereo_feel?: string | null;
+  custom_name?: string | null;
 }
 
 export interface Preset {

@@ -332,6 +332,16 @@ export async function deleteRemix(remixId: string): Promise<void> {
   if (!res.ok) throw await parseError(res);
 }
 
+export async function renameRemix(remixId: string, name: string): Promise<RemixItem> {
+  const res = await fetch(`/api/remixes/${encodeURIComponent(remixId)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()) as RemixItem;
+}
+
 export function trackCoverUrl(trackId: string, version?: number | null): string {
   const base = `/api/tracks/${encodeURIComponent(trackId)}/cover`;
   return version ? `${base}?v=${encodeURIComponent(String(version))}` : base;

@@ -154,7 +154,7 @@ const CSS = `
 .wc-kw-root[data-mode=outro] .wc-kw-orb{opacity:.05}
 .wc-kw-cover{opacity:.05;filter:blur(64px);-webkit-mask-image:radial-gradient(closest-side,#000 20%,transparent);mask-image:radial-gradient(closest-side,#000 20%,transparent)}
 .wc-kw-stack{display:grid}.wc-kw-stack>*{grid-area:1/1;align-self:center;min-width:0}
-.wc-kw-line{position:relative;margin:0;text-align:center;text-wrap:balance;overflow-wrap:break-word;font-size:calc(clamp(2.25rem,4.6vw,4.25rem)*var(--kw-fit,1)*var(--kw-long,1));font-weight:700;user-select:none;transition:opacity 500ms ease}
+.wc-kw-line{position:relative;margin:0;text-align:center;text-wrap:balance;overflow-wrap:break-word;font-size:calc(clamp(2.25rem,4.6vw,4.25rem)*var(--kw-fit,1)*var(--kw-long,1)*var(--wc-lyric-scale,1));font-weight:700;user-select:none;transition:opacity 500ms ease}
 .wc-kw-latin{line-height:1.18}.wc-kw-indic{line-height:1.42}.wc-kw-arabic{line-height:1.68;font-family:'Noto Nastaliq Urdu',${SANS},system-ui,sans-serif}
 .wc-kw-w{--w-wipe:-14%;display:inline-block;padding:.14em .02em;margin:-.14em -.02em;transform-origin:50% 75%;transition:transform 220ms ${EASE};
 color:transparent;-webkit-text-fill-color:transparent;-webkit-background-clip:text;background-clip:text;
@@ -170,7 +170,7 @@ rgba(255,255,255,.28) calc(var(--w-wipe) + 10%))}
 .wc-kw-root[data-mode=outro] .wc-kw-current{opacity:.38}
 .wc-kw-leaving{animation:wc-kw-out 280ms ease-in forwards;pointer-events:none}
 .wc-kw-fade{animation:wc-kw-in 110ms linear both}
-.wc-kw-next{position:relative;border:0;background:none;padding:.3em .5em;font-family:inherit;color:#fff;text-align:center;text-wrap:balance;font-size:calc(clamp(1.1rem,1.9vw,1.55rem)*max(var(--kw-fit,1),.8));font-weight:500;line-height:1.5;opacity:.24;user-select:none;transition:opacity 200ms ease;animation:wc-kw-next 320ms ease both}
+.wc-kw-next{position:relative;border:0;background:none;padding:.3em .5em;font-family:inherit;color:#fff;text-align:center;text-wrap:balance;font-size:calc(clamp(1.1rem,1.9vw,1.55rem)*max(var(--kw-fit,1),.8)*var(--wc-lyric-scale,1));font-weight:500;line-height:1.5;opacity:.24;user-select:none;transition:opacity 200ms ease;animation:wc-kw-next 320ms ease both}
 .wc-kw-next[data-seek=true]{cursor:pointer}
 .wc-kw-next[data-seek=true]:hover,.wc-kw-next:focus-visible{opacity:.55}
 .wc-kw-next[dir=rtl]{line-height:2}

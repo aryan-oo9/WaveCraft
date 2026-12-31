@@ -18,8 +18,7 @@ export type VisualizerSceneId =
   | "spectrum-orbit"
   | "midnight-highway"
   | "rainy-cafe"
-  | "sunday-meadow"
-  | "dusk-silhouette";
+  | "sunday-meadow";
 
 export type VisualizerQuality = "balanced" | "high";
 
@@ -49,11 +48,6 @@ export const VISUALIZER_SCENES: ReadonlyArray<{
     id: "sunday-meadow",
     label: "Sunday Meadow",
     subtitle: "Sunlit hillside, Walkman & wildflowers",
-  },
-  {
-    id: "dusk-silhouette",
-    label: "Dusk Silhouette",
-    subtitle: "Minimalist twilight horizon & breath",
   },
 ];
 
@@ -92,21 +86,19 @@ export interface VisualizerSceneProps {
   highwayV2ShowReflections: boolean;
   highwayV2ShowBloom: boolean;
   highwayV2ShowFog: boolean;
-  highwayV2ReducedMotion: boolean;
   cafeNextLinePreview: boolean;
   cafeRainIntensity: RainIntensity;
   cafeAtmosphere: AtmospherePreset;
   cafeShowSill: boolean;
   cafeShowTraffic: boolean;
   cafeShowReflections: boolean;
-  cafeReducedMotion: boolean;
   meadowCatAnimations: boolean;
   meadowCharacterReactions: boolean;
   meadowWalkmanAnimation: boolean;
   meadowShowButterfly: boolean;
   meadowFloatingPetals: boolean;
   meadowWindAnimation: boolean;
-  meadowReducedMotion: boolean;
+  reducedMotion: boolean;
   accentColor: string;
   coverUrl: string | null;
   trackTitle: string;

@@ -194,10 +194,10 @@ const CSS = `
 .wc-tw-latin{font-family:${MONO},${NOTO},monospace;line-height:1.32}
 .wc-tw-indic{font-family:${MONO},${NOTO},system-ui,sans-serif;line-height:1.45}
 .wc-tw-arabic{font-family:'Noto Nastaliq Urdu','Noto Naskh Arabic',${MONO},system-ui,sans-serif;line-height:1.68}
-.wc-tw-past{font-size:calc(clamp(1.2rem,2.15vw,1.9rem)*var(--tw-fit,1));font-weight:500;opacity:var(--o);padding:.18em 0;transition:opacity 420ms ${EASE},color 160ms ease,text-shadow 200ms ease;user-select:none}
+.wc-tw-past{font-size:calc(clamp(1.2rem,2.15vw,1.9rem)*var(--tw-fit,1)*var(--wc-lyric-scale,1));font-weight:500;opacity:var(--o);padding:.18em 0;transition:opacity 420ms ${EASE},color 160ms ease,text-shadow 200ms ease;user-select:none}
 .wc-tw-past[role=button]{cursor:pointer}
 .wc-tw-past:hover,.wc-tw-past:focus-visible{opacity:.82;outline:none}
-.wc-tw-active{font-size:calc(clamp(1.65rem,3.1vw,2.75rem)*var(--tw-fit,1)*var(--tw-long,1));font-weight:600;user-select:none}
+.wc-tw-active{font-size:calc(clamp(1.65rem,3.1vw,2.75rem)*var(--tw-fit,1)*var(--tw-long,1)*var(--wc-lyric-scale,1));font-weight:600;user-select:none}
 .wc-tw-active[data-full=true]{text-shadow:0 0 24px color-mix(in srgb,var(--accent) 32%,transparent)}
 .wc-tw-rest{visibility:hidden}
 /* zero-width anchor: the cursor never takes layout space, so wrapping and letter shaping are unaffected */

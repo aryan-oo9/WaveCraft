@@ -3,9 +3,9 @@ import {
   Disc3,
   Languages,
   Upload,
-  X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ApiError,
   analyzeStructure,
@@ -24,6 +24,7 @@ import {
   planFromPrompt,
   remixAudioUrl,
   remixRecipeUrl,
+  renameRemix,
   romanizeLyrics,
   selectLyricsSource,
   separateTrack,
@@ -38,7 +39,7 @@ import { RemixStudioPanel } from "./components/RemixStudioPanel";
 import { SongDnaPanel } from "./components/SongDnaPanel";
 import { FloatingToastStack, type StudioToast } from "./components/studio/FloatingToastStack";
 import { activeGlassPillStyle, FrostedGlassLayer } from "./components/studio/FrostedGlassSurface";
-import FloatingTransportDock from "./components/studio/FloatingTransportDock";
+import FloatingTransportDock, { type LoopMode } from "./components/studio/FloatingTransportDock";
 import LibrarySidebar, { type LibraryTrackItem } from "./components/studio/LibrarySidebar";
 import {
   LYRICS_STYLE_OPTIONS,
@@ -186,9 +187,41 @@ export function App() {
     }
   });
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
+  const [uploadAnchorRect, setUploadAnchorRect] = useState<{
+    top: number;
+    bottom: number;
+    left: number;
+    right: number;
+  } | null>(null);
+  const uploadPopoverRef = useRef<HTMLDivElement>(null);
+
+  const openUploadPopover = useCallback((anchorEl?: HTMLElement | null) => {
+    if (anchorEl) {
+      const r = anchorEl.getBoundingClientRect();
+      setUploadAnchorRect({ top: r.top, bottom: r.bottom, left: r.left, right: r.right });
+    } else {
+      setUploadAnchorRect(null);
+    }
+    setUploadModalOpen((prev) => (anchorEl ? !prev : true));
+  }, []);
+
+  useEffect(() => {
+    if (!uploadModalOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (uploadPopoverRef.current?.contains(target)) return;
+      if (target?.closest("[data-upload-trigger='true']")) return;
+      setUploadModalOpen(false);
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => window.removeEventListener("pointerdown", onPointerDown);
+  }, [uploadModalOpen]);
   const [enrichModalOpen, setEnrichModalOpen] = useState(false);
 
-  const [activeJobId, setActiveJobId] = useState<string | null>(null);
+  const [activeJobs, setActiveJobs] = useState<Array<{ id: string; label?: string }>>([]);
+  const enqueueActiveJob = useCallback((id: string, label?: string) => {
+    setActiveJobs((prev) => (prev.some((j) => j.id === id) ? prev : [...prev, { id, label }]));
+  }, []);
   const [separating, setSeparating] = useState(false);
   const [analyzingStructure, setAnalyzingStructure] = useState(false);
   const [fetchingLyrics, setFetchingLyrics] = useState(false);
@@ -418,17 +451,17 @@ export function App() {
       // Ignore storage failures
     }
   }, []);
-  const [highwayV2ReducedMotion, setHighwayV2ReducedMotion] = useState<boolean>(() => {
+  const [visualizerReducedMotion, setVisualizerReducedMotion] = useState<boolean>(() => {
     try {
-      return window.localStorage.getItem("wavecraft.visualizer.highwayV2.reducedMotion") === "true";
+      return window.localStorage.getItem("wavecraft.visualizer.reducedMotion") === "true";
     } catch {
       return false;
     }
   });
-  const handleToggleHighwayV2ReducedMotion = useCallback((next: boolean) => {
-    setHighwayV2ReducedMotion(next);
+  const handleToggleVisualizerReducedMotion = useCallback((next: boolean) => {
+    setVisualizerReducedMotion(next);
     try {
-      window.localStorage.setItem("wavecraft.visualizer.highwayV2.reducedMotion", String(next));
+      window.localStorage.setItem("wavecraft.visualizer.reducedMotion", String(next));
     } catch {
       // Ignore storage failures
     }
@@ -527,21 +560,6 @@ export function App() {
       // Ignore storage failures
     }
   }, []);
-  const [cafeReducedMotion, setCafeReducedMotion] = useState<boolean>(() => {
-    try {
-      return window.localStorage.getItem("wavecraft.visualizer.cafe.reducedMotion") === "true";
-    } catch {
-      return false;
-    }
-  });
-  const handleToggleCafeReducedMotion = useCallback((next: boolean) => {
-    setCafeReducedMotion(next);
-    try {
-      window.localStorage.setItem("wavecraft.visualizer.cafe.reducedMotion", String(next));
-    } catch {
-      // Ignore storage failures
-    }
-  }, []);
   const [meadowCatAnimations, setMeadowCatAnimations] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem("wavecraft.visualizer.meadow.catAnimations") !== "false";
@@ -632,21 +650,6 @@ export function App() {
       // Ignore storage failures
     }
   }, []);
-  const [meadowReducedMotion, setMeadowReducedMotion] = useState<boolean>(() => {
-    try {
-      return window.localStorage.getItem("wavecraft.visualizer.meadow.reducedMotion") === "true";
-    } catch {
-      return false;
-    }
-  });
-  const handleToggleMeadowReducedMotion = useCallback((next: boolean) => {
-    setMeadowReducedMotion(next);
-    try {
-      window.localStorage.setItem("wavecraft.visualizer.meadow.reducedMotion", String(next));
-    } catch {
-      // Ignore storage failures
-    }
-  }, []);
   const [visualizerSectionOverride, setVisualizerSectionOverride] =
     useState<VisualizerSectionOverride>("auto");
   const [visualizerSpatialOverride, setVisualizerSpatialOverride] =
@@ -655,6 +658,18 @@ export function App() {
   const [visualizerFullscreenSeq, setVisualizerFullscreenSeq] = useState(0);
   const [playbackTimeSec, setPlaybackTimeSec] = useState(0);
   const [seekRequest, setSeekRequest] = useState<{ time: number; seq: number } | null>(null);
+  const [loopMode, setLoopMode] = useState<LoopMode>("off");
+  const cycleLoopMode = useCallback(() => {
+    setLoopMode((prev) => (prev === "off" ? "once" : prev === "once" ? "loop" : "off"));
+  }, []);
+  const handleTrackEnded = useCallback(() => {
+    if (loopMode === "once") {
+      setLoopMode("off");
+      playerRef.current?.replay();
+    } else if (loopMode === "loop") {
+      playerRef.current?.replay();
+    }
+  }, [loopMode]);
   const [clearNoticeSignal, setClearNoticeSignal] = useState(0);
   const [toasts, setToasts] = useState<StudioToast[]>([]);
   const toastIdRef = useRef(0);
@@ -879,7 +894,7 @@ export function App() {
   function handleUploaded(res: TrackUploadResponse) {
     setError(null);
     if (res.job_id) {
-      setActiveJobId(res.job_id);
+      enqueueActiveJob(res.job_id, "Analyzing Track");
     }
     void refreshTracks(res.track_id);
     setActiveView("studio");
@@ -888,15 +903,13 @@ export function App() {
 
   const handleJobFinished = useCallback(
     (event: JobEvent) => {
+      setActiveJobs((prev) => prev.filter((j) => j.id !== event.job_id));
       void refreshTracks(event.track_id);
       if (event.job_type === "render") {
         void refreshRemixes(event.track_id);
       }
-      if (event.status === "completed") {
-        setActiveJobId(null);
-        if (event.job_type === "analyze") {
-          setClearNoticeSignal((n) => n + 1);
-        }
+      if (event.status === "completed" && event.job_type === "analyze") {
+        setClearNoticeSignal((n) => n + 1);
       }
     },
     [refreshTracks, refreshRemixes],
@@ -908,7 +921,7 @@ export function App() {
     try {
       const res = await separateTrack(track.id);
       if (res.job_id) {
-        setActiveJobId(res.job_id);
+        enqueueActiveJob(res.job_id, "Extracting Stems");
       } else {
         await refreshTracks(track.id);
       }
@@ -925,7 +938,7 @@ export function App() {
     try {
       const res = await analyzeStructure(track.id);
       if (res.job_id) {
-        setActiveJobId(res.job_id);
+        enqueueActiveJob(res.job_id, "Analyzing Structure");
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : "Failed to start structure analysis.");
@@ -971,7 +984,7 @@ export function App() {
     try {
       const res = await transcribeLyrics(track.id, language, model);
       if (res.job_id) {
-        setActiveJobId(res.job_id);
+        enqueueActiveJob(res.job_id, "Transcribing Lyrics");
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : "Failed to start lyrics transcription.");
@@ -1128,7 +1141,18 @@ export function App() {
         setCurrentPlan(null);
         setPromptPlan(null);
         setSelectedPresetId(null);
-        setSelectedId(remaining[0]?.id ?? null);
+        const nextId = remaining[0]?.id ?? null;
+        if (!nextId) {
+          setPlaybackTimeSec(0);
+          setPlaybackState((prev) => ({
+            ...prev,
+            playing: false,
+            currentTime: 0,
+            duration: 0,
+            effectiveMode: "original",
+          }));
+        }
+        setSelectedId(nextId);
       }
       pushToast("success", "Deleted track");
     } catch (err) {
@@ -1226,6 +1250,15 @@ export function App() {
     }
   }
 
+  function nextCustomRemixName(items: RemixSleeveItem[]): string {
+    const used = new Set(
+      items.map((item) => (item.presetLabel || item.name).trim().toLowerCase()),
+    );
+    let n = 1;
+    while (used.has(`custom remix ${n}`)) n += 1;
+    return `Custom Remix ${n}`;
+  }
+
   async function handleRenderPlan(
     plan: RemixPlan,
     mode: "preset" | "knobs" | "prompt",
@@ -1237,22 +1270,44 @@ export function App() {
     setError(null);
     try {
       const activePlan = mode === "prompt" ? promptPlan : currentPlan;
+      const needsAutoNumber =
+        mode === "knobs" ||
+        (mode === "prompt" && !promptText?.trim() && !activePlan?.intent?.style);
+      const nextIntent = needsAutoNumber
+        ? ({
+            ...(mode === "knobs" ? {} : (activePlan?.intent ?? {})),
+            custom_name: nextCustomRemixName(sleeveItems),
+          } as RemixItem["intent"])
+        : (activePlan?.intent ?? null);
       const res = await createRemix(selectedTrack.id, {
         remix_plan: plan,
         mode,
         prompt_text: mode === "prompt" ? (promptText ?? null) : null,
-        intent: mode === "knobs" ? null : (activePlan?.intent ?? null),
+        intent: nextIntent,
         rule_traces: mode === "knobs" ? [] : (activePlan?.rule_traces ?? []),
         preview,
       });
       await refreshRemixes(selectedTrack.id, res.remix_id);
       if (res.job_id) {
-        setActiveJobId(res.job_id);
+        enqueueActiveJob(res.job_id, preview ? "Generating Preview" : "Rendering Remix");
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : "Failed to start remix render.");
     } finally {
       setRendering(false);
+    }
+  }
+
+  async function handleRenameRemix(remix: RemixItem, nextName: string) {
+    const clean = nextName.trim();
+    if (!selectedTrack || !clean) return;
+    setError(null);
+    try {
+      await renameRemix(remix.id, clean);
+      await refreshRemixes(selectedTrack.id);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Failed to rename remix.");
+      throw err;
     }
   }
 
@@ -1321,23 +1376,57 @@ export function App() {
     [tracks],
   );
 
-  const sleeveItems = useMemo<RemixSleeveItem[]>(
-    () =>
-      remixes.map((r) => {
-        const plan = r.render.remix_plan;
-        const rawStatus = r.render.status;
-        const mappedStatus: RemixSleeveItem["status"] =
-          rawStatus === "completed"
-            ? "completed"
-            : rawStatus === "failed"
-              ? "failed"
-              : rawStatus === "running" || rawStatus === "processing"
-                ? "running"
-                : "queued";
-        const presetLabel = r.intent?.style ? humanizeStyle(r.intent.style) : undefined;
-        const name =
-          presetLabel ??
-          (r.mode === "prompt" && r.prompt_text ? r.prompt_text : "Custom Remix");
+  const sleeveItems = useMemo<RemixSleeveItem[]>(() => {
+    const explicitNames = remixes.map((r) => {
+      const customName =
+        typeof r.intent?.custom_name === "string" && r.intent.custom_name.trim()
+          ? r.intent.custom_name.trim()
+          : null;
+      const presetLabel = customName
+        ? undefined
+        : r.intent?.style
+          ? humanizeStyle(r.intent.style)
+          : undefined;
+      const promptName =
+        r.mode === "prompt" && r.prompt_text?.trim() ? r.prompt_text.trim() : null;
+      return {
+        customName,
+        presetLabel,
+        explicit: customName ?? presetLabel ?? promptName,
+      };
+    });
+
+    const usedNames = new Set(
+      explicitNames
+        .map((e) => e.explicit?.trim().toLowerCase())
+        .filter((v): v is string => Boolean(v)),
+    );
+    const resolvedNames = explicitNames.map((e) => e.explicit);
+    // Assign sequential Custom Remix 1, 2, ... to legacy unnumbered editions (oldest first).
+    let nextNum = 1;
+    for (let i = remixes.length - 1; i >= 0; i -= 1) {
+      if (resolvedNames[i] === null) {
+        while (usedNames.has(`custom remix ${nextNum}`)) nextNum += 1;
+        const label = `Custom Remix ${nextNum}`;
+        resolvedNames[i] = label;
+        usedNames.add(label.toLowerCase());
+        nextNum += 1;
+      }
+    }
+
+    return remixes.map((r, idx) => {
+      const plan = r.render.remix_plan;
+      const rawStatus = r.render.status;
+      const mappedStatus: RemixSleeveItem["status"] =
+        rawStatus === "completed"
+          ? "completed"
+          : rawStatus === "failed"
+            ? "failed"
+            : rawStatus === "running" || rawStatus === "processing"
+              ? "running"
+              : "queued";
+      const { presetLabel } = explicitNames[idx];
+      const name = resolvedNames[idx] ?? "Custom Remix";
         const spatialMode = plan.spatial_8d.mode ?? (plan.spatial_8d.enabled ? "8d" : "off");
         const summaryTag =
           plan.reverb.enabled && plan.reverb.profile !== "none"
@@ -1390,9 +1479,8 @@ export function App() {
           rationale: r.rule_traces,
           isLoaded: r.id === activeRemixId && playbackState.effectiveMode === "remix",
         };
-      }),
-    [remixes, activeRemixId, playbackState.effectiveMode],
-  );
+      });
+  }, [remixes, activeRemixId, playbackState.effectiveMode]);
 
   const activeAccentColor = resolveActiveAccentColor(
     playbackState.effectiveMode,
@@ -1579,7 +1667,7 @@ export function App() {
           onSelectTrack={(id) => setSelectedId(id)}
           onPlayPause={() => playerRef.current?.togglePlay()}
           onChangeTab={(tab) => setActiveView(tab)}
-          onUploadClick={() => setUploadModalOpen(true)}
+          onUploadClick={(el) => openUploadPopover(el)}
           onDeleteTrack={handleDeleteTrack}
           className="hidden md:block"
         />
@@ -1610,10 +1698,11 @@ export function App() {
                 seekRequest={seekRequest}
                 onTimeUpdate={setPlaybackTimeSec}
                 onPlaybackStateChange={setPlaybackState}
+                onTrackEnded={handleTrackEnded}
               />
 
               {activeView === "studio" && (
-                <div className="flex-1 min-h-0 flex flex-col overflow-hidden rounded-2xl border border-white/[0.06] bg-[#0a0b0f] p-3.5">
+                <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
                   <RemixStudioPanel
                     trackId={selectedTrack.id}
                     trackTitle={selectedTrack.title}
@@ -1726,21 +1815,19 @@ export function App() {
                     highwayV2ShowReflections={highwayV2ShowReflections}
                     highwayV2ShowBloom={highwayV2ShowBloom}
                     highwayV2ShowFog={highwayV2ShowFog}
-                    highwayV2ReducedMotion={highwayV2ReducedMotion}
                     cafeNextLinePreview={cafeNextLinePreview}
                     cafeRainIntensity={cafeRainIntensity}
                     cafeAtmosphere={cafeAtmosphere}
                     cafeShowSill={cafeShowSill}
                     cafeShowTraffic={cafeShowTraffic}
                     cafeShowReflections={cafeShowReflections}
-                    cafeReducedMotion={cafeReducedMotion}
                     meadowCatAnimations={meadowCatAnimations}
                     meadowCharacterReactions={meadowCharacterReactions}
                     meadowWalkmanAnimation={meadowWalkmanAnimation}
                     meadowShowButterfly={meadowShowButterfly}
                     meadowFloatingPetals={meadowFloatingPetals}
                     meadowWindAnimation={meadowWindAnimation}
-                    meadowReducedMotion={meadowReducedMotion}
+                    reducedMotion={visualizerReducedMotion}
                     accentColor={activeAccentColor}
                     coverUrl={
                       selectedTrack.song_dna?.metadata?.has_cover
@@ -1835,6 +1922,8 @@ export function App() {
             onPrev={handlePrevTrack}
             onNext={handleNextTrack}
             onChangeSource={(src) => playerRef.current?.setMode(src)}
+            loopMode={loopMode}
+            onCycleLoop={cycleLoopMode}
             renderText={(text, cls) => <MarqueeText text={text} className={cls} />}
             discSlot={
               selectedTrack ? (
@@ -1908,21 +1997,19 @@ export function App() {
                 highwayV2ShowReflections={highwayV2ShowReflections}
                 highwayV2ShowBloom={highwayV2ShowBloom}
                 highwayV2ShowFog={highwayV2ShowFog}
-                highwayV2ReducedMotion={highwayV2ReducedMotion}
                 cafeNextLinePreview={cafeNextLinePreview}
                 cafeRainIntensity={cafeRainIntensity}
                 cafeAtmosphere={cafeAtmosphere}
                 cafeShowSill={cafeShowSill}
                 cafeShowTraffic={cafeShowTraffic}
                 cafeShowReflections={cafeShowReflections}
-                cafeReducedMotion={cafeReducedMotion}
                 meadowCatAnimations={meadowCatAnimations}
                 meadowCharacterReactions={meadowCharacterReactions}
                 meadowWalkmanAnimation={meadowWalkmanAnimation}
                 meadowShowButterfly={meadowShowButterfly}
                 meadowFloatingPetals={meadowFloatingPetals}
                 meadowWindAnimation={meadowWindAnimation}
-                meadowReducedMotion={meadowReducedMotion}
+                reducedMotion={visualizerReducedMotion}
                 sectionOverride={visualizerSectionOverride}
                 spatialOverride={visualizerSpatialOverride}
                 resolvedSpatialMode={visualizerSpatialMode}
@@ -1950,21 +2037,19 @@ export function App() {
                 onToggleHighwayV2ShowReflections={handleToggleHighwayV2ShowReflections}
                 onToggleHighwayV2ShowBloom={handleToggleHighwayV2ShowBloom}
                 onToggleHighwayV2ShowFog={handleToggleHighwayV2ShowFog}
-                onToggleHighwayV2ReducedMotion={handleToggleHighwayV2ReducedMotion}
                 onToggleCafeNextLinePreview={handleToggleCafeNextLinePreview}
                 onChangeCafeRainIntensity={handleChangeCafeRainIntensity}
                 onChangeCafeAtmosphere={handleChangeCafeAtmosphere}
                 onToggleCafeShowSill={handleToggleCafeShowSill}
                 onToggleCafeShowTraffic={handleToggleCafeShowTraffic}
                 onToggleCafeShowReflections={handleToggleCafeShowReflections}
-                onToggleCafeReducedMotion={handleToggleCafeReducedMotion}
                 onToggleMeadowCatAnimations={handleToggleMeadowCatAnimations}
                 onToggleMeadowCharacterReactions={handleToggleMeadowCharacterReactions}
                 onToggleMeadowWalkmanAnimation={handleToggleMeadowWalkmanAnimation}
                 onToggleMeadowShowButterfly={handleToggleMeadowShowButterfly}
                 onToggleMeadowFloatingPetals={handleToggleMeadowFloatingPetals}
                 onToggleMeadowWindAnimation={handleToggleMeadowWindAnimation}
-                onToggleMeadowReducedMotion={handleToggleMeadowReducedMotion}
+                onToggleReducedMotion={handleToggleVisualizerReducedMotion}
                 onTriggerTunnel={() =>
                   document
                     .querySelector("[data-highway-host]")
@@ -2046,6 +2131,10 @@ export function App() {
                 )
               }
               onExportRecipe={(id) => triggerFileDownload(remixRecipeUrl(id))}
+              onRenameRemix={(id, nextName) => {
+                const target = remixes.find((r) => r.id === id);
+                if (target) return handleRenameRemix(target, nextName);
+              }}
               onDeleteRemix={(id) => {
                 const target = remixes.find((r) => r.id === id);
                 if (target) {
@@ -2064,7 +2153,7 @@ export function App() {
 
       {/* Floating Job Progress & Notification Toasts */}
       <FloatingToastStack
-        jobId={activeJobId}
+        activeJobs={activeJobs}
         mood={vinylMood}
         accentColor={activeAccentColor}
         toasts={toasts}
@@ -2090,31 +2179,64 @@ export function App() {
         className="hidden"
       />
 
-      {/* Upload Modal */}
-      {uploadModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Upload audio track"
-          onClick={() => setUploadModalOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-lg rounded-xl border border-white/15 bg-[#11141b] p-2 shadow-2xl"
-          >
-            <button
-              type="button"
-              onClick={() => setUploadModalOpen(false)}
-              aria-label="Close upload modal"
-              className="absolute right-4 top-4 rounded p-1 text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
-            >
-              <X className="h-4 w-4" />
-            </button>
-            <UploadForm onUploaded={handleUploaded} clearNoticeSignal={clearNoticeSignal} />
-          </div>
-        </div>
-      )}
+      {/* Upload Popover (anchored above + Upload Track, no full-screen blur) */}
+      {uploadModalOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          (() => {
+            const width = Math.min(340, window.innerWidth - 24);
+            const left = uploadAnchorRect
+              ? Math.max(12, Math.min(window.innerWidth - width - 12, uploadAnchorRect.left))
+              : 16;
+            const bottom = uploadAnchorRect
+              ? Math.max(12, window.innerHeight - uploadAnchorRect.top + 10)
+              : 24;
+            const caretLeft = uploadAnchorRect
+              ? Math.max(
+                  18,
+                  Math.min(
+                    width - 28,
+                    (uploadAnchorRect.left + uploadAnchorRect.right) / 2 - left - 5,
+                  ),
+                )
+              : null;
+
+            return (
+              <div
+                ref={uploadPopoverRef}
+                role="dialog"
+                aria-label="Upload audio track"
+                style={{
+                  position: "fixed",
+                  left,
+                  bottom,
+                  width,
+                  zIndex: 60,
+                  borderColor: `color-mix(in srgb, ${activeAccentColor} 22%, rgba(255,255,255,0.08))`,
+                }}
+                className="rounded-xl border bg-[#0f1116] text-white shadow-2xl"
+              >
+                <UploadForm
+                  onUploaded={handleUploaded}
+                  clearNoticeSignal={clearNoticeSignal}
+                  accentColor={activeAccentColor}
+                  onClose={() => setUploadModalOpen(false)}
+                />
+                {caretLeft !== null && (
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      left: caretLeft,
+                      borderColor: `color-mix(in srgb, ${activeAccentColor} 22%, rgba(255,255,255,0.08))`,
+                    }}
+                    className="absolute -bottom-[5px] size-2.5 rotate-45 border-r border-b bg-[#0f1116]"
+                  />
+                )}
+              </div>
+            );
+          })(),
+          document.body,
+        )}
       {/* iTunes Metadata & Cover Art Enrichment Modal */}
       {enrichModalOpen && selectedTrack && (
         <ItunesEnrichModal

@@ -50,7 +50,7 @@ type MetricId =
 
 function MetricContour({ id, accent }: { id: MetricId; accent: string }) {
   const common =
-    "pointer-events-none absolute right-2 bottom-1.5 h-10 w-16 opacity-[0.11]";
+    "pointer-events-none absolute right-2 bottom-1.5 h-10 w-16 opacity-[0.16]";
   switch (id) {
     case "lufs":
       return (
@@ -64,7 +64,7 @@ function MetricContour({ id, accent }: { id: MetricId; accent: string }) {
       return (
         <svg viewBox="0 0 64 40" fill="none" className={common} aria-hidden>
           <path d="M6 34 L 28 14 L 44 26 L 58 8" stroke={accent} strokeWidth="1.3" />
-          <path d="M16 38 L 34 22 L 48 32 L 60 18" stroke="#a1a1aa" strokeWidth="1" />
+          <path d="M16 38 L 34 22 L 48 32 L 60 18" stroke={accent} strokeOpacity="0.5" strokeWidth="1" />
         </svg>
       );
     case "range":
@@ -72,21 +72,21 @@ function MetricContour({ id, accent }: { id: MetricId; accent: string }) {
         <svg viewBox="0 0 64 40" fill="none" className={common} aria-hidden>
           <path d="M14 10 H 54" stroke={accent} strokeWidth="1.2" />
           <path d="M14 30 H 54" stroke={accent} strokeWidth="1.2" />
-          <path d="M34 10 V 30" stroke="#a1a1aa" strokeWidth="1.1" strokeDasharray="2 2" />
+          <path d="M34 10 V 30" stroke={accent} strokeOpacity="0.5" strokeWidth="1.1" strokeDasharray="2 2" />
         </svg>
       );
     case "centroid":
       return (
         <svg viewBox="0 0 64 40" fill="none" className={common} aria-hidden>
           <path d="M4 34 C 18 34, 24 8, 36 8 C 48 8, 52 30, 62 34" stroke={accent} strokeWidth="1.3" />
-          <path d="M10 37 C 24 37, 28 18, 38 18 C 48 18, 54 34, 62 37" stroke="#a1a1aa" strokeWidth="1" />
+          <path d="M10 37 C 24 37, 28 18, 38 18 C 48 18, 54 34, 62 37" stroke={accent} strokeOpacity="0.5" strokeWidth="1" />
         </svg>
       );
     case "bass":
       return (
         <svg viewBox="0 0 64 40" fill="none" className={common} aria-hidden>
           <path d="M2 28 C 16 12, 32 38, 48 18 C 54 12, 60 22, 64 20" stroke={accent} strokeWidth="1.4" />
-          <path d="M2 34 C 18 22, 34 40, 52 26" stroke="#a1a1aa" strokeWidth="1" />
+          <path d="M2 34 C 18 22, 34 40, 52 26" stroke={accent} strokeOpacity="0.5" strokeWidth="1" />
         </svg>
       );
     case "onset":
@@ -99,14 +99,14 @@ function MetricContour({ id, accent }: { id: MetricId; accent: string }) {
       return (
         <svg viewBox="0 0 64 40" fill="none" className={common} aria-hidden>
           <polygon points="24,10 50,22 24,34" stroke={accent} strokeWidth="1.3" />
-          <polygon points="18,14 38,23 18,32" stroke="#a1a1aa" strokeWidth="1" />
+          <polygon points="18,14 38,23 18,32" stroke={accent} strokeOpacity="0.5" strokeWidth="1" />
         </svg>
       );
     case "vocal":
       return (
         <svg viewBox="0 0 64 40" fill="none" className={common} aria-hidden>
           <path d="M4 24 Q 16 10, 28 24 T 52 24 T 64 24" stroke={accent} strokeWidth="1.3" />
-          <path d="M8 29 Q 20 18, 32 29 T 56 29" stroke="#a1a1aa" strokeWidth="1" />
+          <path d="M8 29 Q 20 18, 32 29 T 56 29" stroke={accent} strokeOpacity="0.5" strokeWidth="1" />
         </svg>
       );
   }
@@ -133,15 +133,13 @@ export function SongDnaPanel({
   const displayTitle = meta?.title || trackTitle;
   const displayArtist = meta?.artist || trackArtist;
   const effectiveDuration = dna?.duration_sec ?? null;
-  const metaPrimary = [
-    meta?.year,
-    meta?.genre,
-    effectiveDuration !== null ? formatSec(effectiveDuration) : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const metaLeft = [meta?.year, meta?.genre].filter(Boolean).join(" · ");
+  const durationLabel = effectiveDuration !== null ? formatSec(effectiveDuration) : null;
   const metaSecondary =
     meta?.album && meta.album !== displayTitle ? meta.album : null;
+  const cardBorderStyle = {
+    borderColor: `color-mix(in srgb, ${accent} 24%, rgba(255,255,255,0.06))`,
+  };
 
   const tiles: Array<{ id: MetricId; label: string; value: string }> =
     hasAnalysis && dna
@@ -183,7 +181,7 @@ export function SongDnaPanel({
   return (
     <div className="flex flex-col">
       {/* Band 1 — Open Editorial Hero + Extracted Stems */}
-      <section className="flex flex-col gap-5 border-b border-white/[0.06] pb-6 lg:flex-row lg:items-center">
+      <section className="flex flex-col gap-5 pb-6 lg:flex-row lg:items-center">
         {/* Left (~52%) */}
         <div className="flex min-w-0 items-center gap-5 lg:w-[52%]">
           {meta?.has_cover ? (
@@ -193,35 +191,56 @@ export function SongDnaPanel({
               className="h-28 w-28 sm:h-[152px] sm:w-[152px] shrink-0 rounded-xl object-cover"
             />
           ) : (
-            <div className="flex h-28 w-28 sm:h-[152px] sm:w-[152px] shrink-0 items-center justify-center rounded-xl bg-[#0d0f13] text-zinc-500">
+            <div
+              className="flex h-28 w-28 sm:h-[152px] sm:w-[152px] shrink-0 items-center justify-center rounded-xl border bg-[#0d0f13]"
+              style={{
+                borderColor: `color-mix(in srgb, ${accent} 30%, transparent)`,
+                color: accent,
+              }}
+            >
               <Music className="h-10 w-10" />
             </div>
           )}
 
           <div className="min-w-0 flex-1">
-            <h3 className="truncate text-[26px] font-semibold leading-tight tracking-tight text-zinc-100">
+            <h3 className="line-clamp-2 text-[24px] sm:text-[26px] font-semibold leading-tight tracking-tight text-zinc-100">
               {displayTitle}
             </h3>
             {displayArtist && (
               <p className="mt-1.5 truncate text-[15px] text-zinc-400">{displayArtist}</p>
             )}
-            {metaPrimary && (
-              <p className="mt-2 truncate text-[12.5px] text-zinc-500 tabular-nums">
-                {metaPrimary}
+            {(metaLeft || durationLabel) && (
+              <p className="mt-2 truncate text-[13px] text-zinc-400 tabular-nums">
+                {metaLeft}
+                {metaLeft && durationLabel && " · "}
+                {durationLabel && (
+                  <span
+                    className="font-medium"
+                    style={{ color: `color-mix(in srgb, ${accent} 65%, #e4e4e7)` }}
+                  >
+                    {durationLabel}
+                  </span>
+                )}
               </p>
             )}
             {metaSecondary && (
-              <p className="mt-1 truncate text-[12px] text-zinc-600">{metaSecondary}</p>
+              <p className="mt-1 truncate text-[12px] text-zinc-500">{metaSecondary}</p>
             )}
           </div>
         </div>
 
         {/* Vertical hairline divider */}
-        <div className="hidden w-px self-stretch bg-white/[0.06] lg:block" />
+        <div
+          className="hidden w-px my-2 self-stretch lg:block"
+          style={{ backgroundColor: `color-mix(in srgb, ${accent} 20%, transparent)` }}
+        />
 
         {/* Right (~48%) — Extracted Stems */}
         <div className="min-w-0 flex-1">
-          <p className="mb-3.5 text-[10.5px] uppercase tracking-[0.18em] text-zinc-500">
+          <p
+            className="mb-3.5 text-[13px] font-semibold uppercase tracking-[0.16em]"
+            style={{ color: accent }}
+          >
             {stemsCached && stems.length > 0
               ? `EXTRACTED STEMS · ${stems.length}`
               : "EXTRACTED STEMS · NOT EXTRACTED"}
@@ -236,8 +255,8 @@ export function SongDnaPanel({
                   rms !== null ? Math.min(100, Math.max(4, ((rms + 40) / 40) * 100)) : 0;
                 return (
                   <div key={key} className="flex items-center gap-3">
-                    <span className="inline-flex w-20 shrink-0 items-center gap-2 text-[13px] text-zinc-300">
-                      <Icon className="h-3.5 w-3.5 text-zinc-500" />
+                    <span className="inline-flex w-22 shrink-0 items-center gap-2 text-[13.5px] font-medium text-zinc-200">
+                      <Icon className="h-3.5 w-3.5 shrink-0" style={{ color: accent }} />
                       {label}
                     </span>
                     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.07]">
@@ -246,7 +265,7 @@ export function SongDnaPanel({
                         style={{ width: `${pct}%`, backgroundColor: accent }}
                       />
                     </div>
-                    <span className="w-16 shrink-0 text-right text-[12.5px] text-zinc-200 tabular-nums">
+                    <span className="w-18 shrink-0 text-right text-[13px] font-medium text-zinc-100 tabular-nums">
                       {rms !== null ? `${rms.toFixed(1)} dB` : "—"}
                     </span>
                   </div>
@@ -261,14 +280,27 @@ export function SongDnaPanel({
         </div>
       </section>
 
+      {/* Floating 1px accent divider between Hero/Stems and SONG DNA */}
+      <div
+        aria-hidden="true"
+        className="mx-6 h-px shrink-0"
+        style={{ backgroundColor: `color-mix(in srgb, ${accent} 26%, transparent)` }}
+      />
+
       {/* Band 2 — SONG DNA Grid (G4 Contour Wave + H1 Uppercase) */}
       <section className="pt-6">
         <div className="mb-3.5 flex items-center justify-between gap-2">
-          <span className="text-[10.5px] uppercase tracking-[0.18em] text-zinc-500">
+          <span
+            className="text-[13px] font-semibold uppercase tracking-[0.16em]"
+            style={{ color: accent }}
+          >
             SONG DNA
           </span>
           {dna?.analysis_version && (
-            <span className="text-[10.5px] uppercase tracking-[0.18em] text-zinc-600 tabular-nums">
+            <span
+              className="text-[12px] font-semibold italic uppercase tracking-[0.14em] tabular-nums"
+              style={{ color: accent }}
+            >
               ANALYSIS V{dna.analysis_version}
             </span>
           )}
@@ -284,19 +316,22 @@ export function SongDnaPanel({
           <>
             {/* Row A — 2 Large Hero Tiles */}
             <div className="mb-3.5 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              <div className="relative overflow-hidden rounded-xl border border-white/[0.07] bg-[#0a0b0f] px-5 py-4">
-                <p className="text-[10.5px] uppercase tracking-[0.2em] text-zinc-400">BPM</p>
+              <div
+                className="relative overflow-hidden rounded-xl border bg-[#0a0b0f] px-5 py-4"
+                style={cardBorderStyle}
+              >
+                <p
+                  className="text-[12.5px] font-semibold uppercase tracking-[0.16em]"
+                  style={{ color: accent }}
+                >
+                  BPM
+                </p>
                 <p
                   className="mt-1 text-[36px] font-semibold leading-tight tabular-nums"
                   style={{ color: accent }}
                 >
                   {dna.bpm}
                 </p>
-                {typeof dna.bpm_confidence === "number" && (
-                  <p className="mt-0.5 text-[10.5px] uppercase tracking-[0.16em] text-zinc-500 tabular-nums">
-                    CONF {(dna.bpm_confidence * 100).toFixed(0)}%
-                  </p>
-                )}
                 <svg
                   viewBox="0 0 120 72"
                   fill="none"
@@ -309,8 +344,14 @@ export function SongDnaPanel({
                 </svg>
               </div>
 
-              <div className="relative overflow-hidden rounded-xl border border-white/[0.07] bg-[#0a0b0f] px-5 py-4">
-                <p className="text-[10.5px] uppercase tracking-[0.2em] text-zinc-400">
+              <div
+                className="relative overflow-hidden rounded-xl border bg-[#0a0b0f] px-5 py-4"
+                style={cardBorderStyle}
+              >
+                <p
+                  className="text-[12.5px] font-semibold uppercase tracking-[0.16em]"
+                  style={{ color: accent }}
+                >
                   MUSICAL KEY
                 </p>
                 <p
@@ -319,11 +360,6 @@ export function SongDnaPanel({
                 >
                   {dna.musical_key}
                 </p>
-                {typeof dna.key_confidence === "number" && (
-                  <p className="mt-0.5 text-[10.5px] uppercase tracking-[0.16em] text-zinc-500 tabular-nums">
-                    CONF {(dna.key_confidence * 100).toFixed(0)}%
-                  </p>
-                )}
                 <svg
                   viewBox="0 0 120 72"
                   fill="none"
@@ -342,9 +378,10 @@ export function SongDnaPanel({
               {tiles.map((tile) => (
                 <div
                   key={tile.id}
-                  className="relative overflow-hidden rounded-xl border border-white/[0.07] bg-[#0a0b0f] px-4 py-3.5"
+                  className="relative overflow-hidden rounded-xl border bg-[#0a0b0f] px-4 py-3.5"
+                  style={cardBorderStyle}
                 >
-                  <p className="text-[10px] uppercase tracking-[0.16em] text-zinc-500">
+                  <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-zinc-400">
                     {tile.label}
                   </p>
                   <p className="mt-1.5 text-[19px] font-semibold text-zinc-100 tabular-nums">

@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, ReactNode, RefObject } from "react";
+import { createPortal } from "react-dom";
+import { FrostedGlassLayer } from "./FrostedGlassSurface";
 
 export type VinylMood = "original" | "slowed" | "lofi" | "energy" | "spatial" | "custom";
 
@@ -33,6 +35,7 @@ export interface RemixSleeveDeckProps {
   onLoadRemix: (remixId: string) => void;
   onDownloadRemix: (remixId: string) => void;
   onExportRecipe?: (remixId: string) => void;
+  onRenameRemix?: (remixId: string, nextName: string) => Promise<void> | void;
   onDeleteRemix: (remixId: string) => void;
   className?: string;
 }
@@ -120,6 +123,7 @@ export default function RemixSleeveDeck({
   onLoadRemix,
   onDownloadRemix,
   onExportRecipe,
+  onRenameRemix,
   onDeleteRemix,
   className = "",
 }: RemixSleeveDeckProps) {
@@ -147,7 +151,13 @@ export default function RemixSleeveDeck({
 
   const [fanned, setFanned] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
-  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [menuState, setMenuState] = useState<{
+    remix: RemixSleeveItem;
+    step: "menu" | "rename" | "confirm";
+    rect: { top: number; bottom: number; left: number; right: number };
+  } | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  const [savingRename, setSavingRename] = useState(false);
 
   /* Removed sleeves stay just long enough to fade out. */
   const [previous, setPrevious] = useState({ remixes, index });
@@ -162,23 +172,22 @@ export default function RemixSleeveDeck({
 
   const stageRef = useRef<HTMLDivElement>(null);
   const recipeRef = useRef<HTMLButtonElement>(null);
-  const deleteWrapRef = useRef<HTMLDivElement>(null);
-
-  if (deleteConfirmId !== null && deleteConfirmId !== front?.id) {
-    setDeleteConfirmId(null);
-  }
+  const portalRef = useRef<HTMLDivElement>(null);
+  const renameInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!deleteConfirmId) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (deleteWrapRef.current && !deleteWrapRef.current.contains(event.target as Node)) {
-        setDeleteConfirmId(null);
-      }
+    if (!menuState) return;
+    const onPointerDown = (event: globalThis.PointerEvent) => {
+      if (savingRename) return;
+      const target = event.target as HTMLElement | null;
+      if (portalRef.current?.contains(target)) return;
+      if (target?.closest("[data-remix-menu-trigger='true']")) return;
+      setMenuState(null);
     };
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !savingRename) {
         event.preventDefault();
-        setDeleteConfirmId(null);
+        setMenuState(null);
       }
     };
     window.addEventListener("pointerdown", onPointerDown);
@@ -187,7 +196,41 @@ export default function RemixSleeveDeck({
       window.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [deleteConfirmId]);
+  }, [menuState, savingRename]);
+
+  useEffect(() => {
+    if (menuState?.step === "rename") {
+      renameInputRef.current?.focus();
+      renameInputRef.current?.select();
+    }
+  }, [menuState?.step]);
+
+  const openRemixMenu = (remix: RemixSleeveItem, buttonEl: HTMLButtonElement) => {
+    const r = buttonEl.getBoundingClientRect();
+    setRenameDraft(titleOf(remix));
+    setMenuState((prev) =>
+      prev && prev.remix.id === remix.id
+        ? null
+        : {
+            remix,
+            step: "menu",
+            rect: { top: r.top, bottom: r.bottom, left: r.left, right: r.right },
+          },
+    );
+  };
+
+  const submitRename = async () => {
+    if (!menuState || !onRenameRemix || savingRename) return;
+    const clean = renameDraft.trim();
+    if (!clean) return;
+    setSavingRename(true);
+    try {
+      await onRenameRemix(menuState.remix.id, clean);
+      setMenuState(null);
+    } finally {
+      setSavingRename(false);
+    }
+  };
 
   const show = (next: number) => {
     if (count) setFrontId(remixes[(next + count) % count].id);
@@ -225,8 +268,8 @@ export default function RemixSleeveDeck({
     <section
       aria-label="Your Remix Collection"
       onKeyDown={handleKey}
-      className={`wc-deck relative flex h-full min-h-0 w-full flex-col overflow-hidden border-l border-white/[0.06] bg-[#08090c] p-4 text-white ${className}`}
-      style={{ "--wc-deck-accent": accent } as CSSProperties}
+      className={`wc-deck relative flex h-full min-h-0 w-full flex-col overflow-hidden border-l bg-[#08090c] p-4 text-white ${className}`}
+      style={{ "--wc-deck-accent": accent, borderLeftColor: mix(accent, 28) } as CSSProperties}
     >
       <style href="wavecraft-remix-deck" precedence="default">
         {CSS}
@@ -356,67 +399,47 @@ export default function RemixSleeveDeck({
 
           {/* Action bar */}
           <div className="mt-2 flex shrink-0 items-stretch gap-1.5 text-[11px] font-semibold">
-            <ActionButton
+            <button
+              type="button"
               onClick={() => onLoadRemix(front.id)}
               disabled={!ready}
-              icon={front.isLoaded ? ICONS.check : ICONS.load}
-              active={front.isLoaded}
               aria-pressed={front.isLoaded ?? false}
+              className={`relative flex h-8 min-w-0 flex-auto items-center justify-center gap-1 overflow-hidden rounded-lg px-2.5 text-[11.5px] font-medium whitespace-nowrap text-zinc-100 transition duration-150 hover:brightness-115 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 ${FOCUS}`}
+              style={
+                front.isLoaded
+                  ? { boxShadow: `0 0 12px ${mix(DECK, 35)}` }
+                  : undefined
+              }
             >
-              {front.isLoaded ? "Loaded A/B" : "Load A/B"}
-            </ActionButton>
+              <FrostedGlassLayer accentColor={accent} radiusClass="rounded-lg" />
+              <span className="relative z-10 inline-flex items-center gap-1">
+                <Icon d={front.isLoaded ? ICONS.check : ICONS.load} className="size-3 shrink-0" />
+                {front.isLoaded ? "Loaded A/B" : "Load A/B"}
+              </span>
+            </button>
             <ActionButton onClick={() => onDownloadRemix(front.id)} disabled={!ready} icon={ICONS.download}>
               Download
             </ActionButton>
             <ActionButton buttonRef={recipeRef} onClick={toggleFlip} icon={ICONS.code} active={flipped} aria-pressed={flipped}>
               Recipe
             </ActionButton>
-            <div ref={deleteWrapRef} className="relative flex shrink-0">
-              {deleteConfirmId === front.id && (
-                <div
-                  role="dialog"
-                  aria-label="Confirm delete remix"
-                  className="wc-pop-in absolute bottom-full right-0 z-40 mb-2.5 w-[210px] rounded-xl border border-white/[0.12] bg-[#0e1016] p-3 shadow-2xl"
-                >
-                  <p className="text-[12.5px] font-semibold text-white">Delete remix?</p>
-                  <div className="mt-2.5 flex items-center justify-end gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setDeleteConfirmId(null)}
-                      className={`inline-flex h-7 items-center justify-center rounded-lg border border-white/[0.08] bg-[#161922] px-2.5 text-[11px] font-medium text-zinc-200 transition-colors hover:border-white/[0.18] hover:text-white ${FOCUS}`}
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const targetId = front.id;
-                        setDeleteConfirmId(null);
-                        onDeleteRemix(targetId);
-                      }}
-                      className={`inline-flex h-7 items-center justify-center rounded-lg bg-[#f43f5e] px-2.5 text-[11px] font-semibold text-white transition-all hover:brightness-110 active:scale-95 ${FOCUS}`}
-                    >
-                      Delete
-                    </button>
-                  </div>
-                  <span
-                    aria-hidden="true"
-                    className="absolute -bottom-[5px] right-3 size-2.5 rotate-45 border-r border-b border-white/[0.12] bg-[#0e1016]"
-                  />
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={() =>
-                  setDeleteConfirmId((prev) => (prev === front.id ? null : front.id))
-                }
-                aria-label={`Delete ${titleOf(front)}`}
-                aria-expanded={deleteConfirmId === front.id}
-                className={`grid w-8 shrink-0 place-items-center rounded-xl border border-white/10 text-white/50 hover:border-rose-400/40 hover:bg-rose-500/10 hover:text-rose-300 ${PRESS}`}
-              >
-                <Icon d={ICONS.trash} className="size-3.5" />
-              </button>
-            </div>
+            <button
+              type="button"
+              data-remix-menu-trigger="true"
+              onClick={(e) => {
+                e.stopPropagation();
+                openRemixMenu(front, e.currentTarget);
+              }}
+              aria-label={`More actions for ${titleOf(front)}`}
+              aria-expanded={menuState?.remix.id === front.id}
+              className={`grid w-8 shrink-0 place-items-center rounded-xl border border-white/10 text-white/60 hover:border-white/25 hover:bg-white/[0.08] hover:text-white ${PRESS}`}
+            >
+              <svg viewBox="0 0 16 16" className="size-3.5 fill-current" aria-hidden="true">
+                <circle cx="8" cy="3.2" r="1.25" />
+                <circle cx="8" cy="8" r="1.25" />
+                <circle cx="8" cy="12.8" r="1.25" />
+              </svg>
+            </button>
           </div>
 
           <div key={front.id} className="wc-deck-in flex min-h-0 flex-1 flex-col">
@@ -438,8 +461,8 @@ export default function RemixSleeveDeck({
                 aria-expanded={notesOpen && Boolean(front.rationale?.length)}
                 className={`flex w-full items-center gap-2 rounded-lg text-left enabled:cursor-pointer ${FOCUS}`}
               >
-                <span className="min-w-0 flex-1 truncate text-[12px] font-semibold">{front.name}</span>
-                <StatusBadge status={front.status} />
+                <span className="min-w-0 flex-1 truncate text-[12px] font-semibold">{titleOf(front)}</span>
+                <StatusBadge status={front.status} color={accent} />
                 {Boolean(front.rationale?.length) && (
                   <Icon d={ICONS.down} className={`wc-deck-ui size-3.5 text-white/50 ${notesOpen ? "rotate-180" : "rotate-0"}`} />
                 )}
@@ -470,18 +493,19 @@ export default function RemixSleeveDeck({
                     {count}
                   </span>
                 </div>
-                <ul className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1 [scrollbar-width:thin]">
+                <ul
+                  onScroll={() => {
+                    if (!savingRename) setMenuState(null);
+                  }}
+                  className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1 [scrollbar-width:thin]"
+                >
                   {remixes.map((item) => {
                     const isFront = item.id === front.id;
                     const itemAccent = item.accentColor ?? MOODS[item.mood].accent;
+                    const menuOpenForItem = menuState?.remix.id === item.id;
                     return (
                       <li key={item.id}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            stageRef.current?.focus({ preventScroll: true });
-                            setFrontId(item.id);
-                          }}
+                        <div
                           style={
                             isFront
                               ? {
@@ -490,51 +514,97 @@ export default function RemixSleeveDeck({
                                 }
                               : undefined
                           }
-                          className={`flex min-h-[42px] w-full cursor-pointer items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-left transition-colors ${
+                          className={`group/ed flex min-h-[42px] w-full items-stretch gap-1 overflow-hidden rounded-xl border pl-2 pr-0 py-0 transition-colors ${
                             isFront
                               ? "text-white"
                               : "border-white/[0.05] bg-[#0d0f13] text-white/75 hover:border-white/[0.10] hover:bg-[#12151b] hover:text-white"
-                          } ${FOCUS}`}
+                          }`}
                         >
-                          <span className="flex min-w-0 flex-1 items-center gap-2.5">
-                            {item.artworkUrl ? (
-                              <img
-                                src={item.artworkUrl}
-                                alt=""
-                                draggable={false}
-                                className="size-7 shrink-0 rounded-md object-cover border border-white/10"
-                              />
-                            ) : (
-                              <span
-                                aria-hidden="true"
-                                className="size-7 shrink-0 rounded-md border border-white/10"
-                                style={{
-                                  background: `radial-gradient(90% 80% at 25% 20%, ${mix(itemAccent, 55)}, transparent 70%), linear-gradient(155deg, ${MOODS[item.mood].deep}, #07090d 85%)`,
-                                }}
-                              />
-                            )}
-                            <span className="truncate text-xs font-medium">{titleOf(item)}</span>
-                            {item.tempoRatio != null && (
-                              <span className="shrink-0 font-mono text-[11px] text-white/50 tabular-nums">
-                                {item.tempoRatio.toFixed(2)}×
-                              </span>
-                            )}
-                          </span>
-                          {item.isLoaded ? (
-                            <span
-                              className="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold"
-                              style={{
-                                borderColor: mix(itemAccent, 60),
-                                backgroundColor: mix(itemAccent, 20),
-                                color: "#f4f4f5",
-                              }}
-                            >
-                              Loaded
+                          <button
+                            type="button"
+                            onClick={() => {
+                              stageRef.current?.focus({ preventScroll: true });
+                              setFrontId(item.id);
+                            }}
+                            className={`flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-lg py-1.5 text-left ${FOCUS}`}
+                          >
+                            <span className="flex min-w-0 flex-1 items-center gap-2.5">
+                              {item.artworkUrl ? (
+                                <img
+                                  src={item.artworkUrl}
+                                  alt=""
+                                  draggable={false}
+                                  className="size-7 shrink-0 rounded-md object-cover border border-white/10"
+                                />
+                              ) : (
+                                <span
+                                  aria-hidden="true"
+                                  className="size-7 shrink-0 rounded-md border border-white/10"
+                                  style={{
+                                    background: `radial-gradient(90% 80% at 25% 20%, ${mix(itemAccent, 55)}, transparent 70%), linear-gradient(155deg, ${MOODS[item.mood].deep}, #07090d 85%)`,
+                                  }}
+                                />
+                              )}
+                              <span className="truncate text-xs font-medium">{titleOf(item)}</span>
+                              {item.tempoRatio != null && (
+                                <span className="shrink-0 font-mono text-[11px] text-white/50 tabular-nums">
+                                  {item.tempoRatio.toFixed(2)}×
+                                </span>
+                              )}
                             </span>
-                          ) : (
-                            <StatusBadge status={item.status} />
-                          )}
-                        </button>
+                          </button>
+                          <button
+                            type="button"
+                            data-remix-menu-trigger="true"
+                            aria-label={`Edition actions for ${titleOf(item)}`}
+                            aria-expanded={menuOpenForItem}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openRemixMenu(item, e.currentTarget);
+                            }}
+                            className={`mr-1 grid size-6 shrink-0 self-center cursor-pointer place-items-center rounded-lg text-white/50 transition-opacity hover:bg-white/[0.08] hover:text-white ${FOCUS} ${
+                              menuOpenForItem
+                                ? "opacity-100 bg-white/[0.08] text-white"
+                                : "opacity-0 group-hover/ed:opacity-100 focus-visible:opacity-100"
+                            }`}
+                          >
+                            <svg viewBox="0 0 16 16" className="size-3.5 fill-current" aria-hidden="true">
+                              <circle cx="8" cy="3.2" r="1.25" />
+                              <circle cx="8" cy="8" r="1.25" />
+                              <circle cx="8" cy="12.8" r="1.25" />
+                            </svg>
+                          </button>
+                          <span
+                            className="flex w-[76px] shrink-0 items-center justify-center border-l px-1.5 text-[10.5px] font-semibold whitespace-nowrap"
+                            style={
+                              item.isLoaded
+                                ? {
+                                    backgroundColor: `color-mix(in srgb, ${itemAccent} 26%, #12151d)`,
+                                    borderLeftColor: `color-mix(in srgb, ${itemAccent} 45%, #1e2330)`,
+                                    color: "#ffffff",
+                                  }
+                                : item.status === "completed"
+                                  ? {
+                                      backgroundColor: `color-mix(in srgb, ${itemAccent} 10%, #10131a)`,
+                                      borderLeftColor: `color-mix(in srgb, ${itemAccent} 22%, #181c26)`,
+                                      color: itemAccent,
+                                    }
+                                  : item.status === "failed"
+                                    ? {
+                                        backgroundColor: "#261219",
+                                        borderLeftColor: "#3d1d27",
+                                        color: "#fda4af",
+                                      }
+                                    : {
+                                        backgroundColor: "#14171f",
+                                        borderLeftColor: "#1f2430",
+                                        color: "rgba(255,255,255,0.75)",
+                                      }
+                            }
+                          >
+                            {item.isLoaded ? "Loaded" : STATUS[item.status].label}
+                          </span>
+                        </div>
                       </li>
                     );
                   })}
@@ -544,6 +614,162 @@ export default function RemixSleeveDeck({
           </div>
         </div>
       )}
+
+      {/* Portal menu / rename / delete confirmation popover */}
+      {menuState &&
+        typeof document !== "undefined" &&
+        createPortal(
+          (() => {
+            const step = menuState.step;
+            const width = step === "rename" ? 248 : step === "confirm" ? 210 : 148;
+            const estHeight = step === "rename" ? 116 : step === "confirm" ? 96 : 80;
+            const flipAbove =
+              menuState.rect.bottom + estHeight + 14 > window.innerHeight;
+            const left = Math.min(
+              window.innerWidth - width - 12,
+              Math.max(12, menuState.rect.right - width + 6),
+            );
+            const top = flipAbove
+              ? Math.max(12, menuState.rect.top - estHeight - 8)
+              : menuState.rect.bottom + 8;
+            const caretRight = Math.max(
+              10,
+              Math.min(
+                width - 20,
+                left + width - (menuState.rect.left + menuState.rect.right) / 2 - 5,
+              ),
+            );
+
+            return (
+              <div
+                ref={portalRef}
+                role="dialog"
+                aria-label={
+                  step === "rename"
+                    ? "Rename remix"
+                    : step === "confirm"
+                      ? "Confirm delete remix"
+                      : "Remix actions"
+                }
+                style={{ position: "fixed", top, left, width, zIndex: 60 }}
+                className="wc-pop-in rounded-xl border border-white/[0.08] bg-[#0f1116] p-1.5 text-white shadow-2xl"
+              >
+                {step === "menu" ? (
+                  <div className="space-y-0.5">
+                    {onRenameRemix && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRenameDraft(titleOf(menuState.remix));
+                          setMenuState((prev) => (prev ? { ...prev, step: "rename" } : null));
+                        }}
+                        className={`flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] font-medium text-zinc-200 transition-colors hover:bg-white/[0.08] hover:text-white ${FOCUS}`}
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          className="size-3.5 shrink-0 fill-none stroke-current"
+                          strokeWidth={1.9}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                        </svg>
+                        Rename
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMenuState((prev) => (prev ? { ...prev, step: "confirm" } : null))
+                      }
+                      className={`flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] font-medium text-zinc-200 transition-colors hover:bg-rose-500/10 hover:text-rose-300 ${FOCUS}`}
+                    >
+                      <Icon d={ICONS.trash} className="size-3.5 shrink-0" />
+                      Delete
+                    </button>
+                  </div>
+                ) : step === "rename" ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void submitRename();
+                    }}
+                    className="p-1.5"
+                  >
+                    <p className="text-[12px] font-semibold text-white">Rename remix</p>
+                    <input
+                      ref={renameInputRef}
+                      type="text"
+                      maxLength={120}
+                      value={renameDraft}
+                      disabled={savingRename}
+                      onChange={(e) => setRenameDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") {
+                          e.preventDefault();
+                          setMenuState(null);
+                        }
+                      }}
+                      aria-label="Remix name"
+                      className="mt-2 w-full rounded-lg border border-white/[0.12] bg-[#08090c] px-2.5 py-1.5 text-[12px] text-white outline-none focus:border-white/[0.3]"
+                    />
+                    <div className="mt-2.5 flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        disabled={savingRename}
+                        onClick={() => setMenuState(null)}
+                        className={`inline-flex h-7 items-center justify-center rounded-lg border border-white/[0.08] bg-[#161922] px-2.5 text-[11px] font-medium text-zinc-200 transition-colors hover:border-white/[0.18] hover:text-white disabled:opacity-40 ${FOCUS}`}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={savingRename || !renameDraft.trim()}
+                        style={{ backgroundColor: accent }}
+                        className={`inline-flex h-7 items-center justify-center rounded-lg px-2.5 text-[11px] font-semibold text-[#050608] transition-all hover:brightness-110 active:scale-95 disabled:opacity-40 ${FOCUS}`}
+                      >
+                        {savingRename ? "Saving…" : "Save"}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="p-1.5">
+                    <p className="text-[12.5px] font-semibold text-white">Delete remix?</p>
+                    <div className="mt-2.5 flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setMenuState(null)}
+                        className={`inline-flex h-7 items-center justify-center rounded-lg border border-white/[0.08] bg-[#161922] px-2.5 text-[11px] font-medium text-zinc-200 transition-colors hover:border-white/[0.18] hover:text-white ${FOCUS}`}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const targetId = menuState.remix.id;
+                          setMenuState(null);
+                          onDeleteRemix(targetId);
+                        }}
+                        className={`inline-flex h-7 items-center justify-center rounded-lg bg-[#f43f5e] px-2.5 text-[11px] font-semibold text-white transition-all hover:brightness-110 active:scale-95 ${FOCUS}`}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                )}
+                <span
+                  aria-hidden="true"
+                  style={{ right: caretRight }}
+                  className={`absolute size-2.5 rotate-45 border-white/[0.08] bg-[#0f1116] ${
+                    flipAbove ? "-bottom-[5px] border-r border-b" : "-top-[5px] border-l border-t"
+                  }`}
+                />
+              </div>
+            );
+          })(),
+          document.body,
+        )}
     </section>
   );
 }
@@ -775,7 +1001,17 @@ const STATUS = {
   failed: { label: "Failed", classes: "border-rose-400/35 bg-rose-950/70 text-rose-300" },
 };
 
-function StatusBadge({ status }: { status: RemixSleeveItem["status"] }) {
+function StatusBadge({ status, color }: { status: RemixSleeveItem["status"]; color?: string }) {
+  if (status === "completed") {
+    return (
+      <span
+        className="shrink-0 text-[11px] font-semibold whitespace-nowrap"
+        style={{ color: color ?? DECK }}
+      >
+        Completed
+      </span>
+    );
+  }
   const { label, classes } = STATUS[status];
   const busy = status === "queued" || status === "running";
   return (

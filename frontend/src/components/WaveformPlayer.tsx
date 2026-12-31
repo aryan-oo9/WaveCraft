@@ -71,6 +71,7 @@ export interface PlaybackStateSnapshot {
 export interface WaveformPlayerHandle {
   togglePlay: () => void;
   pause: () => void;
+  replay: () => void;
   seekBy: (deltaSec: number) => void;
   seekTo: (timeSec: number) => void;
   toggleAbMode: () => void;
@@ -91,6 +92,7 @@ interface WaveformPlayerProps {
   seekRequest?: { time: number; seq: number } | null;
   onTimeUpdate?: (timeSec: number) => void;
   onPlaybackStateChange?: (state: PlaybackStateSnapshot) => void;
+  onTrackEnded?: () => void;
 }
 
 function formatTime(seconds: number): string {
@@ -111,6 +113,7 @@ export const WaveformPlayer = forwardRef<WaveformPlayerHandle, WaveformPlayerPro
       seekRequest,
       onTimeUpdate,
       onPlaybackStateChange,
+      onTrackEnded,
     },
     ref,
   ) {
@@ -124,6 +127,8 @@ export const WaveformPlayer = forwardRef<WaveformPlayerHandle, WaveformPlayerPro
     onTimeUpdateRef.current = onTimeUpdate;
     const onPlaybackStateChangeRef = useRef(onPlaybackStateChange);
     onPlaybackStateChangeRef.current = onPlaybackStateChange;
+    const onTrackEndedRef = useRef(onTrackEnded);
+    onTrackEndedRef.current = onTrackEnded;
 
     const [sourceMode, setSourceMode] = useState<"original" | "remix">("original");
     const [playing, setPlaying] = useState(false);
@@ -234,7 +239,10 @@ export const WaveformPlayer = forwardRef<WaveformPlayerHandle, WaveformPlayerPro
         setPlaying(true);
       });
       ws.on("pause", () => setPlaying(false));
-      ws.on("finish", () => setPlaying(false));
+      ws.on("finish", () => {
+        setPlaying(false);
+        onTrackEndedRef.current?.();
+      });
       ws.on("timeupdate", (t) => {
         setCurrentTime(t);
         onTimeUpdateRef.current?.(t);
@@ -330,6 +338,12 @@ export const WaveformPlayer = forwardRef<WaveformPlayerHandle, WaveformPlayerPro
         },
         pause: () => {
           wsRef.current?.pause();
+        },
+        replay: () => {
+          const ws = wsRef.current;
+          if (!ws) return;
+          ws.setTime(0);
+          void ws.play();
         },
         seekBy: (deltaSec: number) => {
           const ws = wsRef.current;

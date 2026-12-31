@@ -150,11 +150,11 @@ const CSS = `
 .wc-ds-axis{position:absolute;top:0;bottom:0;left:50%;width:1px;margin-left:-.5px;background:rgba(255,255,255,.1);transition:opacity 240ms ease}
 .wc-ds-root[data-mode=pre-intro] .wc-ds-axis,.wc-ds-root[data-mode=interlude] .wc-ds-axis{opacity:.25}
 .wc-ds-narrow .wc-ds-axis{display:none}
-.wc-ds-row{position:absolute;left:0;right:0;top:0;padding:.55em 0;transition:transform 440ms ${EASE},opacity 320ms ease;font-weight:500;font-size:calc(clamp(.95rem,1.45vw,1.25rem)*var(--ds-fit,1));user-select:none}
+.wc-ds-row{position:absolute;left:0;right:0;top:0;padding:.55em 0;transition:transform 440ms ${EASE},opacity 320ms ease;font-weight:500;font-size:calc(clamp(.95rem,1.45vw,1.25rem)*var(--ds-fit,1)*var(--wc-lyric-scale,1));user-select:none}
 .wc-ds-row[data-d="1"]{opacity:.3}.wc-ds-row[data-d="2"]{opacity:.14}.wc-ds-row[data-d="3"]{opacity:0;visibility:hidden}
 .wc-ds-row[data-seek=true]{cursor:pointer}
 .wc-ds-row[data-seek=true]:hover,.wc-ds-row:focus-visible{opacity:.68;outline:none}
-.wc-ds-row[data-d="0"]{opacity:1;font-size:calc(clamp(1.35rem,2.5vw,2.25rem)*var(--ds-fit,1))}
+.wc-ds-row[data-d="0"]{opacity:1;font-size:calc(clamp(1.35rem,2.5vw,2.25rem)*var(--ds-fit,1)*var(--wc-lyric-scale,1))}
 .wc-ds-root[data-mode=outro] .wc-ds-row[data-d="0"]{opacity:.45}
 .wc-ds-snap .wc-ds-row{transition:none}
 .wc-ds-text{margin:0;min-width:0;overflow-wrap:break-word;line-height:1.32;align-self:center}

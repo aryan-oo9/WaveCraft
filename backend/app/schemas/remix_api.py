@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas.intent import Intent, SpatialMode
 from app.schemas.remix import RemixPlan
@@ -131,3 +131,17 @@ class RemixRead(BaseModel):
     rule_traces: list[str]
     created_at: datetime
     render: RenderSummary
+
+
+class RemixRenameRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120)
+
+    @field_validator("name")
+    @classmethod
+    def _strip_non_empty(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Remix name cannot be blank")
+        return cleaned

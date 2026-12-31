@@ -384,10 +384,18 @@ def enrich_track_metadata(
     meta["metadata_source"] = "itunes"
     meta["itunes_track_id"] = match["itunes_track_id"]
 
+    from app.db.song_dna import update_song_dna
+
+    new_title = track.title
+    new_artist = track.artist
+    title_updated = False
+    artist_updated = False
+
     if force or _looks_messy_title(track.title) or not meta.get("title"):
         if match.get("title"):
             meta["title"] = match["title"]
-            track.title = str(match["title"])[:255]
+            new_title = str(match["title"])[:255]
+            title_updated = True
 
     if (
         force
@@ -397,7 +405,8 @@ def enrich_track_metadata(
     ):
         if match.get("artist"):
             meta["artist"] = match["artist"]
-            track.artist = str(match["artist"])[:255]
+            new_artist = str(match["artist"])[:255]
+            artist_updated = True
 
     # Download & cache cover art only if missing or forced
     artwork_url = match.get("artwork_url")
@@ -410,10 +419,29 @@ def enrich_track_metadata(
             meta["cover_mime"] = "image/jpeg"
             meta["cover_version"] = int(meta.get("cover_version") or 0) + 1
 
-    dna["metadata"] = meta
-    track.song_dna = dna
-    flag_modified(track, "song_dna")
-    db.commit()
-    db.refresh(track)
+    def _merge_metadata(fresh_dna: dict[str, Any]) -> None:
+        fresh_meta = dict(fresh_dna.get("metadata") or {})
+        fresh_meta.update(meta)
+        fresh_dna["metadata"] = fresh_meta
+
+    locked_track = update_song_dna(db, track.id, _merge_metadata, commit=False)
+    if locked_track is not None:
+        if title_updated:
+            locked_track.title = new_title
+        if artist_updated:
+            locked_track.artist = new_artist
+        db.commit()
+        db.refresh(locked_track)
+        if locked_track is not track:
+            track.song_dna = locked_track.song_dna
+            track.title = locked_track.title
+            track.artist = locked_track.artist
+    else:
+        dna["metadata"] = meta
+        track.song_dna = dna
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(track, "song_dna")
+        db.commit()
+        db.refresh(track)
     matched_artist = match.get("artist") or "Unknown"
     return True, f"Enriched from iTunes ({match.get('title')} — {matched_artist})."
