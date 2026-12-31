@@ -56,3 +56,13 @@ Thumbs.db
 *.swo
 
 *.tsbuildinfo
+
+# Internal docs, unused highway v1 backups, and standalone audio spike
+docs/04_RELEASE_ROADMAP_AND_WORKFLOW.md
+docs/PROJECT_STATE_AND_REVIEW_BRIEF.md
+docs/WAVECRAFT_PROJECT_REPORT.md
+frontend/src/components/studio/visualizer/MidnightHighwayVisualizer.tsx
+frontend/src/components/studio/visualizer/highwayCockpit.ts
+frontend/src/components/studio/visualizer/highwayDirector.ts
+spike/verify_audio_stack.py
+

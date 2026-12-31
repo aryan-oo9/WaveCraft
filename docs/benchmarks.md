@@ -53,3 +53,12 @@ Verified across real multi-language tracks (`Jhol` bass `0.629`, `Jhotte Jaame` 
 - **50-Prompt Eval Suite (`25 EN + 25 Hinglish` approx.):**
   - **Offline Deterministic Fallback (`parse_prompt_offline` + `validate_and_repair_intent`):** `49 / 50` (`98.0%` pass rate, `50 / 50` strict `Intent` schema validity).
   - **Groq Structured Output + RAG (`openai/gpt-oss-20b`):** `49 / 50` (`98.0%` pass rate).
+
+---
+
+## Verification & Quality Gates
+
+- **Backend (`pytest -q`):** `98 passed` (GPU-free CI suite including golden-audio DSP assertions, recipe import clamping, and concurrent `update_song_dna` merge safety).
+- **Backend Lint (`ruff check backend`):** `All checks passed!`
+- **Frontend (`npx oxlint src` & `npm run build`):** `0 warnings, 0 errors`; clean `tsc --noEmit` & `tsc -b && vite build`.
+

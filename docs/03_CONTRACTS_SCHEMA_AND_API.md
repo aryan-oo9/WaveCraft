@@ -26,6 +26,7 @@ Extracted on upload (`analysis_version` tracked for reproducibility); `vocal_rat
 ```
 
 ### Exact Metric Definitions
+- **Atomic Sub-Key Merge Contract (`update_song_dna`):** Slow workers (`analyze`, `separate_stems`, `analyze_structure`, `transcribe_lyrics`) and sync HTTP routes (`LRCLIB` fetch, `Groq` romanize, `iTunes` enrich) never hold DB locks during audio/ML/HTTP work and never overwrite the full `song_dna` column from a stale snapshot. Right before commit, `update_song_dna(db, track_id, mutator)` locks the `tracks` row via `SELECT ... FOR UPDATE` with `populate_existing=True` and merges only the caller's sub-key (`metadata`, `segments`/`beat_times`, `vocal_ratio`, `lyrics`/`lyrics_sources`).
 - **`bass_energy_ratio`:** Spectral power in `20–250 Hz` divided by spectral power in `20 Hz–16 kHz`.
 - **`vocal_ratio`:** Demucs `vocals` stem energy divided by total summed 4-stem energy (`null` until stems cached).
 - **`dynamic_range_db`:** `95th percentile RMS (dB) - 10th percentile RMS (dB)` over 50 ms active frames.
@@ -172,12 +173,21 @@ assets/
 - `GET /api/tracks/{track_id}/audio` — HTTP `Range` byte-range streaming.
 - `DELETE /api/tracks/{track_id}` — Rejects (`409`) if a job is actively running on this track.
 
-### Planning & Rendering (Decoupled So "Tweak in Knob Mode" Is Free)
+### Remixes & Editions
 - `POST /api/tracks/{track_id}/plans` — Input: `{ preset_id } | { prompt } | { intent }`. Output: `{ remix_plan, intent, rule_traces }` (no render triggered).
 - `POST /api/tracks/{track_id}/remixes` — Input: `{ remix_plan, mode, prompt_text?, intent?, rule_traces?, preview? }`. Output: `200 OK` (cache hit) or `202 Accepted` `{ remix_id, render_id, job_id }`.
 - `GET /api/tracks/{track_id}/remixes`
-- `GET /api/remixes/{remix_id}` / `DELETE /api/remixes/{remix_id}`
+- `GET /api/remixes/{remix_id}` / `PATCH /api/remixes/{remix_id}` (`RemixRenameRequest` to rename custom/named editions) / `DELETE /api/remixes/{remix_id}`
 - `GET /api/remixes/{remix_id}/audio` — HTTP `Range` streaming (FLAC) or `?format=mp3&download=1` (RFC 5987 `filename*`).
+
+### Visualizer Scene Contract (`VisualizerStage` → Scenes)
+- **Scene IDs (`VisualizerSceneId`):** `'spectrum-orbit'` (`Concert Stadium`), `'midnight-highway'` (`Midnight Highway` v2), `'rainy-cafe'` (`Rainy Cafe Window`), `'sunday-meadow'` (`Sunday Meadow`).
+- **Shared Live Props:**
+  - `energyRef`: in-place-mutated `AudioEnergyFrame` (`subBass`, `bass`, `mid`, `high`, `overall`, `beat`, `stereoPan`, `bins`) unscaled by `reactivity`.
+  - `trackContext`: `{ bpm, playbackRate, reverbMix, bassBoost, recipeMood, progress, reactivity, timeSinceLyric, vocalDensity }`.
+  - `lyricCue`: `{ currentLine, nextLine, progress, currentTime, upcomingLines }` (respecting `showLyrics` and `Original` / `Hinglish` / `English`).
+  - `spatialMode`: live `SpatialMode` (`'off' | 'wide' | '4d' | '8d'`) for `Concert Stadium`; `'off'` for the other 3 scenes (which also resolve `section` internally via `Auto (Song DNA / RMS)`).
+  - `quality` (`'balanced' | 'high'`), `reducedMotion` (shared `wavecraft.visualizer.reducedMotion`), `isPlaying`, `accentColor`.
 
 ### Jobs & Real-Time Progress
 - `GET /api/jobs/{job_id}` — Snapshot of status, stage, `progress_pct`, `stage_timings`.

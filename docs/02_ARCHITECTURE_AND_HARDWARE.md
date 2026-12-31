@@ -12,10 +12,11 @@ Everything runs **100% locally** during development: PostgreSQL (`pgvector/pgvec
    - Pin `demucs==4.1.0` (no `torchaudio` dependency for inference) with `--segment 7` (default settings can peak ~7 GB VRAM, risking OOM when Windows display uses VRAM).
    - Wrap Demucs in CUDA OOM retry (smaller segment size) with clean CPU fallback.
    - Measure real VRAM and runtime during **`v0.0` Spike**—all timings in planning docs are targets until recorded in `docs/benchmarks.md`.
-2. **Zero Local VRAM Contention With LLMs:**
-   - Do **not** run Ollama alongside Demucs on 8 GB VRAM.
-   - Use **Groq API** (`0 MB` local VRAM, model ID configured in `.env`; supports strict structured JSON output on supported models like `openai/gpt-oss-20b`). Note Groq's free-tier limits (**10 RPM / 100 RPD** per chat model as of Dec 2026) — cache intents by `(prompt, model, prompt_version)` and use recorded responses in automated tests.
-   - Always pair with a **deterministic offline keyword-rule fallback**.
+2. **Guarded Local VRAM Coordination (`wavecraft:gpu_lease`):**
+   - Local Ollama (`qwen3:4b`) and CUDA audio jobs (`HTDemucs`, `all-in-one-infer`, `faster-whisper`) share the 8 GB VRAM budget via a Redis `NX` + `TTL` mutex (`wavecraft:gpu_lease`, atomic Lua release).
+   - `gpu_worker_lease` waits up to `45s` for any active Chat turn to finish and only calls `OllamaProvider.unload_sync()` when the GPU worker owns the lease (or no valid lease is held).
+   - If a GPU worker holds the lease during a Chat turn (`acquire_chat_llm_lease` returns `False`), `chat.py` emits a clean retryable `gpu_busy` SSE error instead of loading `qwen3:4b` on top of an active CUDA audio job.
+   - Always paired with a **deterministic offline keyword-rule fallback** and optional Groq translation/romanization.
 3. **Windows Encoding & Binary Hygiene:**
    - Always run Python with `PYTHONUTF8=1` (prevents `cp1252` crashes on Devanagari/Gurmukhi track titles).
    - Store files by UUID on disk; send RFC 5987 `filename*` headers for downloads.
@@ -75,7 +76,11 @@ Everything runs **100% locally** during development: PostgreSQL (`pgvector/pgvec
 - **Why RQ:** Actively maintained; on Windows, a `SimpleWorker` subclass with `TimerDeathPenalty` runs one job at a time in-process so Demucs stays warm in memory without multiprocessing fork errors.
 - **Why NOT ARQ:** Maintenance-only; `asyncio.to_thread` timeout cancels the coroutine *without* stopping the underlying GPU thread, risking concurrent OOM crashes.
 - **Why NOT Celery:** Poor Windows support and unnecessary operational overhead.
-- **Reliability:** Two dedicated single-job queues (`gpu`, `cpu`) remove the need for a Redis mutex. On worker startup, automatically mark orphaned `running` jobs as `failed`.
+- **Reliability & Concurrency:**
+  - Two dedicated single-job queues (`gpu`, `cpu`) serialize heavy CUDA and DSP workloads. On worker startup, orphaned `running` or unqueued `pending` jobs are automatically marked `failed`.
+  - **Atomic `song_dna` Sub-Key Merges (`update_song_dna`):** Every background worker (`analyze_track_job`, `separate_stems_job`, `analyze_structure_job`, `transcribe_lyrics_job`) and sync metadata/lyrics route (`fetch_official_lyrics`, `romanize_track_lyrics`, `enrich_track_metadata`) acquires `SELECT ... FROM tracks WHERE id = :id FOR UPDATE` with `populate_existing=True` only for the millisecond merge-and-commit step after slow work completes, preventing stale JSONB overwrites.
+  - **Multi-Job Frontend SSE Tracking:** `App.tsx` + `FloatingToastStack.tsx` maintain an `EventSource` per active job in `activeJobs`, display `"Queued…"` when `status === "pending"` / `stage === "queued"`, and show a `+N queued` badge on `TapeReelToast` so concurrent jobs never drop earlier progress streams.
+- **Visualizer WebGL Lifecycle:** All 4 pure-code scenes (`Concert Stadium`, `Midnight Highway` v2, `Rainy Cafe Window`, `Sunday Meadow`) are `React.lazy()`-loaded inside `VisualizerStage`, initialized with `antialias: false`, and fully disposed on scene switch or when Visualizer is toggled off.
 - **SSE Delivery:** Subscribe to Redis Pub/Sub **first**, immediately emit a PostgreSQL snapshot of the current job state, then stream live events with periodic heartbeats (prevents dropped early messages).
 
 ### Complete DSP Pipeline Order (Pure Audio Engine — Zero FastAPI Coupling)
